@@ -105,6 +105,28 @@ service cloud.firestore {
         allow delete: if isManager(h)
           || (isMember(h) && resource.data.uploadedById == request.auth.uid);
       }
+
+      // ---------- day plans (shared family to-do list by date) ----------
+      match /plans/{id} {
+        function validPlan(d) {
+          return d.title is string && d.title.size() > 0 && d.title.size() <= 120
+            && d.date is string && d.date.size() == 10
+            && d.done is bool;
+        }
+        // Everyone in the family sees the plans.
+        allow read: if isMember(h);
+        // Anyone may add a plan, always in their own name.
+        allow create: if isMember(h) && validPlan(request.resource.data)
+          && request.resource.data.createdById == request.auth.uid;
+        // Who made it, the person it is for, or a manager may edit / tick it;
+        // nobody can change who made it.
+        allow update: if isMember(h) && validPlan(request.resource.data)
+          && request.resource.data.createdById == resource.data.createdById
+          && (isManager(h) || resource.data.createdById == request.auth.uid
+              || resource.data.forMemberId == request.auth.uid);
+        allow delete: if isManager(h)
+          || (isMember(h) && resource.data.createdById == request.auth.uid);
+      }
     }
   }
 }
