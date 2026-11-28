@@ -31,6 +31,8 @@ export default function RecordList({
   summary, // optional: element shown under the title
   emptyText
 }) {
+  // private fields (e.g. a car's value) are only shown to those who can edit the list
+  if (!canEdit) fields = fields.filter((f) => !f.private);
   const [draft, setDraft] = useState(null); // the record being added/edited, or null
   const [shown, setShown] = useState({}); // which secret values are revealed: { 'rowId:key': true }
 

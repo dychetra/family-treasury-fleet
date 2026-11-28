@@ -8,7 +8,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Wallet, Car, Shield, TrendingUp, Home, Plane, Camera, Plus, CheckCircle2, AlertTriangle,
   Trash2, FileText, LogOut, Users, KeyRound, UserPlus, ArrowUpCircle, ArrowDownCircle,
-  ArrowRightLeft, ScanLine, Settings, Download, Upload, Building2, CloudOff, Mail, Languages, Smartphone, PiggyBank, CalendarDays, Cake, IdCard, Eye, EyeOff, Lock, Repeat, FileSpreadsheet, Pencil, BarChart3, Search, Landmark
+  ArrowRightLeft, ScanLine, Settings, Download, Upload, Building2, CloudOff, Mail, Languages, Smartphone, PiggyBank, CalendarDays, Cake, IdCard, Eye, EyeOff, Lock, Repeat, FileSpreadsheet, Pencil, BarChart3, Search, Landmark, Scale, History, LockKeyhole, Unlock
 } from 'lucide-react';
 import {
   GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithEmailAndPassword,
@@ -27,16 +27,19 @@ import RecordList from './components/RecordList.jsx';
 import { useHidden, isHidden, setHidden, MASK, useLockMinutes, setLockMinutes, LOCK_CHOICES, useIdleSignOut } from './lib/privacy.js';
 import { downloadMonthWorkbook } from './lib/excel.js';
 import { ACCOUNT_MOVE_CAT, accountBalance, needsAccount, monthEnd, matches } from './lib/accounts.js';
+import { computeNetWorth } from './lib/networth.js';
 
 // Categories offered in the entry form.
 const INCOME_CATS = ['Salary', 'Side Income / Bonus', 'Reimbursement', 'Rental Income', 'Interest / Dividends', 'Other Income'];
 const EXPENSE_CATS = ['Groceries & Dining', 'Fuel & EV Charging', 'Car Maintenance', 'Kids & Schooling', 'Bills & Utilities', 'Property & Home', 'Health', 'Insurance', 'Tax', 'Other'];
 const DRIVER_EXPENSE_CATS = ['Fuel & EV Charging', 'Car Maintenance', 'Parking & Tolls', 'Other'];
 const TRANSFER_CAT = 'Float / Advance';
+// Common ways to pay in Cambodia, for "Paid with" (banks are shown by name).
+const PAY_METHODS = ['Cash', 'ABA', 'ACLEDA', 'Wing', 'Card'];
 // Tab names (English keys; t() shows them in the chosen language).
 const TAB_LABELS = {
   spending: 'Income & Spending', history: 'History & Search', calendar: 'Calendar & Day Plan', fleet: 'Fleet & Road Tax', insurance: 'Insurance', investments: 'Investments',
-  property: 'Property & Trips', vault: 'Documents', users: 'Users & Roles', settings: 'Settings & Backup'
+  networth: 'Net Worth', property: 'Property & Trips', vault: 'Documents', users: 'Users & Roles', settings: 'Settings & Backup'
 };
 
 const input = 'w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm';
@@ -313,8 +316,10 @@ function Main(props) {
   const [editTx, setEditTx] = useState(null);
   // Managers may edit any entry; anyone may edit what they typed in their
   // own name within 24 hours (the server checks the same thing).
-  const canEditTx = (x) => canManage
-    || (x.enteredById === currentUser.id && x.memberId === currentUser.id && typeof x.createdAt === 'number' && Date.now() - x.createdAt < 86400000);
+  // A closed month cannot be changed by anyone until the Admin reopens it.
+  const isLocked = (iso) => !!(data.lockedMonths || {})[(iso || '').slice(0, 7)];
+  const canEditTx = (x) => !isLocked(x.date) && (canManage
+    || (x.enteredById === currentUser.id && x.memberId === currentUser.id && typeof x.createdAt === 'number' && Date.now() - x.createdAt < 86400000));
   const startEdit = (x) => { setMonth((x.date || '').slice(0, 7) || month); setEditTx(x); setTab('spending'); };
 
   const usd = (t) => entryUSD(t, data.fxRate);
@@ -364,6 +369,7 @@ function Main(props) {
     { id: 'fleet', label: 'Fleet & Road Tax', icon: Car },
     { id: 'insurance', label: 'Insurance', icon: Shield },
     { id: 'investments', label: 'Investments', icon: TrendingUp },
+    { id: 'networth', label: 'Net Worth', icon: Scale },
     { id: 'property', label: 'Property & Trips', icon: Home },
     { id: 'vault', label: 'Documents', icon: Camera },
     { id: 'users', label: 'Users & Roles', icon: Users },
@@ -461,11 +467,14 @@ function Main(props) {
       </nav>
 
       <main className="max-w-6xl mx-auto px-4 mt-4">
-        {tab === 'spending' && <SpendingTab {...props} visible={visible} inMonth={inMonth} editTx={editTx} setEditTx={setEditTx} canEditTx={canEditTx} />}
+        {tab === 'spending' && <SpendingTab {...props} visible={visible} inMonth={inMonth} editTx={editTx} setEditTx={setEditTx} canEditTx={canEditTx} isLocked={isLocked} />}
         {tab === 'spending' && canManage && <BudgetPanel {...props} visible={visible} inMonth={inMonth} />}
-        {tab === 'spending' && canManage && <AccountsPanel data={data} month={month} currentUser={currentUser} />}
+        {tab === 'spending' && canManage && <AccountsPanel data={data} month={month} currentUser={currentUser} isLocked={isLocked} />}
+        {tab === 'spending' && canManage && <MonthClosePanel data={data} month={month} currentUser={currentUser} isAdmin={isAdmin} />}
         {tab === 'spending' && canManage && <RecurringPanel data={data} currentUser={currentUser} />}
         {tab === 'history' && <HistoryTab data={data} isDriver={isDriver} visible={visible} month={month} formatMoney={formatMoney} canEditTx={canEditTx} startEdit={startEdit} />}
+        {tab === 'history' && canManage && <ChangeHistory data={data} />}
+        {tab === 'networth' && isAdmin && <NetWorthTab data={data} month={month} formatMoney={formatMoney} />}
 
         {tab === 'fleet' && (
           <RecordList
@@ -483,6 +492,7 @@ function Main(props) {
               { key: 'taxYear', label: 'Road tax year' },
               { key: 'taxDue', label: 'Road tax due', type: 'date' },
               { key: 'taxReceiptNo', label: 'Tax receipt no.' },
+              { key: 'valueUSD', label: 'Estimated value', type: 'usd', private: true },
               { key: 'inspectionDue', label: 'Inspection due', type: 'date' },
               { key: 'notes', label: 'Notes', wide: true }
             ]}
@@ -537,6 +547,7 @@ function Main(props) {
               fields={[
                 { key: 'name', label: 'Property', required: true },
                 { key: 'type', label: 'Type', type: 'select', options: ['House & Land', 'Apartment / Condo', 'Land', 'Shophouse', 'Other'] },
+                { key: 'valueUSD', label: 'Estimated value', type: 'usd' },
                 { key: 'monthlyUpkeepUSD', label: 'Upkeep /mo', type: 'usd' },
                 { key: 'annualTaxUSD', label: 'Property tax /yr', type: 'usd' },
                 { key: 'taxStatus', label: 'Tax status' },
@@ -571,7 +582,7 @@ function Main(props) {
 // Three entry types: Income, Expense, and Transfer (a float given to a
 // family member, which moves money but is not income or spending).
 // =====================================================================
-function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMoney, visible, inMonth, editTx, setEditTx, canEditTx }) {
+function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMoney, visible, inMonth, editTx, setEditTx, canEditTx, isLocked }) {
   const types = isDriver ? ['expense', 'transfer'] : ['income', 'expense', 'transfer'];
   const [type, setType] = useState('expense');
   const [note, setNote] = useState('');
@@ -585,7 +596,16 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
   const [target, setTarget] = useState(others[0] ? 'm:' + others[0].id : '');
   // Which account the money came from / went into (Admin and Co-Admin only).
   const accounts = isDriver ? [] : data.accounts || [];
-  const [accountId, setAccountId] = useState('');
+  // "Paid with": one of our accounts ('a:<id>'), a common way to pay
+  // ('p:Cash', 'p:ABA'…) or another bank typed in ('other'). The last
+  // choice is remembered on this phone.
+  const [payWith, setPayWith] = useState(() => localStorage.getItem('family_1354_pay_with') || '');
+  const [payOther, setPayOther] = useState(() => localStorage.getItem('family_1354_pay_other') || '');
+  const accountNames = new Set(accounts.map((a) => a.name.trim().toLowerCase()));
+  const methods = PAY_METHODS.filter((m) => !accountNames.has(m.toLowerCase()));
+  const accountId = payWith.startsWith('a:') && accounts.some((a) => 'a:' + a.id === payWith) ? payWith.slice(2) : '';
+  const paidWithName = () => accountId ? accounts.find((a) => a.id === accountId).name
+    : payWith.startsWith('p:') ? payWith.slice(2) : payWith === 'other' ? payOther.trim() : '';
   const formRef = React.useRef(null);
   // The target actually used: what was picked, or else the first choice in the list
   // (accounts arrive a moment after the screen opens, so the first pick may be empty).
@@ -601,7 +621,8 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
     setCurrency(editTx.currency || 'USD');
     setDate(editTx.date || todayLocal());
     setCategory(editTx.category || '');
-    setAccountId(editTx.accountId || '');
+    setPayWith(editTx.accountId ? 'a:' + editTx.accountId : !editTx.paidWith ? '' : PAY_METHODS.includes(editTx.paidWith) ? 'p:' + editTx.paidWith : 'other');
+    setPayOther(editTx.accountId || PAY_METHODS.includes(editTx.paidWith) ? '' : editTx.paidWith || '');
     if (editTx.type === 'transfer') setTarget(editTx.toAccountId ? 'a:' + editTx.toAccountId : 'm:' + editTx.memberId);
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [editTx]);
@@ -643,6 +664,8 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
     e.preventDefault();
     const num = parseFloat(amount);
     if (!note.trim() || !(num > 0) || !date) return;
+    // a closed month cannot gain or change entries (the server refuses too)
+    if (isLocked(date) || (editTx && isLocked(editTx.date))) return setOcr({ busy: false, msg: t('{month} is closed — reopen it first (Admin).', { month: fmtMonth(date.slice(0, 7)) }) });
     // A transfer is either a float to a family member, or a move between our accounts.
     const toAccountId = type === 'transfer' && !isDriver && tgt.startsWith('a:') ? tgt.slice(2) : '';
     // Transfers belong to the person RECEIVING the float; an account move stays with whoever typed it.
@@ -652,32 +675,34 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
     const fields = {
       type, date, note: note.trim(), amount: num, currency,
       category: type === 'transfer' ? (toAccountId ? ACCOUNT_MOVE_CAT : TRANSFER_CAT) : category,
-      accountId: isDriver ? (editTx?.accountId || '') : accountId, toAccountId
+      accountId: isDriver ? (editTx?.accountId || '') : accountId, toAccountId, paidWith: paidWithName()
     };
+    if (payWith) localStorage.setItem('family_1354_pay_with', payWith);
+    if (payWith === 'other' && payOther.trim()) localStorage.setItem('family_1354_pay_other', payOther.trim());
     if (editTx) {
       // Correcting: keep who it belongs to and who first typed it (a driver
       // cannot change these); keep the entry's own exchange rate unless the
       // currency itself was changed.
       const keepOwner = isDriver || editTx.type !== 'transfer' || (!toAccountId && !editTx.toAccountId && member.id === editTx.memberId);
-      actions.saveRecord('transactions', {
+      actions.saveTx({
         ...editTx, ...fields,
         memberId: keepOwner ? editTx.memberId : member.id, member: keepOwner ? editTx.member : member.name,
         fxRate: currency === editTx.currency ? editTx.fxRate : data.fxRate,
         editedById: currentUser.id, editedBy: currentUser.name, editedAt: Date.now()
-      });
+      }, currentUser, editTx);
     } else {
       // memberId = whose entry it is; enteredById = who typed it (the server checks both).
-      actions.saveRecord('transactions', {
+      actions.saveTx({
         ...fields, fxRate: data.fxRate, memberId: member.id, member: member.name,
         enteredById: currentUser.id, enteredBy: currentUser.name, createdAt: Date.now()
-      });
+      }, currentUser);
     }
     resetForm();
   };
 
   const remove = (tx) => {
     if (window.confirm(t('Delete "{note}" ({date})? This cannot be undone.', { note: tx.note, date: fmtDate(tx.date) }))) {
-      actions.deleteRecord('transactions', tx.id);
+      actions.deleteTx(tx, currentUser);
     }
   };
 
@@ -738,12 +763,14 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
             <div className={input + ' text-slate-400'}>{t(TRANSFER_CAT)}</div>
           )}
         </div>
-        {accounts.length > 0 && (
-          <select className={input} value={accountId} onChange={(e) => setAccountId(e.target.value)} title={t('Account')}>
-            <option value="">{t('Account: not set')}</option>
-            {accounts.map((a) => <option key={a.id} value={a.id}>{t(type === 'income' ? 'Into: {name}' : 'From: {name}', { name: a.name + ' (' + a.currency + ')' })}</option>)}
-          </select>
-        )}
+        <select className={input} value={payWith} onChange={(e) => setPayWith(e.target.value)} title={t('Paid with')}>
+          <option value="">{t(type === 'income' ? 'Received in: not set' : 'Paid with: not set')}</option>
+          {accounts.map((a) => <option key={a.id} value={'a:' + a.id}>{t(type === 'income' ? 'Into: {name}' : 'From: {name}', { name: a.name + ' (' + a.currency + ')' })}</option>)}
+          {methods.map((m) => <option key={m} value={'p:' + m}>{t(type === 'income' ? 'Into: {name}' : 'Paid with: {name}', { name: t(m) })}</option>)}
+          <option value="other">{t('Other bank…')}</option>
+        </select>
+        {payWith === 'other' && <input className={input} placeholder={t('Bank name')} value={payOther} onChange={(e) => setPayOther(e.target.value)} />}
+        {isLocked(date) && <p className="text-[11px] text-amber-300">{t('{month} is closed — reopen it first (Admin).', { month: fmtMonth((date || '').slice(0, 7)) })}</p>}
         <div className="flex gap-2">
           <button className={'flex-1 font-semibold py-2.5 rounded-xl text-sm ' + colour[type]}>{editTx ? t('Save changes') : t('Save')}</button>
           {editTx && <button type="button" onClick={resetForm} className="px-4 py-2.5 rounded-xl text-sm bg-slate-800">{t('Cancel')}</button>}
@@ -754,6 +781,11 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
 
       <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
         <h2 className="font-semibold text-base mb-2">{t(isDriver ? 'My entries — {month}' : 'Household ledger — {month}', { month: fmtMonth(month) })}</h2>
+        {isLocked(month + '-01') && (
+          <p className="text-xs text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2 flex items-center gap-2">
+            <LockKeyhole className="w-4 h-4 text-amber-400 shrink-0" /> {t('{month} is closed: its entries cannot be added, changed or deleted.', { month: fmtMonth(month) })}
+          </p>
+        )}
         {rows.length === 0 && <p className="text-xs text-slate-500">{t('No entries in {month}.', { month: fmtMonth(month) })}</p>}
         {rows.map((tx) => {
           const Icon = tx.type === 'income' ? ArrowUpCircle : tx.type === 'transfer' ? ArrowRightLeft : ArrowDownCircle;
@@ -768,7 +800,7 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
                   <p className="text-xs text-slate-400">
                     {fmtDate(tx.date)} · {t(tx.category)} · <span className="text-emerald-400">{tx.type === 'transfer' && !tx.toAccountId ? t('to {name}', { name: tx.member }) : tx.member}</span>
                     {tx.enteredBy && tx.enteredBy !== tx.member ? t(' · by {name}', { name: tx.enteredBy }) : ''}
-                    {!isDriver && accountLabel(tx, data.accounts)}
+                    {accountLabel(tx, data.accounts)}
                     {tx.editedBy ? t(' · edited by {name}', { name: tx.editedBy }) : ''}
                     {tx._pending && <span className="text-amber-300"> · {t('not uploaded yet')}</span>}
                   </p>
@@ -784,7 +816,7 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
                 {canEditTx(tx) && (
                   <button onClick={() => setEditTx(tx)} className="text-slate-500 hover:text-amber-400 p-1" title={t('Edit')}><Pencil className="w-4 h-4" /></button>
                 )}
-                {(canManage || tx.enteredById === currentUser.id) && (
+                {(canManage || tx.enteredById === currentUser.id) && !isLocked(tx.date) && (
                   <button onClick={() => remove(tx)} className="text-slate-500 hover:text-rose-400 p-1" title={t('Delete')}><Trash2 className="w-4 h-4" /></button>
                 )}
               </div>
@@ -798,7 +830,8 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
 // " · ABA" / " · ABA → Cash" after an entry, when accounts are in use.
 function accountLabel(x, accounts = []) {
   const name = (id) => accounts.find((a) => a.id === id)?.name || '?';
-  if (!x.accountId && !x.toAccountId) return accounts.length ? <span className="text-slate-600"> · {t('no account')}</span> : '';
+  if (!x.accountId && !x.toAccountId) return x.paidWith ? <span className="text-violet-300"> · {t(x.paidWith)}</span>
+    : accounts.length ? <span className="text-slate-600"> · {t('no account')}</span> : '';
   return <span className="text-violet-300"> · {x.accountId ? name(x.accountId) : ''}{x.toAccountId ? ' → ' + name(x.toAccountId) : ''}</span>;
 }
 
@@ -1102,7 +1135,7 @@ function SettingsTab({ data, formatMoney }) {
     const strip = (rows) => rows.map(({ _pending, ...r }) => r);
     const out = { exportedAt: new Date().toISOString(), fxRate: data.fxRate, openingBalanceUSD: data.openingBalanceUSD,
       monthlyIncomeUSD: data.monthlyIncomeUSD, budgets: data.budgets, users: strip(data.users) };
-    for (const k of ['transactions', 'vehicles', 'insurances', 'investments', 'properties', 'trips', 'vaultItems', 'plans', 'birthdays', 'idDocs', 'recurring', 'accounts']) out[k] = strip(data[k] || []);
+    for (const k of ['transactions', 'vehicles', 'insurances', 'investments', 'properties', 'trips', 'vaultItems', 'plans', 'birthdays', 'idDocs', 'recurring', 'accounts', 'loans']) out[k] = strip(data[k] || []);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }));
     a.download = 'family-treasury-backup-' + todayLocal() + '.json';
@@ -1230,6 +1263,197 @@ function SettingsTab({ data, formatMoney }) {
 // Admin can change them. "Actual" = this month's expenses, every member.
 // =====================================================================
 // =====================================================================
+// Month close (Admin locks; Admin and Co-Admin see the status).
+// Locking a month stops anyone adding, changing or deleting its entries —
+// the database refuses it, not just this screen — and saves a net-worth
+// snapshot for that month end. Unlocking is recorded in the change history.
+// =====================================================================
+function MonthClosePanel({ data, month, currentUser, isAdmin }) {
+  const lock = (data.lockedMonths || {})[month];
+  const end = monthEnd(month);
+  const today = todayLocal();
+  // Account checks for this month (from the Accounts panel).
+  const accounts = (data.accounts || []).filter((a) => (a.openingDate || '') <= end);
+  const checks = accounts.map((a) => {
+    const c = (a.checks || {})[month];
+    if (!c) return { a, state: 'none' };
+    return { a, state: matches(c.balance - accountBalance(a, data.transactions, c.date), a.currency) ? 'ok' : 'diff' };
+  });
+  const ok = checks.filter((c) => c.state === 'ok').length;
+  const doLock = () => {
+    const warn = accounts.length && ok < accounts.length ? '\n\n' + t('{n} of {total} accounts are not checked or do not match.', { n: accounts.length - ok, total: accounts.length }) : '';
+    if (!window.confirm(t('Close {month}? Nobody (you included) can then add, change or delete its entries until you reopen it.', { month: fmtMonth(month) }) + warn)) return;
+    const nw = computeNetWorth(data, end);
+    actions.lockMonth(month, currentUser, { assets: nw.assets, liabilities: nw.liabilities, net: nw.net, asOf: end, fx: nw.fx });
+  };
+  const doUnlock = () => window.confirm(t('Reopen {month}? Its entries can then be changed again; this is recorded in the change history.', { month: fmtMonth(month) })) && actions.unlockMonth(month, currentUser);
+
+  return (
+    <div className="mt-5 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold text-base flex items-center gap-2">
+          {lock ? <LockKeyhole className="w-4 h-4 text-amber-400" /> : <Unlock className="w-4 h-4 text-slate-400" />} {t('Month close — {month}', { month: fmtMonth(month) })}
+        </h2>
+        {isAdmin && (lock
+          ? <button type="button" onClick={doUnlock} className="text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700">{t('Reopen month')}</button>
+          : <button type="button" onClick={doLock} disabled={month > today.slice(0, 7)}
+              className="text-xs px-2.5 py-1.5 rounded-lg bg-amber-400 text-slate-950 font-semibold disabled:opacity-40">{t('Close month')}</button>)}
+      </div>
+      {lock
+        ? <p className="text-xs text-amber-200">{t('Closed by {name} on {date}. Entries dated in {month} cannot be added, changed or deleted.', { name: lock.by, date: fmtDate(new Date(lock.at).toISOString().slice(0, 10)), month: fmtMonth(month) })}</p>
+        : <p className="text-xs text-slate-400">{t('Open. When the month is complete and the accounts match the statements, the Admin closes it.')}</p>}
+      {accounts.length > 0 && (
+        <ul className="text-xs space-y-0.5">
+          {checks.map(({ a, state }) => (
+            <li key={a.id} className={state === 'ok' ? 'text-emerald-300' : state === 'diff' ? 'text-rose-300' : 'text-slate-500'}>
+              {state === 'ok' ? '✓' : state === 'diff' ? '✗' : '○'} {a.name}: {t(state === 'ok' ? 'matches the statement' : state === 'diff' ? 'does not match' : 'not checked yet')}
+            </li>
+          ))}
+        </ul>
+      )}
+      {!isAdmin && <p className="text-[11px] text-slate-500">{t('Only the Admin can close or reopen a month.')}</p>}
+    </div>
+  );
+}
+
+// =====================================================================
+// Net worth (Admin only): what the family has, what it owes, the
+// difference — at the end of the month shown — plus month-end snapshots
+// saved when each month was closed, and the loans register.
+// =====================================================================
+const NW_LABELS = { Accounts: 'Cash & bank', Investments: 'Investments', Property: 'Property', Vehicles: 'Vehicles', Loans: 'Loans' };
+function NetWorthTab({ data, month, formatMoney }) {
+  const today = todayLocal();
+  const asOf = monthEnd(month) < today ? monthEnd(month) : today;
+  const nw = computeNetWorth(data, asOf);
+  const groups = ['Accounts', 'Investments', 'Property', 'Vehicles', 'Loans'].map((k) => ({ k, lines: nw.lines.filter((l) => l.kind === k) })).filter((g) => g.lines.length);
+  const noteText = (n) => n === 'KHR' ? t("KHR at today's rate") : n === 'principal' ? t('at principal') : n === 'estimate' ? t('your estimate')
+    : n === 'ledger' ? t('no accounts set up yet') : n.startsWith('as of ') ? t('balance as of {date}', { date: fmtDate(n.slice(6)) }) : n;
+  // Month-end snapshots saved when months were closed, oldest first.
+  const snaps = Object.entries(data.lockedMonths || {}).filter(([, v]) => v && v.netWorth).sort(([a], [b]) => a.localeCompare(b));
+
+  return (
+    <div className="space-y-5">
+      <section className="grid grid-cols-3 gap-3">
+        <Card label={t('What we have')} value={formatMoney(nw.assets)} tone="text-emerald-400" sub={t('on {date}', { date: fmtDate(asOf) })} />
+        <Card label={t('What we owe')} value={formatMoney(nw.liabilities)} tone="text-rose-400" sub={t('{n} loans', { n: (data.loans || []).length })} />
+        <Card label={t('Net worth')} value={formatMoney(nw.net)} tone={nw.net >= 0 ? 'text-sky-400' : 'text-amber-400'} sub={t('have − owe')} />
+      </section>
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <h2 className="font-semibold text-base flex items-center gap-2"><Scale className="w-4 h-4 text-emerald-400" /> {t('Net worth on {date}', { date: fmtDate(asOf) })}</h2>
+        <table className="w-full text-xs">
+          <tbody>
+            {groups.map((g) => (
+              <React.Fragment key={g.k}>
+                <tr><td colSpan={3} className="pt-2 pb-1 font-semibold text-slate-300">{t(NW_LABELS[g.k])}</td></tr>
+                {g.lines.map((l, i) => (
+                  <tr key={g.k + i} className="border-t border-slate-800">
+                    <td className="py-1 pl-3">{t(l.label)}</td>
+                    <td className="text-slate-500">{l.note && noteText(l.note)}</td>
+                    <td className={'text-right ' + (l.group === 'liability' ? 'text-rose-300' : 'text-slate-200')}>{l.group === 'liability' ? '(' + formatMoney(l.usd) + ')' : formatMoney(l.usd)}</td>
+                  </tr>
+                ))}
+              </React.Fragment>
+            ))}
+            <tr className="border-t border-slate-600 font-semibold"><td className="py-1.5" colSpan={2}>{t('Net worth')}</td><td className="text-right">{formatMoney(nw.net)}</td></tr>
+          </tbody>
+        </table>
+        <p className="text-[11px] text-slate-500">{t('Investments are at principal; property, vehicles and loans at the values you typed in — not market prices. Add an estimated value to each property and car to include them.')}</p>
+      </div>
+
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
+        <h2 className="font-semibold text-base">{t('Month-end snapshots')}</h2>
+        {snaps.length === 0 ? <p className="text-xs text-slate-500">{t('A snapshot is saved each time a month is closed (Income & Spending → Month close).')}</p> : (
+          <table className="w-full text-xs">
+            <thead><tr className="text-slate-400 text-left"><th className="py-1 font-medium">{t('Month')}</th><th className="text-right font-medium">{t('What we have')}</th>
+              <th className="text-right font-medium">{t('What we owe')}</th><th className="text-right font-medium">{t('Net worth')}</th><th className="text-right font-medium">{t('Change')}</th></tr></thead>
+            <tbody>
+              {snaps.map(([m, v], i) => {
+                const prev = i > 0 ? snaps[i - 1][1].netWorth.net : null;
+                const ch = prev === null ? null : v.netWorth.net - prev;
+                return (
+                  <tr key={m} className="border-t border-slate-800">
+                    <td className="py-1">{fmtMonth(m)}</td>
+                    <td className="text-right">{formatMoney(v.netWorth.assets)}</td>
+                    <td className="text-right text-rose-300">{formatMoney(v.netWorth.liabilities)}</td>
+                    <td className="text-right font-semibold">{formatMoney(v.netWorth.net)}</td>
+                    <td className={'text-right ' + (ch === null ? 'text-slate-500' : ch < 0 ? 'text-amber-300' : 'text-emerald-300')}>{ch === null ? '—' : (ch >= 0 ? '+' : '') + formatMoney(ch)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      <RecordList
+        title="Loans" icon={Landmark} canEdit formatMoney={formatMoney}
+        rows={[...(data.loans || [])].sort((a, b) => (a.lender || '').localeCompare(b.lender || ''))}
+        onSave={(r) => actions.saveRecord('loans', { ...r, balance: Number(r.balance) || 0 })}
+        onDelete={(r) => actions.deleteRecord('loans', r.id)}
+        fields={[
+          { key: 'lender', label: 'Lender', required: true },
+          { key: 'purpose', label: 'Purpose' },
+          { key: 'currency', label: 'Currency', type: 'select', options: [{ value: 'USD', label: 'USD ($)' }, { value: 'KHR', label: 'KHR (៛)' }] },
+          { key: 'balance', label: 'Balance owed', type: 'number', required: true, money: true },
+          { key: 'balanceDate', label: 'Balance as of', type: 'date' },
+          { key: 'ratePct', label: 'Rate % p.a.', type: 'number' },
+          { key: 'monthlyPayment', label: 'Monthly payment', type: 'number', money: true },
+          { key: 'startDate', label: 'Start date', type: 'date' },
+          { key: 'maturity', label: 'Maturity date', type: 'date' },
+          { key: 'notes', label: 'Notes', wide: true }
+        ]}
+        emptyText={t('No loans recorded.')}
+      />
+    </div>
+  );
+}
+
+// =====================================================================
+// Change history (Admin and Co-Admin): who added, edited or deleted each
+// entry, with the old and new values, and every month close / reopen.
+// Starts from the day this feature was added; earlier changes were not kept.
+// =====================================================================
+const CHANGE_FIELDS = { date: 'Date', type: 'Type', amount: 'Amount', currency: 'Currency', category: 'Category', note: 'Description', member: 'Person', accountId: 'Account', toAccountId: 'To account', paidWith: 'Paid with' };
+function ChangeHistory({ data }) {
+  const [q, setQ] = useState('');
+  const accName = (id) => (data.accounts || []).find((a) => a.id === id)?.name || id;
+  const show = (k, v) => v === undefined || v === '' ? '—' : k === 'amount' ? (isHidden() ? MASK : Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 }))
+    : k === 'date' ? fmtDate(v) : k === 'accountId' || k === 'toAccountId' ? accName(v) : k === 'category' || k === 'type' ? t(k === 'type' ? ({ income: 'Income', expense: 'Expense', transfer: 'Transfer' })[v] || v : v) : String(v);
+  const rows = (data.changes || []).map((c) => {
+    const b = c.before || {}, a = c.after || {};
+    const what = a.note || b.note || (c.action === 'lock' || c.action === 'unlock' ? fmtMonth(c.docId) : '');
+    const diffs = c.action === 'edit'
+      ? Object.keys(CHANGE_FIELDS).filter((k) => String(b[k] ?? '') !== String(a[k] ?? '')).map((k) => t(CHANGE_FIELDS[k]) + ': ' + show(k, b[k]) + ' → ' + show(k, a[k]))
+      : c.action === 'add' || c.action === 'delete'
+        ? [[show('date', (a.date || b.date)), show('amount', a.amount ?? b.amount) + ' ' + (a.currency || b.currency || ''), t(a.category || b.category || '')].join(' · ')]
+        : [];
+    return { ...c, what, diffs };
+  }).filter((c) => !q.trim() || (c.by + ' ' + c.what + ' ' + c.diffs.join(' ')).toLowerCase().includes(q.trim().toLowerCase()));
+  const label = { add: 'Added', edit: 'Edited', delete: 'Deleted', lock: 'Closed month', unlock: 'Reopened month' };
+  const tone = { add: 'text-emerald-300', edit: 'text-amber-300', delete: 'text-rose-300', lock: 'text-sky-300', unlock: 'text-sky-300' };
+  return (
+    <div className="mt-5 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold text-base flex items-center gap-2"><History className="w-4 h-4 text-sky-400" /> {t('Change history')}</h2>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Filter (name, description…)')}
+          className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs w-56" />
+      </div>
+      <p className="text-[11px] text-slate-500">{t('Every add, edit and delete of an entry, and every month close / reopen — newest first (latest 300). Records cannot be edited or removed by anyone.')}</p>
+      {rows.length === 0 && <p className="text-xs text-slate-500">{t('No changes recorded yet.')}</p>}
+      <div className="space-y-1.5">
+        {rows.map((c) => (
+          <div key={c.id} className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+            <p><span className={'font-semibold ' + tone[c.action]}>{t(label[c.action] || c.action)}</span> · {c.what} <span className="text-slate-500">— {c.by}, {c.atMs ? fmtDate(new Date(c.atMs).toISOString().slice(0, 10)) + ' ' + new Date(c.atMs).toTimeString().slice(0, 5) : ''}</span></p>
+            {c.diffs.map((d, i) => <p key={i} className="text-slate-400 pl-2">{d}</p>)}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// =====================================================================
 // Accounts: where the money sits, with a monthly balance check against the
 // real bank statement / cash count (like a bank reconciliation).
 // Admin and Co-Admin only.
@@ -1238,7 +1462,7 @@ const money2 = (v, cur) => (isHidden() ? MASK : cur === 'KHR'
   ? Math.round(v).toLocaleString() + ' ៛'
   : (v < 0 ? '-$' : '$') + Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
-function AccountsPanel({ data, month, currentUser }) {
+function AccountsPanel({ data, month, currentUser, isLocked }) {
   const accounts = data.accounts || [];
   const today = todayLocal();
   // Balance date: the end of the month shown (or today, for the current month).
@@ -1247,7 +1471,7 @@ function AccountsPanel({ data, month, currentUser }) {
   const driverIds = new Set(data.users.filter((u) => u.role === 'Driver').map((u) => u.id));
   // Entries that should say which account they used, from the first opening date on.
   const firstOpen = accounts.reduce((m, a) => (a.openingDate && a.openingDate < m ? a.openingDate : m), '9999');
-  const unassigned = data.transactions.filter((x) => (x.date || '') >= firstOpen && needsAccount(x, driverIds));
+  const unassigned = data.transactions.filter((x) => (x.date || '') >= firstOpen && needsAccount(x, driverIds) && !isLocked(x.date));
   const [assignTo, setAssignTo] = useState('');
 
   const saveCheck = (a) => {
@@ -1259,7 +1483,7 @@ function AccountsPanel({ data, month, currentUser }) {
   const assignAll = () => {
     const a = accounts.find((x) => x.id === assignTo);
     if (!a || !window.confirm(t('Set the account of {n} entries to {name}?', { n: unassigned.length, name: a.name }))) return;
-    unassigned.forEach((x) => actions.patchRecord('transactions', x.id, { accountId: a.id }));
+    unassigned.forEach((x) => actions.patchTx(x, { accountId: a.id, paidWith: a.name }, currentUser));
   };
   const totalUSD = accounts.reduce((s, a) => {
     const b = accountBalance(a, data.transactions, asOf);
@@ -1466,7 +1690,7 @@ function HistoryTab({ data, isDriver, visible, month, formatMoney, canEditTx, st
             <div key={x.id} className="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
               <div className="min-w-0">
                 <p className="font-medium truncate">{x.note}</p>
-                <p className="text-slate-400">{fmtDate(x.date)} · {t(x.category || '')} · {x.member}{!isDriver && accountLabel(x, data.accounts)}</p>
+                <p className="text-slate-400">{fmtDate(x.date)} · {t(x.category || '')} · {x.member}{accountLabel(x, data.accounts)}</p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <span className={x.type === 'income' ? 'text-emerald-300' : x.type === 'expense' ? 'text-rose-300' : 'text-sky-300'}>{formatMoney(usd(x))}</span>
@@ -1497,20 +1721,21 @@ function recurringInfo(data) {
   const dateOf = (r) => month + '-' + String(dayOf(r)).padStart(2, '0');
   // Already posted this month? (the posted entry carries the recurring id)
   const posted = (r) => data.transactions.some((x) => x.recurringId === r.id && (x.date || '').slice(0, 7) === month);
-  const due = (data.recurring || []).filter((r) => r.active !== 'no' && !posted(r) && dayOf(r) <= todayDay);
-  return { month, todayDay, dayOf, dateOf, posted, due };
+  const closed = !!(data.lockedMonths || {})[month];
+  const due = closed ? [] : (data.recurring || []).filter((r) => r.active !== 'no' && !posted(r) && dayOf(r) <= todayDay);
+  return { month, todayDay, dayOf, dateOf, posted, due, closed };
 }
 
 function RecurringPanel({ data, currentUser }) {
-  const { month, todayDay, dayOf, dateOf, posted, due } = recurringInfo(data);
+  const { month, todayDay, dayOf, dateOf, posted, due, closed } = recurringInfo(data);
   const post = (r) => {
     const member = data.users.find((u) => u.id === r.memberId) || currentUser;
-    actions.saveRecord('transactions', {
+    actions.saveTx({
       type: r.type === 'income' ? 'income' : 'expense', date: dateOf(r), category: r.category, note: r.note,
       amount: Number(r.amount), currency: r.currency === 'KHR' ? 'KHR' : 'USD', fxRate: data.fxRate,
       memberId: member.id, member: member.name, enteredById: currentUser.id, enteredBy: currentUser.name,
       createdAt: Date.now(), recurringId: r.id
-    });
+    }, currentUser);
   };
   const postAll = () => window.confirm(t('Post {n} entries for {month}?', { n: due.length, month: fmtMonth(month) })) && due.forEach(post);
   const amountText = (r) => isHidden() ? MASK : r.currency === 'KHR' ? Number(r.amount).toLocaleString() + ' ៛'
@@ -1546,6 +1771,7 @@ function RecurringPanel({ data, currentUser }) {
         extra={(r) => {
           if (r.active === 'no') return <p className="text-[11px] text-slate-500">{t('Paused')}</p>;
           if (posted(r)) return <p className="text-[11px] text-emerald-300">✓ {t('Posted for {month}', { month: fmtMonth(month) })}</p>;
+          if (closed) return <p className="text-[11px] text-slate-500">{t('Month closed')}</p>;
           return dayOf(r) <= todayDay
             ? <button onClick={() => post(r)} className="text-xs px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-semibold">{t('Post {amount} for {date}', { amount: amountText(r), date: fmtDate(dateOf(r)) })}</button>
             : <p className="text-[11px] text-slate-400">{t('Due on {date}', { date: fmtDate(dateOf(r)) })}</p>;
