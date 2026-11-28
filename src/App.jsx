@@ -8,7 +8,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Wallet, Car, Shield, TrendingUp, Home, Plane, Camera, Plus, CheckCircle2, AlertTriangle,
   Trash2, FileText, LogOut, Users, KeyRound, UserPlus, ArrowUpCircle, ArrowDownCircle,
-  ArrowRightLeft, ScanLine, Settings, Download, Upload, Building2, CloudOff, Mail, Languages, Smartphone, PiggyBank, CalendarDays, Cake, IdCard, Eye, EyeOff, Lock, Repeat, FileSpreadsheet
+  ArrowRightLeft, ScanLine, Settings, Download, Upload, Building2, CloudOff, Mail, Languages, Smartphone, PiggyBank, CalendarDays, Cake, IdCard, Eye, EyeOff, Lock, Repeat, FileSpreadsheet, Pencil, BarChart3, Search, Landmark
 } from 'lucide-react';
 import {
   GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithEmailAndPassword,
@@ -26,6 +26,7 @@ import { HOLIDAYS, holidayOn, holidaysPublished, isSila, lunarFull, lunarLabel, 
 import RecordList from './components/RecordList.jsx';
 import { useHidden, isHidden, setHidden, MASK, useLockMinutes, setLockMinutes, LOCK_CHOICES, useIdleSignOut } from './lib/privacy.js';
 import { downloadMonthWorkbook } from './lib/excel.js';
+import { ACCOUNT_MOVE_CAT, accountBalance, needsAccount, monthEnd, matches } from './lib/accounts.js';
 
 // Categories offered in the entry form.
 const INCOME_CATS = ['Salary', 'Side Income / Bonus', 'Reimbursement', 'Rental Income', 'Interest / Dividends', 'Other Income'];
@@ -34,7 +35,7 @@ const DRIVER_EXPENSE_CATS = ['Fuel & EV Charging', 'Car Maintenance', 'Parking &
 const TRANSFER_CAT = 'Float / Advance';
 // Tab names (English keys; t() shows them in the chosen language).
 const TAB_LABELS = {
-  spending: 'Income & Spending', calendar: 'Calendar & Day Plan', fleet: 'Fleet & Road Tax', insurance: 'Insurance', investments: 'Investments',
+  spending: 'Income & Spending', history: 'History & Search', calendar: 'Calendar & Day Plan', fleet: 'Fleet & Road Tax', insurance: 'Insurance', investments: 'Investments',
   property: 'Property & Trips', vault: 'Documents', users: 'Users & Roles', settings: 'Settings & Backup'
 };
 
@@ -308,6 +309,14 @@ function Main(props) {
     () => (isDriver ? data.transactions.filter((t) => t.memberId === currentUser.id) : data.transactions),
     [data.transactions, isDriver, currentUser.id]
   );
+  // The entry being corrected (opened from the ledger or from search).
+  const [editTx, setEditTx] = useState(null);
+  // Managers may edit any entry; anyone may edit what they typed in their
+  // own name within 24 hours (the server checks the same thing).
+  const canEditTx = (x) => canManage
+    || (x.enteredById === currentUser.id && x.memberId === currentUser.id && typeof x.createdAt === 'number' && Date.now() - x.createdAt < 86400000);
+  const startEdit = (x) => { setMonth((x.date || '').slice(0, 7) || month); setEditTx(x); setTab('spending'); };
+
   const usd = (t) => entryUSD(t, data.fxRate);
   const inMonth = (t) => (t.date || '').slice(0, 7) === month;
   const upToMonthEnd = (t) => (t.date || '').slice(0, 7) <= month;
@@ -350,6 +359,7 @@ function Main(props) {
 
   const nav = [
     { id: 'spending', label: 'Income & Spending', icon: Wallet },
+    { id: 'history', label: 'History & Search', icon: BarChart3 },
     { id: 'calendar', label: 'Calendar & Day Plan', icon: CalendarDays },
     { id: 'fleet', label: 'Fleet & Road Tax', icon: Car },
     { id: 'insurance', label: 'Insurance', icon: Shield },
@@ -451,9 +461,11 @@ function Main(props) {
       </nav>
 
       <main className="max-w-6xl mx-auto px-4 mt-4">
-        {tab === 'spending' && <SpendingTab {...props} visible={visible} inMonth={inMonth} />}
+        {tab === 'spending' && <SpendingTab {...props} visible={visible} inMonth={inMonth} editTx={editTx} setEditTx={setEditTx} canEditTx={canEditTx} />}
         {tab === 'spending' && canManage && <BudgetPanel {...props} visible={visible} inMonth={inMonth} />}
+        {tab === 'spending' && canManage && <AccountsPanel data={data} month={month} currentUser={currentUser} />}
         {tab === 'spending' && canManage && <RecurringPanel data={data} currentUser={currentUser} />}
+        {tab === 'history' && <HistoryTab data={data} isDriver={isDriver} visible={visible} month={month} formatMoney={formatMoney} canEditTx={canEditTx} startEdit={startEdit} />}
 
         {tab === 'fleet' && (
           <RecordList
@@ -559,7 +571,7 @@ function Main(props) {
 // Three entry types: Income, Expense, and Transfer (a float given to a
 // family member, which moves money but is not income or spending).
 // =====================================================================
-function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMoney, visible, inMonth }) {
+function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMoney, visible, inMonth, editTx, setEditTx, canEditTx }) {
   const types = isDriver ? ['expense', 'transfer'] : ['income', 'expense', 'transfer'];
   const [type, setType] = useState('expense');
   const [note, setNote] = useState('');
@@ -569,7 +581,31 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
   const cats = type === 'income' ? INCOME_CATS : isDriver ? DRIVER_EXPENSE_CATS : EXPENSE_CATS;
   const [category, setCategory] = useState(cats[0]);
   const others = data.users.filter((u) => u.id !== currentUser.id);
-  const [toMember, setToMember] = useState(others[0]?.id || '');
+  // Transfer target: 'm:<id>' = a float to a family member, 'a:<id>' = a move into one of our accounts.
+  const [target, setTarget] = useState(others[0] ? 'm:' + others[0].id : '');
+  // Which account the money came from / went into (Admin and Co-Admin only).
+  const accounts = isDriver ? [] : data.accounts || [];
+  const [accountId, setAccountId] = useState('');
+  const formRef = React.useRef(null);
+  // The target actually used: what was picked, or else the first choice in the list
+  // (accounts arrive a moment after the screen opens, so the first pick may be empty).
+  const targetChoices = [...others.map((u) => 'm:' + u.id), ...accounts.map((a) => 'a:' + a.id)];
+  const tgt = targetChoices.includes(target) ? target : targetChoices[0] || '';
+
+  // Editing: copy the entry into the form, and scroll the form into view.
+  useEffect(() => {
+    if (!editTx) return;
+    setType(editTx.type);
+    setNote(editTx.note || '');
+    setAmount(String(editTx.amount ?? ''));
+    setCurrency(editTx.currency || 'USD');
+    setDate(editTx.date || todayLocal());
+    setCategory(editTx.category || '');
+    setAccountId(editTx.accountId || '');
+    if (editTx.type === 'transfer') setTarget(editTx.toAccountId ? 'a:' + editTx.toAccountId : 'm:' + editTx.memberId);
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [editTx]);
+  const resetForm = () => { setNote(''); setAmount(''); setOcr({ busy: false, msg: '' }); setEditTx(null); };
   const [ocr, setOcr] = useState({ busy: false, msg: '' });
 
   const switchType = (ty) => {
@@ -604,18 +640,36 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
     e.preventDefault();
     const num = parseFloat(amount);
     if (!note.trim() || !(num > 0) || !date) return;
-    // Transfers belong to the person RECEIVING the float.
-    const member = type === 'transfer' && !isDriver ? data.users.find((u) => u.id === toMember) : currentUser;
+    // A transfer is either a float to a family member, or a move between our accounts.
+    const toAccountId = type === 'transfer' && !isDriver && tgt.startsWith('a:') ? tgt.slice(2) : '';
+    // Transfers belong to the person RECEIVING the float; an account move stays with whoever typed it.
+    const member = type === 'transfer' && !isDriver && !toAccountId ? data.users.find((u) => 'm:' + u.id === tgt) : currentUser;
     if (!member) return;
-    // memberId = whose entry it is; enteredById = who typed it (the server checks both).
-    actions.saveRecord('transactions', {
-      type, date, category: type === 'transfer' ? TRANSFER_CAT : category, note: note.trim(),
-      amount: num, currency, fxRate: data.fxRate, memberId: member.id, member: member.name,
-      enteredById: currentUser.id, enteredBy: currentUser.name, createdAt: Date.now()
-    });
-    setNote('');
-    setAmount('');
-    setOcr({ busy: false, msg: '' });
+    if (toAccountId && toAccountId === accountId) return; // moving money into the same account makes no sense
+    const fields = {
+      type, date, note: note.trim(), amount: num, currency,
+      category: type === 'transfer' ? (toAccountId ? ACCOUNT_MOVE_CAT : TRANSFER_CAT) : category,
+      accountId: isDriver ? (editTx?.accountId || '') : accountId, toAccountId
+    };
+    if (editTx) {
+      // Correcting: keep who it belongs to and who first typed it (a driver
+      // cannot change these); keep the entry's own exchange rate unless the
+      // currency itself was changed.
+      const keepOwner = isDriver || editTx.type !== 'transfer' || (!toAccountId && !editTx.toAccountId && member.id === editTx.memberId);
+      actions.saveRecord('transactions', {
+        ...editTx, ...fields,
+        memberId: keepOwner ? editTx.memberId : member.id, member: keepOwner ? editTx.member : member.name,
+        fxRate: currency === editTx.currency ? editTx.fxRate : data.fxRate,
+        editedById: currentUser.id, editedBy: currentUser.name, editedAt: Date.now()
+      });
+    } else {
+      // memberId = whose entry it is; enteredById = who typed it (the server checks both).
+      actions.saveRecord('transactions', {
+        ...fields, fxRate: data.fxRate, memberId: member.id, member: member.name,
+        enteredById: currentUser.id, enteredBy: currentUser.name, createdAt: Date.now()
+      });
+    }
+    resetForm();
   };
 
   const remove = (tx) => {
@@ -631,9 +685,11 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
 
   return (
     <div className="grid lg:grid-cols-3 gap-5">
-      <form onSubmit={save} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 h-fit">
+      <form ref={formRef} onSubmit={save} className={'bg-slate-900 border rounded-2xl p-4 space-y-3 h-fit ' + (editTx ? 'border-amber-400/60' : 'border-slate-800')}>
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-semibold text-base flex items-center gap-2"><Plus className="w-4 h-4 text-emerald-400" /> {t('Log entry')}</h2>
+          <h2 className="font-semibold text-base flex items-center gap-2">
+            {editTx ? <><Pencil className="w-4 h-4 text-amber-400" /> {t('Edit entry')}</> : <><Plus className="w-4 h-4 text-emerald-400" /> {t('Log entry')}</>}
+          </h2>
           <label className="cursor-pointer inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30">
             <ScanLine className="w-3.5 h-3.5" /> {ocr.busy ? t('Reading…') : t('Scan receipt')}
             <input type="file" accept="image/*" onChange={scan} disabled={ocr.busy} className="hidden" />
@@ -643,7 +699,7 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
 
         <div className={'grid gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 ' + (types.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
           {types.map((ty) => (
-            <button key={ty} type="button" onClick={() => switchType(ty)}
+            <button key={ty} type="button" onClick={() => switchType(ty)} disabled={!!editTx && isDriver}
               className={'py-2 rounded-lg text-xs font-semibold ' + (type === ty ? colour[ty] : 'text-slate-400')}>
               {label[ty]}
             </button>
@@ -655,9 +711,10 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
           </p>
         )}
         {type === 'transfer' && !isDriver && (
-          <select className={input} value={toMember} onChange={(e) => setToMember(e.target.value)}>
-            {others.length === 0 && <option value="">{t('Add another user first')}</option>}
-            {others.map((u) => <option key={u.id} value={u.id}>{t('To {name} ({role})', { name: u.name, role: t(u.role) })}</option>)}
+          <select className={input} value={tgt} onChange={(e) => setTarget(e.target.value)}>
+            {others.length === 0 && accounts.length === 0 && <option value="">{t('Add another user first')}</option>}
+            {others.map((u) => <option key={u.id} value={'m:' + u.id}>{t('To {name} ({role})', { name: u.name, role: t(u.role) })}</option>)}
+            {accounts.map((a) => <option key={a.id} value={'a:' + a.id}>{t('Into account: {name}', { name: a.name })}</option>)}
           </select>
         )}
         <input className={input} placeholder={type === 'income' ? t('Source (e.g. November salary)') : t('Description (e.g. EV charge)')} value={note} onChange={(e) => setNote(e.target.value)} />
@@ -678,7 +735,17 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
             <div className={input + ' text-slate-400'}>{t(TRANSFER_CAT)}</div>
           )}
         </div>
-        <button className={'w-full font-semibold py-2.5 rounded-xl text-sm ' + colour[type]}>{t('Save')}</button>
+        {accounts.length > 0 && (
+          <select className={input} value={accountId} onChange={(e) => setAccountId(e.target.value)} title={t('Account')}>
+            <option value="">{t('Account: not set')}</option>
+            {accounts.map((a) => <option key={a.id} value={a.id}>{t(type === 'income' ? 'Into: {name}' : 'From: {name}', { name: a.name + ' (' + a.currency + ')' })}</option>)}
+          </select>
+        )}
+        <div className="flex gap-2">
+          <button className={'flex-1 font-semibold py-2.5 rounded-xl text-sm ' + colour[type]}>{editTx ? t('Save changes') : t('Save')}</button>
+          {editTx && <button type="button" onClick={resetForm} className="px-4 py-2.5 rounded-xl text-sm bg-slate-800">{t('Cancel')}</button>}
+        </div>
+        {editTx && isDriver && <p className="text-[11px] text-slate-400">{t('You can correct your own entries for 24 hours after typing them.')}</p>}
         <p className="text-[11px] text-slate-500">{t("KHR is converted at today's rate (1 USD = {rate} ៛) and that rate is kept with the entry.", { rate: data.fxRate.toLocaleString() })}</p>
       </form>
 
@@ -696,8 +763,10 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
                 <div className="min-w-0">
                   <p className="font-medium text-sm truncate">{tx.note}</p>
                   <p className="text-xs text-slate-400">
-                    {fmtDate(tx.date)} · {t(tx.category)} · <span className="text-emerald-400">{tx.type === 'transfer' ? t('to {name}', { name: tx.member }) : tx.member}</span>
+                    {fmtDate(tx.date)} · {t(tx.category)} · <span className="text-emerald-400">{tx.type === 'transfer' && !tx.toAccountId ? t('to {name}', { name: tx.member }) : tx.member}</span>
                     {tx.enteredBy && tx.enteredBy !== tx.member ? t(' · by {name}', { name: tx.enteredBy }) : ''}
+                    {!isDriver && accountLabel(tx, data.accounts)}
+                    {tx.editedBy ? t(' · edited by {name}', { name: tx.editedBy }) : ''}
                     {tx._pending && <span className="text-amber-300"> · {t('not uploaded yet')}</span>}
                   </p>
                 </div>
@@ -709,6 +778,9 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
                   </p>
                   {tx.currency !== displayCurrencyOf(formatMoney) && <p className="text-xs text-slate-400">≈ {formatMoney(entryUSD(tx, data.fxRate))}</p>}
                 </div>
+                {canEditTx(tx) && (
+                  <button onClick={() => setEditTx(tx)} className="text-slate-500 hover:text-amber-400 p-1" title={t('Edit')}><Pencil className="w-4 h-4" /></button>
+                )}
                 {(canManage || tx.enteredById === currentUser.id) && (
                   <button onClick={() => remove(tx)} className="text-slate-500 hover:text-rose-400 p-1" title={t('Delete')}><Trash2 className="w-4 h-4" /></button>
                 )}
@@ -720,6 +792,13 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
     </div>
   );
 }
+// " · ABA" / " · ABA → Cash" after an entry, when accounts are in use.
+function accountLabel(x, accounts = []) {
+  const name = (id) => accounts.find((a) => a.id === id)?.name || '?';
+  if (!x.accountId && !x.toAccountId) return accounts.length ? <span className="text-slate-600"> · {t('no account')}</span> : '';
+  return <span className="text-violet-300"> · {x.accountId ? name(x.accountId) : ''}{x.toAccountId ? ' → ' + name(x.toAccountId) : ''}</span>;
+}
+
 // Small trick: which currency is the display set to? (formatMoney(0) starts with "$" for USD)
 const displayCurrencyOf = (formatMoney) => (formatMoney(0).startsWith('$') ? 'USD' : 'KHR');
 
@@ -1020,7 +1099,7 @@ function SettingsTab({ data, formatMoney }) {
     const strip = (rows) => rows.map(({ _pending, ...r }) => r);
     const out = { exportedAt: new Date().toISOString(), fxRate: data.fxRate, openingBalanceUSD: data.openingBalanceUSD,
       monthlyIncomeUSD: data.monthlyIncomeUSD, budgets: data.budgets, users: strip(data.users) };
-    for (const k of ['transactions', 'vehicles', 'insurances', 'investments', 'properties', 'trips', 'vaultItems', 'plans', 'birthdays', 'idDocs', 'recurring']) out[k] = strip(data[k] || []);
+    for (const k of ['transactions', 'vehicles', 'insurances', 'investments', 'properties', 'trips', 'vaultItems', 'plans', 'birthdays', 'idDocs', 'recurring', 'accounts']) out[k] = strip(data[k] || []);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }));
     a.download = 'family-treasury-backup-' + todayLocal() + '.json';
@@ -1148,6 +1227,259 @@ function SettingsTab({ data, formatMoney }) {
 // Admin can change them. "Actual" = this month's expenses, every member.
 // =====================================================================
 // =====================================================================
+// Accounts: where the money sits, with a monthly balance check against the
+// real bank statement / cash count (like a bank reconciliation).
+// Admin and Co-Admin only.
+// =====================================================================
+const money2 = (v, cur) => (isHidden() ? MASK : cur === 'KHR'
+  ? Math.round(v).toLocaleString() + ' ៛'
+  : (v < 0 ? '-$' : '$') + Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+
+function AccountsPanel({ data, month, currentUser }) {
+  const accounts = data.accounts || [];
+  const today = todayLocal();
+  // Balance date: the end of the month shown (or today, for the current month).
+  const asOf = monthEnd(month) < today ? monthEnd(month) : today;
+  const [checking, setChecking] = useState({}); // accountId -> typed statement balance
+  const driverIds = new Set(data.users.filter((u) => u.role === 'Driver').map((u) => u.id));
+  // Entries that should say which account they used, from the first opening date on.
+  const firstOpen = accounts.reduce((m, a) => (a.openingDate && a.openingDate < m ? a.openingDate : m), '9999');
+  const unassigned = data.transactions.filter((x) => (x.date || '') >= firstOpen && needsAccount(x, driverIds));
+  const [assignTo, setAssignTo] = useState('');
+
+  const saveCheck = (a) => {
+    const v = parseFloat(checking[a.id]);
+    if (isNaN(v)) return;
+    actions.patchRecord('accounts', a.id, { ['checks.' + month]: { balance: v, date: asOf, by: currentUser.name } });
+    setChecking({ ...checking, [a.id]: undefined });
+  };
+  const assignAll = () => {
+    const a = accounts.find((x) => x.id === assignTo);
+    if (!a || !window.confirm(t('Set the account of {n} entries to {name}?', { n: unassigned.length, name: a.name }))) return;
+    unassigned.forEach((x) => actions.patchRecord('transactions', x.id, { accountId: a.id }));
+  };
+  const totalUSD = accounts.reduce((s, a) => {
+    const b = accountBalance(a, data.transactions, asOf);
+    return s + (a.currency === 'KHR' ? b / data.fxRate : b);
+  }, 0);
+
+  return (
+    <div className="mt-5">
+      <RecordList
+        title="Accounts" icon={Landmark} canEdit formatMoney={(v) => v}
+        rows={[...accounts].sort((a, b) => (a.name || '').localeCompare(b.name || ''))}
+        onSave={(r) => actions.saveRecord('accounts', { ...r, openingBalance: Number(r.openingBalance) || 0 })}
+        onDelete={(r) => actions.deleteRecord('accounts', r.id)}
+        summary={
+          <div className="space-y-1.5 text-xs">
+            {accounts.length > 0 && (
+              <p className="text-slate-300">{t('Total in accounts on {date}: {amount}', { date: fmtDate(asOf), amount: money2(totalUSD, 'USD') })}
+                <span className="text-slate-500"> {t('(KHR accounts at today\'s rate)')}</span></p>
+            )}
+            {accounts.length > 0 && unassigned.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 text-amber-300">
+                <span>{t('{n} entries since {date} have no account.', { n: unassigned.length, date: fmtDate(firstOpen) })}</span>
+                <select value={assignTo} onChange={(e) => setAssignTo(e.target.value)} className="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-200">
+                  <option value="">{t('Choose account…')}</option>
+                  {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </select>
+                <button type="button" disabled={!assignTo} onClick={assignAll} className="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-semibold disabled:opacity-40">{t('Set for all')}</button>
+                <span className="text-slate-500">{t('or edit them one by one in the ledger.')}</span>
+              </div>
+            )}
+            {accounts.length === 0 && <p className="text-slate-400">{t('Add each place money is kept (cash at home, each bank, Wing…) with its balance on a start date. Then choose the account when logging entries.')}</p>}
+          </div>
+        }
+        fields={[
+          { key: 'name', label: 'Account name', required: true },
+          { key: 'kind', label: 'Kind', type: 'select', options: ['Bank', 'Cash', 'E-wallet'] },
+          { key: 'currency', label: 'Currency', type: 'select', options: [{ value: 'USD', label: 'USD ($)' }, { value: 'KHR', label: 'KHR (៛)' }] },
+          { key: 'openingBalance', label: 'Opening balance', type: 'number', required: true, money: true },
+          { key: 'openingDate', label: 'Opening date', type: 'date', required: true }
+        ]}
+        extra={(a) => {
+          const bal = accountBalance(a, data.transactions, asOf);
+          const chk = (a.checks || {})[month];
+          const appAtCheck = chk ? accountBalance(a, data.transactions, chk.date) : 0;
+          const diff = chk ? chk.balance - appAtCheck : 0;
+          return (
+            <div className="pt-2 border-t border-slate-800 space-y-1.5 text-xs">
+              <p className="flex justify-between"><span className="text-slate-400">{t('Balance on {date}', { date: fmtDate(asOf) })}</span>
+                <strong className={bal < 0 ? 'text-rose-300' : 'text-sky-300'}>{money2(bal, a.currency)}</strong></p>
+              {asOf < a.openingDate ? <p className="text-slate-500">{t('Opens on {date}.', { date: fmtDate(a.openingDate) })}</p>
+                : chk && checking[a.id] === undefined ? (
+                <div className={'rounded-lg px-2 py-1.5 border ' + (matches(diff, a.currency) ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-rose-500/10 border-rose-500/30')}>
+                  <p>{t('Checked {date}: statement {stmt}, app {app}', { date: fmtDate(chk.date), stmt: money2(chk.balance, a.currency), app: money2(appAtCheck, a.currency) })}</p>
+                  <p className={matches(diff, a.currency) ? 'text-emerald-300' : 'text-rose-300 font-semibold'}>
+                    {matches(diff, a.currency) ? '✓ ' + t('Matches') : t('Difference {amount} — look for a missing or wrong entry.', { amount: money2(diff, a.currency) })}
+                    <button type="button" onClick={() => setChecking({ ...checking, [a.id]: String(chk.balance) })} className="ml-2 underline text-slate-400">{t('Edit')}</button>
+                  </p>
+                </div>
+              ) : (
+                <div className="flex gap-1.5">
+                  <input type="number" step="any" placeholder={t('Statement / count on {date}', { date: fmtDate(asOf) })}
+                    value={checking[a.id] ?? ''} onChange={(e) => setChecking({ ...checking, [a.id]: e.target.value })}
+                    className="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1" />
+                  <button type="button" onClick={() => saveCheck(a)} className="px-2.5 py-1 rounded-lg bg-sky-500 text-slate-950 font-semibold">{t('Check')}</button>
+                </div>
+              )}
+            </div>
+          );
+        }}
+        emptyText={t('No accounts yet.')}
+      />
+    </div>
+  );
+}
+
+// =====================================================================
+// History & Search: income vs spending for 12 months, and a search across
+// every entry this person may see (a driver: only their own).
+// =====================================================================
+function HistoryTab({ data, isDriver, visible, month, formatMoney, canEditTx, startEdit }) {
+  const usd = (x) => entryUSD(x, data.fxRate);
+  // Same counting as the cards: transfers are not income / spending for the
+  // household; for a driver, a float received is money in.
+  const isIn = (x) => x.type === 'income' || (isDriver && x.type === 'transfer' && !x.toAccountId);
+  const isOut = (x) => x.type === 'expense';
+
+  // ---- 12 months ending with the month shown ----
+  const months = [];
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 - i, 1);
+    months.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'));
+  }
+  const byMonth = months.map((m) => {
+    const list = visible.filter((x) => (x.date || '').slice(0, 7) === m);
+    const inc = list.filter(isIn).reduce((s, x) => s + usd(x), 0);
+    const out = list.filter(isOut).reduce((s, x) => s + usd(x), 0);
+    return { m, inc, out, net: inc - out };
+  });
+  const max = Math.max(1, ...byMonth.map((r) => Math.max(r.inc, r.out)));
+  const tot = byMonth.reduce((s, r) => ({ inc: s.inc + r.inc, out: s.out + r.out }), { inc: 0, out: 0 });
+
+  // ---- search ----
+  const [q, setQ] = useState({ text: '', type: '', category: '', person: '', from: '', to: '', min: '', max: '' });
+  const set = (k) => (e) => setQ({ ...q, [k]: e.target.value });
+  const cats = [...new Set(visible.map((x) => x.category).filter(Boolean))].sort();
+  const people = [...new Set(visible.map((x) => x.member).filter(Boolean))].sort();
+  const active = Object.values(q).some(Boolean);
+  const found = !active ? [] : visible.filter((x) => {
+    const text = q.text.trim().toLowerCase();
+    if (text && !((x.note || '') + ' ' + (x.member || '') + ' ' + t(x.category || '')).toLowerCase().includes(text)) return false;
+    if (q.type && x.type !== q.type) return false;
+    if (q.category && x.category !== q.category) return false;
+    if (q.person && x.member !== q.person) return false;
+    if (q.from && (x.date || '') < q.from) return false;
+    if (q.to && (x.date || '') > q.to) return false;
+    const v = usd(x);
+    if (q.min !== '' && v < parseFloat(q.min)) return false;
+    if (q.max !== '' && v > parseFloat(q.max)) return false;
+    return true;
+  }).sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
+  const foundIn = found.filter(isIn).reduce((s, x) => s + usd(x), 0);
+  const foundOut = found.filter(isOut).reduce((s, x) => s + usd(x), 0);
+  const field = 'bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs w-full';
+
+  return (
+    <div className="space-y-5">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <h2 className="font-semibold text-base flex items-center gap-2"><BarChart3 className="w-4 h-4 text-emerald-400" />
+          {t(isDriver ? 'Money in and spending — 12 months to {month}' : 'Income and spending — 12 months to {month}', { month: fmtMonth(month) })}</h2>
+        <div className="flex items-center gap-4 text-[11px] text-slate-400">
+          <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block" /> {t(isDriver ? 'Money in' : 'Income')}</span>
+          <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block" /> {t('Spending')}</span>
+        </div>
+        {/* simple bar chart: two bars per month, same scale */}
+        <div className="flex items-end gap-1.5 h-40 border-b border-slate-700">
+          {byMonth.map((r) => (
+            <div key={r.m} className="flex-1 h-full flex items-end justify-center gap-0.5"
+              title={fmtMonth(r.m) + ' — ' + t('Income') + ' ' + formatMoney(r.inc) + ' · ' + t('Spending') + ' ' + formatMoney(r.out)}>
+              <div className="w-1/2 max-w-3 bg-emerald-500 rounded-t" style={{ height: (r.inc / max) * 100 + '%' }} />
+              <div className="w-1/2 max-w-3 bg-rose-500 rounded-t" style={{ height: (r.out / max) * 100 + '%' }} />
+            </div>
+          ))}
+        </div>
+        <div className="flex gap-1.5 text-[10px] text-slate-500">
+          {byMonth.map((r) => <div key={r.m} className="flex-1 text-center">{fmtMonth(r.m).split(' ')[0]}</div>)}
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead><tr className="text-slate-400 text-left">
+              <th className="py-1 font-medium">{t('Month')}</th><th className="text-right font-medium">{t(isDriver ? 'Money in' : 'Income')}</th>
+              <th className="text-right font-medium">{t('Spending')}</th><th className="text-right font-medium">{t('Net')}</th>
+            </tr></thead>
+            <tbody>
+              {[...byMonth].reverse().map((r) => (
+                <tr key={r.m} className="border-t border-slate-800">
+                  <td className="py-1">{fmtMonth(r.m)}</td>
+                  <td className="text-right text-emerald-300">{formatMoney(r.inc)}</td>
+                  <td className="text-right text-rose-300">{formatMoney(r.out)}</td>
+                  <td className={'text-right ' + (r.net < 0 ? 'text-amber-300' : 'text-slate-200')}>{formatMoney(r.net)}</td>
+                </tr>
+              ))}
+              <tr className="border-t border-slate-600 font-semibold">
+                <td className="py-1">{t('12 months')}</td>
+                <td className="text-right text-emerald-300">{formatMoney(tot.inc)}</td>
+                <td className="text-right text-rose-300">{formatMoney(tot.out)}</td>
+                <td className="text-right">{formatMoney(tot.inc - tot.out)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <h2 className="font-semibold text-base flex items-center gap-2"><Search className="w-4 h-4 text-sky-400" /> {t('Search all entries')}</h2>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <input className={field + ' col-span-2'} placeholder={t('Text (description, person, category)')} value={q.text} onChange={set('text')} />
+          <select className={field} value={q.type} onChange={set('type')}>
+            <option value="">{t('All types')}</option>
+            <option value="income">{t('Income')}</option><option value="expense">{t('Expense')}</option><option value="transfer">{t('Transfer')}</option>
+          </select>
+          <select className={field} value={q.category} onChange={set('category')}>
+            <option value="">{t('All categories')}</option>
+            {cats.map((c) => <option key={c} value={c}>{t(c)}</option>)}
+          </select>
+          {!isDriver && (
+            <select className={field} value={q.person} onChange={set('person')}>
+              <option value="">{t('Everyone')}</option>
+              {people.map((p) => <option key={p} value={p}>{p}</option>)}
+            </select>
+          )}
+          <label className="text-[10px] text-slate-500">{t('From')}<input type="date" className={field} value={q.from} onChange={set('from')} /></label>
+          <label className="text-[10px] text-slate-500">{t('To')}<input type="date" className={field} value={q.to} onChange={set('to')} /></label>
+          <input type="number" step="any" className={field} placeholder={t('Min USD')} value={q.min} onChange={set('min')} />
+          <input type="number" step="any" className={field} placeholder={t('Max USD')} value={q.max} onChange={set('max')} />
+        </div>
+        {active && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <p className="text-slate-300">{t('{n} entries found', { n: found.length })} · <span className="text-emerald-300">{t('in')} {formatMoney(foundIn)}</span> · <span className="text-rose-300">{t('out')} {formatMoney(foundOut)}</span></p>
+            <button type="button" onClick={() => setQ({ text: '', type: '', category: '', person: '', from: '', to: '', min: '', max: '' })} className="underline text-slate-400">{t('Clear')}</button>
+          </div>
+        )}
+        <div className="space-y-1.5">
+          {found.slice(0, 100).map((x) => (
+            <div key={x.id} className="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+              <div className="min-w-0">
+                <p className="font-medium truncate">{x.note}</p>
+                <p className="text-slate-400">{fmtDate(x.date)} · {t(x.category || '')} · {x.member}{!isDriver && accountLabel(x, data.accounts)}</p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className={x.type === 'income' ? 'text-emerald-300' : x.type === 'expense' ? 'text-rose-300' : 'text-sky-300'}>{formatMoney(usd(x))}</span>
+                {canEditTx(x) && <button type="button" onClick={() => startEdit(x)} className="text-slate-500 hover:text-amber-400 p-1" title={t('Edit')}><Pencil className="w-3.5 h-3.5" /></button>}
+              </div>
+            </div>
+          ))}
+          {found.length > 100 && <p className="text-[11px] text-slate-500">{t('Showing the newest 100 — narrow the search to see the rest.')}</p>}
+          {active && found.length === 0 && <p className="text-xs text-slate-500">{t('Nothing matches.')}</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// =====================================================================
 // Monthly recurring entries (school fees, electricity, internet, loans).
 // Set up once; each month they show as "due" from their day of the month
 // and are added to the ledger only when someone taps Post — never on their
@@ -1231,7 +1563,8 @@ function ExcelButton({ data, month }) {
     try {
       await downloadMonthWorkbook({
         month, transactions: data.transactions, users: data.users, budgets: data.budgets || {},
-        openingBalanceUSD: data.openingBalanceUSD, expenseCats: [...new Set([...EXPENSE_CATS, ...DRIVER_EXPENSE_CATS])]
+        openingBalanceUSD: data.openingBalanceUSD, expenseCats: [...new Set([...EXPENSE_CATS, ...DRIVER_EXPENSE_CATS])],
+        accounts: data.accounts || []
       });
     } catch (e) {
       setErr(t('Could not make the Excel file ({msg}).', { msg: e.message }));

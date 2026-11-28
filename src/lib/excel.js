@@ -17,7 +17,7 @@ import { fmtMonth } from './data.js';
 
 const NUM = '#,##0.00;(#,##0.00);"-"';
 
-export async function downloadMonthWorkbook({ month, transactions, users, budgets, openingBalanceUSD, expenseCats }) {
+export async function downloadMonthWorkbook({ month, transactions, users, budgets, openingBalanceUSD, expenseCats, accounts = [] }) {
   const ExcelJS = (await import('exceljs')).default;
   const wb = new ExcelJS.Workbook();
   wb.created = new Date();
@@ -25,6 +25,10 @@ export async function downloadMonthWorkbook({ month, transactions, users, budget
   // The same words are used in the Entries sheet and inside the formulas,
   // so the SUMIFS match in either language.
   const typeName = { income: t('Income'), expense: t('Expense'), transfer: t('Transfer') };
+  // A move between two of our own accounts is neither a transfer to family nor income / spending.
+  const typeOf = (x) => (x.type === 'transfer' && x.toAccountId ? t('Account transfer') : typeName[x.type] || x.type);
+  const accName = Object.fromEntries(accounts.map((a) => [a.id, a.name]));
+  const accountOf = (x) => (x.accountId ? accName[x.accountId] || '?' : '') + (x.toAccountId ? ' → ' + (accName[x.toAccountId] || '?') : '');
   const q = (s) => '"' + String(s).replace(/"/g, '""') + '"'; // text inside a formula
 
   // ---------- Entries ----------
@@ -44,7 +48,8 @@ export async function downloadMonthWorkbook({ month, transactions, users, budget
     { header: t('Amount'), width: 14, style: { numFmt: NUM } },
     { header: t('Rate (KHR per USD)'), width: 12, style: { numFmt: '#,##0' } },
     { header: 'USD', width: 14, style: { numFmt: NUM } },
-    { header: t('Month'), width: 9 }
+    { header: t('Month'), width: 9 },
+    { header: t('Account'), width: 18 }
   ];
   es.getRow(1).font = { bold: true };
   rows.forEach((x, i) => {
@@ -52,10 +57,11 @@ export async function downloadMonthWorkbook({ month, transactions, users, budget
     const [y, m, d] = (x.date || '').split('-').map(Number);
     es.addRow([
       y ? new Date(Date.UTC(y, m - 1, d)) : x.date,
-      typeName[x.type] || x.type, t(x.category || ''), x.note || '', x.member || '', x.enteredBy || '',
+      typeOf(x), t(x.category || ''), x.note || '', x.member || '', x.enteredBy || '',
       x.currency, Number(x.amount) || 0, Number(x.fxRate) || null,
       { formula: `IF(G${r}="KHR",H${r}/I${r},H${r})` },
-      (x.date || '').slice(0, 7)
+      (x.date || '').slice(0, 7),
+      accountOf(x)
     ]);
   });
   const last = Math.max(rows.length + 1, 2); // ranges need at least one row

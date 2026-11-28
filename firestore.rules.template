@@ -76,7 +76,21 @@ service cloud.firestore {
               && request.resource.data.memberId == request.auth.uid
               && request.resource.data.enteredById == request.auth.uid
               && request.resource.data.type in ['expense', 'transfer']));
-        allow update: if isManager(h) && validTx(request.resource.data);
+        // Managers may correct any entry. A driver may correct an entry they
+        // typed in their own name, within 24 hours, without changing whose
+        // it is, its type, or when it was first entered.
+        allow update: if validTx(request.resource.data) && (
+          isManager(h)
+          || (isMember(h)
+              && resource.data.enteredById == request.auth.uid
+              && resource.data.memberId == request.auth.uid
+              && request.resource.data.enteredById == request.auth.uid
+              && request.resource.data.memberId == request.auth.uid
+              && request.resource.data.type == resource.data.type
+              && request.resource.data.type in ['expense', 'transfer']
+              && resource.data.createdAt is number
+              && request.resource.data.createdAt == resource.data.createdAt
+              && request.time.toMillis() - resource.data.createdAt < 86400000));
         // A driver may delete only what they entered themself.
         allow delete: if isManager(h)
           || (isMember(h) && resource.data.enteredById == request.auth.uid);
@@ -101,6 +115,18 @@ service cloud.firestore {
         }
         allow read, delete: if isManager(h);
         allow create, update: if isManager(h) && validRecurring(request.resource.data);
+      }
+
+      // Where the money sits (cash, bank, e-wallet), with monthly balance checks.
+      match /accounts/{id} {
+        function validAccount(d) {
+          return d.name is string && d.name.size() > 0 && d.name.size() <= 40
+            && d.currency in ['USD', 'KHR']
+            && d.openingBalance is number
+            && d.openingDate is string && d.openingDate.size() == 10;
+        }
+        allow read, delete: if isManager(h);
+        allow create, update: if isManager(h) && validAccount(request.resource.data);
       }
 
       match /insurances/{id} { allow read, write: if isManager(h); }
