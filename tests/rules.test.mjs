@@ -151,6 +151,28 @@ test('day plans: who may tick, edit and delete', async () => {
   await assertSucceeds(deleteDoc(doc(coadmin(), H, 'plans/ownerOnly')));
 });
 
+// ---------- IDs and passports (fake test values only) ----------
+test('ID documents: managers see all; a member sees only their own; nobody else', async () => {
+  const idDoc = (extra) => ({ personName: 'Test Person', docType: 'Passport', number: 'TEST-0001', memberId: '', expiryDate: '2030-01-01', ...extra });
+  await assertSucceeds(setDoc(doc(owner(), H, 'idDocs/a'), idDoc({ memberId: 'drv' })));
+  await assertSucceeds(setDoc(doc(coadmin(), H, 'idDocs/b'), idDoc({ memberId: 'owner', docType: 'National ID' })));
+  await assertSucceeds(getDocs(collection(coadmin(), H, 'idDocs')));
+  // driver: may read only the document linked to them
+  await assertFails(getDocs(collection(driver(), H, 'idDocs')));
+  await assertSucceeds(getDocs(query(collection(driver(), H, 'idDocs'), where('memberId', '==', 'drv'))));
+  await assertSucceeds(getDoc(doc(driver(), H, 'idDocs/a')));
+  await assertFails(getDoc(doc(driver(), H, 'idDocs/b')));
+  // driver cannot add or change, not even their own
+  await assertFails(setDoc(doc(driver(), H, 'idDocs/c'), idDoc({ memberId: 'drv' })));
+  await assertFails(updateDoc(doc(driver(), H, 'idDocs/a'), { number: 'TEST-9999' }));
+  await assertFails(deleteDoc(doc(driver(), H, 'idDocs/a')));
+  // bad data and strangers refused
+  await assertFails(setDoc(doc(owner(), H, 'idDocs/d'), idDoc({ docType: 'Driving licence' })));
+  await assertFails(setDoc(doc(owner(), H, 'idDocs/e'), idDoc({ number: '' })));
+  await assertFails(getDoc(doc(stranger(), H, 'idDocs/a')));
+  await assertFails(getDocs(collection(anon(), H, 'idDocs')));
+});
+
 // ---------- birthdays ----------
 test('birthdays: family reads; only Admin / Co-Admin change; strangers see nothing', async () => {
   const bd = { name: 'Test Child', birthDate: '2004-10-04' };

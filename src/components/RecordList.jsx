@@ -5,11 +5,17 @@
 // ever showed the sample data written into the code.
 // =====================================================================
 import React, { useState } from 'react';
-import { Plus, Pencil, Trash2, X } from 'lucide-react';
+import { Plus, Pencil, Trash2, X, Eye, EyeOff } from 'lucide-react';
 import { fmtDate } from '../lib/data.js';
 import { t } from '../lib/i18n.js';
 
-// field = { key, label, type: 'text'|'number'|'usd'|'date'|'select', options, required, wide }
+// field = { key, label, type: 'text'|'number'|'usd'|'date'|'select'|'secret', options, required, wide }
+// options: plain strings (saved in English, shown translated) or { value, label }
+//          when what is saved differs from what is shown (e.g. a person's id).
+// 'secret': shown as •••• plus the last 4 characters until someone taps the eye.
+const optValue = (o) => (typeof o === 'object' ? o.value : o);
+const optLabel = (o) => (typeof o === 'object' ? o.label : t(o));
+const mask = (v) => { const s = String(v); return s.length <= 4 ? '••••' : '••••' + s.slice(-4); };
 export default function RecordList({
   title,
   icon: Icon,
@@ -24,8 +30,9 @@ export default function RecordList({
   emptyText
 }) {
   const [draft, setDraft] = useState(null); // the record being added/edited, or null
+  const [shown, setShown] = useState({}); // which secret values are revealed: { 'rowId:key': true }
 
-  const blank = () => Object.fromEntries(fields.map((f) => [f.key, f.type === 'select' ? f.options[0] : '']));
+  const blank = () => Object.fromEntries(fields.map((f) => [f.key, f.type === 'select' ? optValue(f.options[0]) : '']));
 
   // Show one value in the right format.
   const show = (f, v) => {
@@ -33,7 +40,7 @@ export default function RecordList({
     if (f.type === 'usd') return formatMoney(Number(v));
     if (f.type === 'number') return Number(v).toLocaleString();
     if (f.type === 'date') return fmtDate(v);
-    if (f.type === 'select') return t(String(v)); // stored in English, shown translated
+    if (f.type === 'select') { const o = f.options.find((x) => optValue(x) === v); return o ? optLabel(o) : t(String(v)); }
     return String(v);
   };
 
@@ -89,11 +96,12 @@ export default function RecordList({
                   className="mt-0.5 w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100"
                 >
                   {f.options.map((o) => (
-                    <option key={o} value={o}>{t(o)}</option>
+                    <option key={optValue(o)} value={optValue(o)}>{optLabel(o)}</option>
                   ))}
                 </select>
               ) : (
                 <input
+                  autoComplete={f.type === 'secret' ? 'off' : undefined}
                   type={f.type === 'usd' || f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}
                   step="any"
                   value={draft[f.key] ?? ''}
@@ -142,7 +150,15 @@ export default function RecordList({
               {rest.map((f) => (
                 <React.Fragment key={f.key}>
                   <dt className="text-slate-500">{t(f.label)}</dt>
-                  <dd className="text-slate-300 text-right break-words">{show(f, r[f.key])}</dd>
+                  <dd className="text-slate-300 text-right break-words">
+                    {f.type === 'secret' && r[f.key] ? (
+                      <button type="button" onClick={() => setShown((s) => ({ ...s, [r.id + ':' + f.key]: !s[r.id + ':' + f.key] }))}
+                        className="inline-flex items-center gap-1 font-mono" title={t('Show / hide')}>
+                        {shown[r.id + ':' + f.key] ? String(r[f.key]) : mask(r[f.key])}
+                        {shown[r.id + ':' + f.key] ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    ) : show(f, r[f.key])}
+                  </dd>
                 </React.Fragment>
               ))}
             </dl>

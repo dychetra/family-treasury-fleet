@@ -99,7 +99,7 @@ export function useMembership(user) {
 const EMPTY = {
   fxRate: DEFAULT_FX, openingBalanceUSD: 0, monthlyIncomeUSD: 0, ownerUid: '', budgets: {},
   users: [], transactions: [], vehicles: [], insurances: [], investments: [],
-  properties: [], trips: [], vaultItems: [], joinRequests: [], plans: [], birthdays: []
+  properties: [], trips: [], vaultItems: [], joinRequests: [], plans: [], birthdays: [], idDocs: []
 };
 
 // Subscribes ONLY to what this role may read. Asking for more would be
@@ -156,6 +156,7 @@ export function useHousehold(member) {
     listen('documents', col('vaultItems'), put('vaultItems'));
     listen('day plans', col('plans'), put('plans'), { includeMetadataChanges: true });
     listen('birthdays', col('birthdays'), put('birthdays'));
+    listen('ID documents', isManager ? col('idDocs') : query(col('idDocs'), where('memberId', '==', member.id)), put('idDocs'));
 
     return () => { stopped = true; timers.forEach(clearTimeout); subs.forEach((u) => u()); setData(EMPTY); setLoaded(false); };
   }, [member?.id, member?.role, member?.vehiclePlate]);
