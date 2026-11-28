@@ -1,0 +1,110 @@
+rules_version = '2';
+// =====================================================================
+// Firestore security rules — these run on Google's servers, so they are
+// the REAL permission check. The app hides tabs for convenience, but even
+// someone who edits the app in their browser cannot get past these.
+//
+// __OWNER_EMAIL__ is filled in from OWNER_EMAIL in .env.local by
+// `npm run rules` (scripts/make-rules.mjs). Only that Google account may
+// create the household the first time.
+// =====================================================================
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() { return request.auth != null; }
+    function memberPath(h) { return /databases/$(db)/documents/households/$(h)/members/$(request.auth.uid); }
+    function isMember(h) { return signedIn() && exists(memberPath(h)); }
+    function me(h) { return get(memberPath(h)).data; }
+    function isAdmin(h) { return isMember(h) && me(h).role == 'Admin'; }
+    function isManager(h) { return isMember(h) && me(h).role in ['Admin', 'Co-Admin']; }
+    function isOwnerEmail() {
+      return signedIn() && request.auth.token.email == '__OWNER_EMAIL__'
+        && request.auth.token.email_verified == true;
+    }
+    function validRole(r) { return r in ['Admin', 'Co-Admin', 'Driver']; }
+
+    match /households/{h} {
+      // Settings (exchange rate, opening balance). The owner may look before joining.
+      allow get: if isMember(h) || isOwnerEmail();
+      allow list: if false;
+      allow create: if isOwnerEmail() && request.resource.data.ownerUid == request.auth.uid;
+      allow update: if isAdmin(h) && request.resource.data.ownerUid == resource.data.ownerUid;
+      allow delete: if false;
+
+      // ---------- people ----------
+      match /members/{uid} {
+        // Anyone signed in may check whether THEY are a member.
+        allow get: if isMember(h) || (signedIn() && uid == request.auth.uid);
+        allow list: if isMember(h);
+        allow create: if validRole(request.resource.data.role) && (
+          isAdmin(h)
+          // first run: the owner makes themself Admin in the same batch that creates the household
+          || (signedIn() && uid == request.auth.uid && request.resource.data.role == 'Admin'
+              && getAfter(/databases/$(db)/documents/households/$(h)).data.ownerUid == request.auth.uid));
+        allow update: if isAdmin(h) && validRole(request.resource.data.role);
+        // The owner can never be removed, so the household always has its Admin.
+        allow delete: if isAdmin(h) && uid != get(/databases/$(db)/documents/households/$(h)).data.ownerUid;
+      }
+
+      // A new person asks to join; an Admin approves (creates the member) or rejects.
+      match /joinRequests/{uid} {
+        allow get: if isAdmin(h) || (signedIn() && uid == request.auth.uid);
+        allow list: if isAdmin(h);
+        allow create, update: if signedIn() && uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['name', 'email', 'emailVerified', 'createdAt'])
+          && request.resource.data.name is string && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 60
+          && request.resource.data.email == request.auth.token.email;
+        allow delete: if isAdmin(h) || (signedIn() && uid == request.auth.uid);
+      }
+
+      // ---------- money ----------
+      match /transactions/{id} {
+        function validTx(d) {
+          return d.type in ['income', 'expense', 'transfer']
+            && d.amount is number && d.amount > 0
+            && d.currency in ['USD', 'KHR']
+            && d.date is string && d.date.size() == 10
+            && d.fxRate is number && d.fxRate > 0;
+        }
+        // Managers see everything; a driver sees only entries in their name.
+        allow read: if isManager(h) || (isMember(h) && resource.data.memberId == request.auth.uid);
+        allow create: if validTx(request.resource.data) && (
+          isManager(h)
+          || (isMember(h)
+              && request.resource.data.memberId == request.auth.uid
+              && request.resource.data.enteredById == request.auth.uid
+              && request.resource.data.type in ['expense', 'transfer']));
+        allow update: if isManager(h) && validTx(request.resource.data);
+        // A driver may delete only what they entered themself.
+        allow delete: if isManager(h)
+          || (isMember(h) && resource.data.enteredById == request.auth.uid);
+      }
+
+      // ---------- vehicles: a driver sees only their assigned car ----------
+      match /vehicles/{id} {
+        allow read: if isManager(h)
+          || (isMember(h) && resource.data.plate == me(h).vehiclePlate);
+        allow write: if isManager(h);
+      }
+
+      match /insurances/{id} { allow read, write: if isManager(h); }
+      match /properties/{id} { allow read, write: if isManager(h); }
+      match /trips/{id}      { allow read, write: if isManager(h); }
+      match /investments/{id} { allow read, write: if isAdmin(h); }
+
+      // ---------- documents register ----------
+      match /vaultItems/{id} {
+        allow read: if isMember(h);
+        // A driver's new items always start "Not checked" (managers may import checked ones).
+        allow create: if isManager(h) || (isMember(h)
+          && request.resource.data.uploadedById == request.auth.uid
+          && request.resource.data.verified == false);
+        allow update: if isManager(h);
+        allow delete: if isManager(h)
+          || (isMember(h) && resource.data.uploadedById == request.auth.uid);
+      }
+    }
+  }
+}
