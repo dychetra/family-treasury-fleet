@@ -125,6 +125,32 @@ test('co-admin: sees the ledger but not investments; cannot manage people or set
   await assertFails(getDocs(collection(db, H, 'joinRequests')));
 });
 
+// ---------- day plans ----------
+const plan = (extra) => ({ title: 'Buy offerings', date: '2026-12-02', done: false, ...extra });
+
+test('day plans: every member reads and adds in own name; strangers cannot', async () => {
+  await assertSucceeds(setDoc(doc(driver(), H, 'plans/p1'), plan({ createdById: 'drv' })));
+  await assertSucceeds(getDocs(collection(coadmin(), H, 'plans')));
+  await assertSucceeds(getDocs(collection(driver(), H, 'plans')));
+  await assertFails(setDoc(doc(driver(), H, 'plans/p2'), plan({ createdById: 'owner' })));   // not in someone else's name
+  await assertFails(setDoc(doc(driver(), H, 'plans/p3'), plan({ createdById: 'drv', title: '' })));
+  await assertFails(getDocs(collection(stranger(), H, 'plans')));
+  await assertFails(setDoc(doc(stranger(), H, 'plans/p4'), plan({ createdById: 'bad' })));
+});
+
+test('day plans: who may tick, edit and delete', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), H, 'plans/forDrv'), plan({ createdById: 'owner', forMemberId: 'drv' }));
+    await setDoc(doc(ctx.firestore(), H, 'plans/ownerOnly'), plan({ createdById: 'owner', forMemberId: '' }));
+  });
+  await assertSucceeds(updateDoc(doc(driver(), H, 'plans/forDrv'), { done: true }));            // it is for them
+  await assertFails(updateDoc(doc(driver(), H, 'plans/ownerOnly'), { done: true }));           // not theirs
+  await assertFails(updateDoc(doc(driver(), H, 'plans/forDrv'), { createdById: 'drv' }));       // cannot take it over
+  await assertFails(deleteDoc(doc(driver(), H, 'plans/forDrv')));                              // only maker or manager
+  await assertSucceeds(updateDoc(doc(coadmin(), H, 'plans/ownerOnly'), { done: true }));       // manager
+  await assertSucceeds(deleteDoc(doc(coadmin(), H, 'plans/ownerOnly')));
+});
+
 // ---------- Driver ----------
 test('driver: sees only own entries and own car', async () => {
   const db = driver();
