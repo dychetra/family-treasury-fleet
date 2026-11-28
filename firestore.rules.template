@@ -89,6 +89,20 @@ service cloud.firestore {
         allow write: if isManager(h);
       }
 
+      // Monthly recurring entries (templates only; posting one creates a
+      // normal transaction, checked by the transaction rules above).
+      match /recurring/{id} {
+        function validRecurring(d) {
+          return d.note is string && d.note.size() > 0 && d.note.size() <= 120
+            && d.type in ['income', 'expense']
+            && d.amount is number && d.amount > 0
+            && d.currency in ['USD', 'KHR']
+            && d.day is number && d.day >= 1 && d.day <= 31;
+        }
+        allow read, delete: if isManager(h);
+        allow create, update: if isManager(h) && validRecurring(request.resource.data);
+      }
+
       match /insurances/{id} { allow read, write: if isManager(h); }
       match /properties/{id} { allow read, write: if isManager(h); }
       match /trips/{id}      { allow read, write: if isManager(h); }

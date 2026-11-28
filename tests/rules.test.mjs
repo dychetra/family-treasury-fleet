@@ -186,6 +186,28 @@ test('birthdays: family reads; only Admin / Co-Admin change; strangers see nothi
   await assertSucceeds(deleteDoc(doc(owner(), H, 'birthdays/b1')));
 });
 
+// ---------- monthly recurring entries ----------
+const rec = (extra) => ({ note: 'School fees', type: 'expense', amount: 120, currency: 'USD', day: 5, active: 'yes', ...extra });
+
+test('recurring: Admin / Co-Admin manage them; drivers and strangers cannot see them', async () => {
+  await assertSucceeds(setDoc(doc(owner(), H, 'recurring/r1'), rec()));
+  await assertSucceeds(setDoc(doc(coadmin(), H, 'recurring/r2'), rec({ note: 'Electricity', currency: 'KHR', amount: 250000, day: 31 })));
+  await assertSucceeds(getDocs(collection(coadmin(), H, 'recurring')));
+  await assertFails(getDocs(collection(driver(), H, 'recurring')));
+  await assertFails(setDoc(doc(driver(), H, 'recurring/r3'), rec()));
+  await assertFails(getDocs(collection(stranger(), H, 'recurring')));
+  await assertSucceeds(deleteDoc(doc(coadmin(), H, 'recurring/r2')));
+});
+
+test('recurring: server refuses a bad amount, day, type or currency', async () => {
+  await assertFails(setDoc(doc(owner(), H, 'recurring/b1'), rec({ amount: 0 })));
+  await assertFails(setDoc(doc(owner(), H, 'recurring/b2'), rec({ day: 0 })));
+  await assertFails(setDoc(doc(owner(), H, 'recurring/b3'), rec({ day: 32 })));
+  await assertFails(setDoc(doc(owner(), H, 'recurring/b4'), rec({ type: 'transfer' })));
+  await assertFails(setDoc(doc(owner(), H, 'recurring/b5'), rec({ currency: 'EUR' })));
+  await assertFails(setDoc(doc(owner(), H, 'recurring/b6'), rec({ note: '' })));
+});
+
 // ---------- Driver ----------
 test('driver: sees only own entries and own car', async () => {
   const db = driver();

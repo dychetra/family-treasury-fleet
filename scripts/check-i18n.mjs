@@ -25,7 +25,11 @@ for (const f of files.filter((x) => !x.endsWith('i18n.js'))) {
   for (const m of src.matchAll(new RegExp('\\bt\\(\\s*[\\w.]+\\s*\\?\\s*' + STR + '\\s*:\\s*' + STR, 'g'))) { add(m[1], f); add(m[2], f); }
   // lists shown through t(variable)
   for (const m of src.matchAll(new RegExp('\\blabel:\\s*' + STR, 'g'))) add(m[1], f);
-  for (const m of src.matchAll(/options:\s*\[([^\]]*)\]/g)) for (const s of m[1].matchAll(new RegExp(STR, 'g'))) add(s[1], f);
+  // (in { value, label } options only the label is on screen, so skip value: '...')
+  for (const m of src.matchAll(/options:\s*\[([^\]]*)\]/g)) {
+    const shown = m[1].replace(new RegExp('value:\\s*' + STR, 'g'), '');
+    for (const s of shown.matchAll(new RegExp(STR, 'g'))) add(s[1], f);
+  }
   for (const m of src.matchAll(/_CATS\s*=\s*\[([^\]]*)\]/g)) for (const s of m[1].matchAll(new RegExp(STR, 'g'))) add(s[1], f);
   for (const m of src.matchAll(/TAB_LABELS\s*=\s*\{([^}]*)\}/g)) for (const s of m[1].matchAll(new RegExp(':\\s*' + STR, 'g'))) add(s[1], f);
   for (const m of src.matchAll(/<RecordList[\s\S]*?title="([^"]+)"/g)) wanted.set(m[1], f);
