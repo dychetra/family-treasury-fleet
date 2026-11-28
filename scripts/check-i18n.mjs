@@ -30,6 +30,7 @@ for (const f of files.filter((x) => !x.endsWith('i18n.js'))) {
   for (const m of src.matchAll(/TAB_LABELS\s*=\s*\{([^}]*)\}/g)) for (const s of m[1].matchAll(new RegExp(':\\s*' + STR, 'g'))) add(s[1], f);
   for (const m of src.matchAll(/<RecordList[\s\S]*?title="([^"]+)"/g)) wanted.set(m[1], f);
   for (const m of src.matchAll(/\[('Road Tax'[^\]]*)\]\.map/g)) for (const s of m[1].matchAll(new RegExp(STR, 'g'))) add(s[1], f);
+  for (const m of src.matchAll(/WEEKDAYS\s*=\s*\[([^\]]*)\]/g)) for (const s of m[1].matchAll(new RegExp(STR, 'g'))) add(s[1], f);
   for (const m of src.matchAll(/TRANSFER_CAT\s*=\s*('[^']*')/g)) add(m[1], f);
 }
 for (const r of ['Admin', 'Co-Admin', 'Driver']) wanted.set(r, 'roles');

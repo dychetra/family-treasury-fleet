@@ -8,7 +8,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Wallet, Car, Shield, TrendingUp, Home, Plane, Camera, Plus, CheckCircle2, AlertTriangle,
   Trash2, FileText, LogOut, Users, KeyRound, UserPlus, ArrowUpCircle, ArrowDownCircle,
-  ArrowRightLeft, ScanLine, Settings, Download, Upload, Building2, CloudOff, Mail, Languages, Smartphone, PiggyBank
+  ArrowRightLeft, ScanLine, Settings, Download, Upload, Building2, CloudOff, Mail, Languages, Smartphone, PiggyBank, CalendarDays
 } from 'lucide-react';
 import {
   GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithEmailAndPassword,
@@ -22,6 +22,7 @@ import {
 } from './lib/data.js';
 import { readText, parseReceipt, parseDocument } from './lib/ocr.js';
 import { t, useLang, setLang, getLang } from './lib/i18n.js';
+import { HOLIDAYS, holidayOn, holidaysPublished, isSila, lunarFull, lunarLabel, eventsBetween, addDays } from './lib/calendar.js';
 import RecordList from './components/RecordList.jsx';
 
 // Categories offered in the entry form.
@@ -31,7 +32,7 @@ const DRIVER_EXPENSE_CATS = ['Fuel & EV Charging', 'Car Maintenance', 'Parking &
 const TRANSFER_CAT = 'Float / Advance';
 // Tab names (English keys; t() shows them in the chosen language).
 const TAB_LABELS = {
-  spending: 'Income & Spending', fleet: 'Fleet & Road Tax', insurance: 'Insurance', investments: 'Investments',
+  spending: 'Income & Spending', calendar: 'Holidays & Sila Days', fleet: 'Fleet & Road Tax', insurance: 'Insurance', investments: 'Investments',
   property: 'Property & Trips', vault: 'Documents', users: 'Users & Roles', settings: 'Settings & Backup'
 };
 
@@ -340,6 +341,7 @@ function Main(props) {
 
   const nav = [
     { id: 'spending', label: 'Income & Spending', icon: Wallet },
+    { id: 'calendar', label: 'Holidays & Sila Days', icon: CalendarDays },
     { id: 'fleet', label: 'Fleet & Road Tax', icon: Car },
     { id: 'insurance', label: 'Insurance', icon: Shield },
     { id: 'investments', label: 'Investments', icon: TrendingUp },
@@ -359,6 +361,7 @@ function Main(props) {
             <div>
               <h1 className="font-bold text-base sm:text-lg">{t('Family Treasury & Fleet')}</h1>
               <p className="text-xs text-slate-400">{currentUser.name} · {t(currentUser.role)}{currentUser.vehiclePlate ? ' · ' + currentUser.vehiclePlate : ''}</p>
+              <TodayBadge onOpen={() => setTab('calendar')} />
             </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
@@ -529,6 +532,7 @@ function Main(props) {
           </div>
         )}
 
+        {tab === 'calendar' && <CalendarTab month={month} />}
         {tab === 'vault' && <VaultTab {...props} />}
         {tab === 'users' && isAdmin && <UsersTab {...props} />}
         {tab === 'settings' && isAdmin && <SettingsTab {...props} />}
@@ -1178,6 +1182,118 @@ function BudgetPanel({ data, isAdmin, month, formatMoney, visible, inMonth }) {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+// =====================================================================
+// Holidays & Sila days. Public holidays come from the year's sub-decree
+// (lib/calendar.js); Sila days are calculated from the Khmer lunar calendar.
+// Helps the family plan: offerings and temple visits on Sila days; banks and
+// offices closed on holidays (get cash and run errands before).
+// =====================================================================
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const holidayName = (h) => (getLang() === 'km' ? h.km : h.en);
+
+// Small chip under the name in the header when today is special.
+function TodayBadge({ onOpen }) {
+  const today = todayLocal();
+  const h = holidayOn(today);
+  if (!h && !isSila(today)) return null;
+  return (
+    <button onClick={onOpen} className="mt-1 flex flex-wrap gap-1 text-[11px]">
+      {h && <span className="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">{t('Today')}: {holidayName(h)}</span>}
+      {isSila(today) && <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">{t('Today')}: {t('Sila day')}</span>}
+    </button>
+  );
+}
+
+// One line for a special day: date, what it is, and how far away.
+function EventRow({ e, today }) {
+  const away = Math.round((new Date(e.iso) - new Date(today)) / 86400000);
+  return (
+    <div className="flex items-start justify-between gap-3 bg-slate-950 border border-slate-800 rounded-xl p-3">
+      <div className="min-w-0 space-y-0.5">
+        <p className="text-sm font-medium">{fmtDate(e.iso)} · {t(WEEKDAYS[new Date(e.iso).getDay()])}</p>
+        {e.holiday && (
+          <p className="text-xs text-rose-300">
+            {holidayName(e.holiday)}{e.holiday.days > 1 ? ' — ' + t('Day {n} of {total}', { n: e.holiday.dayNo, total: e.holiday.days }) : ''}
+          </p>
+        )}
+        {e.sila && <p className="text-xs text-amber-300">{t('Sila day')} · {e.lunar}</p>}
+        {e.holiday && <p className="text-[11px] text-slate-500">{t('Offices and most banks closed — plan cash and errands ahead.')}</p>}
+      </div>
+      <span className="text-[11px] text-slate-400 shrink-0">
+        {away === 0 ? t('Today') : away === 1 ? t('Tomorrow') : away > 1 ? t('in {n} days', { n: away }) : t('{n} days ago', { n: -away })}
+      </span>
+    </div>
+  );
+}
+
+function CalendarTab({ month }) {
+  const today = todayLocal();
+  const [y, m] = month.split('-').map(Number);
+  const first = month + '-01';
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const last = month + '-' + String(daysInMonth).padStart(2, '0');
+  const upcoming = useMemo(() => eventsBetween(today, addDays(today, 30)), [today]);
+  const monthEvents = useMemo(() => eventsBetween(first, last), [first, last]);
+  const lead = new Date(y, m - 1, 1).getDay(); // empty boxes before the 1st (week starts Sunday)
+  const cells = [...Array(lead).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => month + '-' + String(i + 1).padStart(2, '0'))];
+  const published = holidaysPublished(y);
+
+  return (
+    <div className="grid lg:grid-cols-3 gap-5">
+      {/* today + the next 30 days */}
+      <div className="space-y-3">
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+          <p className="text-xs text-slate-400">{t('Today')} · {fmtDate(today)}</p>
+          <p className="text-sm mt-1 leading-relaxed">{lunarFull(today)}</p>
+        </div>
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
+          <h2 className="font-semibold text-base">{t('Coming up (next 30 days)')}</h2>
+          {upcoming.length === 0 && <p className="text-xs text-slate-500">{t('Nothing in the next 30 days.')}</p>}
+          {upcoming.map((e) => <EventRow key={e.iso} e={e} today={today} />)}
+        </div>
+      </div>
+
+      {/* month grid for the month chosen in the header */}
+      <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <h2 className="font-semibold text-base flex items-center gap-2"><CalendarDays className="w-4 h-4 text-emerald-400" /> {fmtMonth(month)}</h2>
+        <div className="grid grid-cols-7 gap-1 text-center text-[11px] text-slate-400">
+          {WEEKDAYS.map((d) => <div key={d}>{t(d)}</div>)}
+        </div>
+        <div className="grid grid-cols-7 gap-1">
+          {cells.map((iso, i) => {
+            if (!iso) return <div key={'e' + i} />;
+            const h = holidayOn(iso), sila = isSila(iso);
+            return (
+              <div key={iso} title={[h && holidayName(h), sila && t('Sila day')].filter(Boolean).join(' · ')}
+                className={'rounded-lg p-1 min-h-12 text-left border ' +
+                  (h ? 'bg-rose-500/15 border-rose-500/40' : 'bg-slate-950 border-slate-800') +
+                  (iso === today ? ' ring-2 ring-emerald-400' : '')}>
+                <div className={'text-xs font-semibold ' + (h ? 'text-rose-300' : 'text-slate-200')}>{Number(iso.slice(8))}</div>
+                <div className="text-[9px] text-slate-500 leading-tight">{lunarLabel(iso).split(' ')[0]}</div>
+                {sila && <div className="mt-0.5 h-1.5 w-1.5 rounded-full bg-amber-400" />}
+              </div>
+            );
+          })}
+        </div>
+        <div className="flex flex-wrap gap-3 text-[11px] text-slate-400">
+          <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded bg-rose-500/40" /> {t('Public holiday')}</span>
+          <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-amber-400" /> {t('Sila day')}</span>
+        </div>
+        {!published && (
+          <Notice text={t('Public holidays for {year} have not been published yet — only Sila days are shown.', { year: y })} />
+        )}
+        <div className="space-y-2">
+          {monthEvents.length === 0 && <p className="text-xs text-slate-500">{t('Nothing this month.')}</p>}
+          {monthEvents.map((e) => <EventRow key={e.iso} e={e} today={today} />)}
+        </div>
+        {published && (
+          <p className="text-[11px] text-slate-500">{t('Holidays: {source}. Dates can change by official announcement.', { source: HOLIDAYS[y].source })}</p>
+        )}
+      </div>
     </div>
   );
 }
