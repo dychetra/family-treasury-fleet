@@ -151,6 +151,19 @@ test('day plans: who may tick, edit and delete', async () => {
   await assertSucceeds(deleteDoc(doc(coadmin(), H, 'plans/ownerOnly')));
 });
 
+// ---------- birthdays ----------
+test('birthdays: family reads; only Admin / Co-Admin change; strangers see nothing', async () => {
+  const bd = { name: 'Test Child', birthDate: '2004-10-04' };
+  await assertSucceeds(setDoc(doc(coadmin(), H, 'birthdays/b1'), bd));
+  await assertSucceeds(getDocs(collection(driver(), H, 'birthdays')));
+  await assertFails(setDoc(doc(driver(), H, 'birthdays/b2'), bd));
+  await assertFails(updateDoc(doc(driver(), H, 'birthdays/b1'), { birthDate: '2004-10-05' }));
+  await assertFails(deleteDoc(doc(driver(), H, 'birthdays/b1')));
+  await assertFails(setDoc(doc(owner(), H, 'birthdays/b3'), { name: '', birthDate: '2004-10-04' }));
+  await assertFails(getDocs(collection(stranger(), H, 'birthdays')));
+  await assertSucceeds(deleteDoc(doc(owner(), H, 'birthdays/b1')));
+});
+
 // ---------- Driver ----------
 test('driver: sees only own entries and own car', async () => {
   const db = driver();

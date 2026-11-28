@@ -127,6 +127,18 @@ service cloud.firestore {
         allow delete: if isManager(h)
           || (isMember(h) && resource.data.createdById == request.auth.uid);
       }
+
+      // ---------- family birthdays ----------
+      // Everyone in the family sees them (for the calendar and reminders);
+      // only the Admin or Co-Admin can add, change or remove one.
+      match /birthdays/{id} {
+        allow read: if isMember(h);
+        allow create, update: if isManager(h)
+          && request.resource.data.name is string && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 60
+          && request.resource.data.birthDate is string && request.resource.data.birthDate.size() == 10;
+        allow delete: if isManager(h);
+      }
     }
   }
 }

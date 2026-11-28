@@ -8,7 +8,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Wallet, Car, Shield, TrendingUp, Home, Plane, Camera, Plus, CheckCircle2, AlertTriangle,
   Trash2, FileText, LogOut, Users, KeyRound, UserPlus, ArrowUpCircle, ArrowDownCircle,
-  ArrowRightLeft, ScanLine, Settings, Download, Upload, Building2, CloudOff, Mail, Languages, Smartphone, PiggyBank, CalendarDays
+  ArrowRightLeft, ScanLine, Settings, Download, Upload, Building2, CloudOff, Mail, Languages, Smartphone, PiggyBank, CalendarDays, Cake
 } from 'lucide-react';
 import {
   GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithEmailAndPassword,
@@ -22,7 +22,7 @@ import {
 } from './lib/data.js';
 import { readText, parseReceipt, parseDocument } from './lib/ocr.js';
 import { t, useLang, setLang, getLang } from './lib/i18n.js';
-import { HOLIDAYS, holidayOn, holidaysPublished, isSila, lunarFull, lunarLabel, eventsBetween, addDays } from './lib/calendar.js';
+import { HOLIDAYS, holidayOn, holidaysPublished, isSila, lunarFull, lunarLabel, eventsBetween, addDays, birthdaysOn, nextBirthday } from './lib/calendar.js';
 import RecordList from './components/RecordList.jsx';
 
 // Categories offered in the entry form.
@@ -362,7 +362,7 @@ function Main(props) {
             <div>
               <h1 className="font-bold text-base sm:text-lg">{t('Family Treasury & Fleet')}</h1>
               <p className="text-xs text-slate-400">{currentUser.name} · {t(currentUser.role)}{currentUser.vehiclePlate ? ' · ' + currentUser.vehiclePlate : ''}</p>
-              <TodayBadge onOpen={() => setTab('calendar')} />
+              <TodayBadge onOpen={() => setTab('calendar')} birthdays={data.birthdays} />
             </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
@@ -1197,14 +1197,16 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const holidayName = (h) => (getLang() === 'km' ? h.km : h.en);
 
 // Small chip under the name in the header when today is special.
-function TodayBadge({ onOpen }) {
+function TodayBadge({ onOpen, birthdays = [] }) {
   const today = todayLocal();
   const h = holidayOn(today);
-  if (!h && !isSila(today)) return null;
+  const bd = birthdaysOn(birthdays, today);
+  if (!h && !isSila(today) && !bd.length) return null;
   return (
     <button onClick={onOpen} className="mt-1 flex flex-wrap gap-1 text-[11px]">
       {h && <span className="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">{t('Today')}: {holidayName(h)}</span>}
       {isSila(today) && <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">{t('Today')}: {t('Sila day')}</span>}
+      {bd.map((b) => <span key={b.id} className="px-2 py-0.5 rounded-full bg-pink-500/15 text-pink-300 border border-pink-500/30">🎂 {b.name}</span>)}
     </button>
   );
 }
@@ -1217,20 +1219,23 @@ const plansOn = (plans, iso) =>
 const myPlans = (plans, iso, me) =>
   plansOn(plans, iso).filter((p) => !p.forMemberId || p.forMemberId === me.id || p.createdById === me.id);
 // Special days + days with plans between two dates, in date order.
-function daysBetween(fromIso, toIso, plans) {
+function daysBetween(fromIso, toIso, plans, birthdays = []) {
   const byIso = new Map(eventsBetween(fromIso, toIso).map((e) => [e.iso, e]));
-  for (const p of plans) {
-    if (p.date >= fromIso && p.date <= toIso && !byIso.has(p.date)) {
-      byIso.set(p.date, { iso: p.date, holiday: null, sila: false, lunar: lunarLabel(p.date) });
-    }
-  }
+  const addDay = (iso) => { if (!byIso.has(iso)) byIso.set(iso, { iso, holiday: null, sila: false, lunar: lunarLabel(iso) }); };
+  for (const p of plans) if (p.date >= fromIso && p.date <= toIso) addDay(p.date);
+  for (let iso = fromIso; iso <= toIso; iso = addDays(iso, 1)) if (birthdaysOn(birthdays, iso).length) addDay(iso);
   return [...byIso.values()].sort((a, b) => a.iso.localeCompare(b.iso));
 }
+// One birthday line, e.g. "🎂 Kamror — turns 51".
+const BirthdayLines = ({ list, iso }) =>
+  birthdaysOn(list, iso).map((b) => (
+    <p key={b.id} className="text-xs text-pink-300">🎂 {t('{name} — turns {age}', { name: b.name, age: b.age })}</p>
+  ));
 // Suggested plans for a Sila day (one tap adds them).
 const SILA_SUGGESTIONS = ['Prepare food offerings for monks', 'Go to the pagoda'];
 
 // One line for a day: date, what it is, its plans, and how far away. Tap to open the day.
-function EventRow({ e, today, plans = [], onPick }) {
+function EventRow({ e, today, plans = [], birthdays = [], onPick }) {
   const away = Math.round((new Date(e.iso) - new Date(today)) / 86400000);
   const list = plansOn(plans, e.iso);
   return (
@@ -1244,6 +1249,7 @@ function EventRow({ e, today, plans = [], onPick }) {
           </p>
         )}
         {e.sila && <p className="text-xs text-amber-300">{t('Sila day')} · {e.lunar}</p>}
+        <BirthdayLines list={birthdays} iso={e.iso} />
         {e.holiday && <p className="text-[11px] text-slate-500">{t('Offices and most banks closed — plan cash and errands ahead.')}</p>}
         {list.map((p) => (
           <p key={p.id} className={'text-xs ' + (p.done ? 'text-slate-500 line-through' : 'text-sky-300')}>
@@ -1293,6 +1299,7 @@ function DayPlan({ iso, data, currentUser, canManage }) {
         <p className="text-[11px] text-slate-400">{lunarLabel(iso)}</p>
         {h && <p className="text-xs text-rose-300">{holidayName(h)}</p>}
         {sila && <p className="text-xs text-amber-300">{t('Sila day')}</p>}
+        <BirthdayLines list={data.birthdays} iso={iso} />
       </div>
 
       {sila && (
@@ -1345,8 +1352,8 @@ function CalendarTab({ month, data, currentUser, canManage }) {
   const first = month + '-01';
   const daysInMonth = new Date(y, m, 0).getDate();
   const last = month + '-' + String(daysInMonth).padStart(2, '0');
-  const upcoming = useMemo(() => daysBetween(today, addDays(today, 30), data.plans), [today, data.plans]);
-  const monthEvents = useMemo(() => daysBetween(first, last, data.plans), [first, last, data.plans]);
+  const upcoming = useMemo(() => daysBetween(today, addDays(today, 30), data.plans, data.birthdays), [today, data.plans, data.birthdays]);
+  const monthEvents = useMemo(() => daysBetween(first, last, data.plans, data.birthdays), [first, last, data.plans, data.birthdays]);
   const lead = new Date(y, m - 1, 1).getDay(); // empty boxes before the 1st (week starts Sunday)
   const cells = [...Array(lead).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => month + '-' + String(i + 1).padStart(2, '0'))];
   const published = holidaysPublished(y);
@@ -1367,8 +1374,9 @@ function CalendarTab({ month, data, currentUser, canManage }) {
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
           <h2 className="font-semibold text-base">{t('Coming up (next 30 days)')}</h2>
           {upcoming.length === 0 && <p className="text-xs text-slate-500">{t('Nothing in the next 30 days.')}</p>}
-          {upcoming.map((e) => <EventRow key={e.iso} e={e} today={today} plans={data.plans} onPick={pick} />)}
+          {upcoming.map((e) => <EventRow key={e.iso} e={e} today={today} plans={data.plans} birthdays={data.birthdays} onPick={pick} />)}
         </div>
+        <BirthdaysCard data={data} canManage={canManage} today={today} />
       </div>
 
       {/* month grid for the month chosen in the header */}
@@ -1383,9 +1391,10 @@ function CalendarTab({ month, data, currentUser, canManage }) {
             if (!iso) return <div key={'e' + i} />;
             const h = holidayOn(iso), sila = isSila(iso);
             const n = plansOn(data.plans, iso).filter((p) => !p.done).length;
+            const bd = birthdaysOn(data.birthdays, iso);
             return (
               <button key={iso} type="button" onClick={() => pick(iso)}
-                title={[h && holidayName(h), sila && t('Sila day'), n && t('{n} plans', { n })].filter(Boolean).join(' · ')}
+                title={[h && holidayName(h), sila && t('Sila day'), ...bd.map((b) => t('{name} — turns {age}', { name: b.name, age: b.age })), n && t('{n} plans', { n })].filter(Boolean).join(' · ')}
                 className={'rounded-lg p-1 min-h-12 text-left border ' +
                   (h ? 'bg-rose-500/15 border-rose-500/40' : 'bg-slate-950 border-slate-800') +
                   (iso === today ? ' ring-2 ring-emerald-400' : '') +
@@ -1394,6 +1403,7 @@ function CalendarTab({ month, data, currentUser, canManage }) {
                 <div className="text-[9px] text-slate-500 leading-tight">{lunarLabel(iso).split(' ')[0]}</div>
                 <div className="flex items-center gap-1 mt-0.5">
                   {sila && <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />}
+                  {bd.length > 0 && <span className="text-[10px] leading-none">🎂</span>}
                   {n > 0 && <span className="text-[9px] leading-none px-1 rounded bg-sky-500/30 text-sky-200">{n}</span>}
                 </div>
               </button>
@@ -1403,6 +1413,7 @@ function CalendarTab({ month, data, currentUser, canManage }) {
         <div className="flex flex-wrap gap-3 text-[11px] text-slate-400">
           <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded bg-rose-500/40" /> {t('Public holiday')}</span>
           <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-amber-400" /> {t('Sila day')}</span>
+          <span className="flex items-center gap-1"><span className="text-[10px]">🎂</span> {t('Birthday')}</span>
           <span className="flex items-center gap-1"><span className="text-[9px] px-1 rounded bg-sky-500/30 text-sky-200">2</span> {t('Plans not done')}</span>
         </div>
         {!published && (
@@ -1410,13 +1421,48 @@ function CalendarTab({ month, data, currentUser, canManage }) {
         )}
         <div className="space-y-2">
           {monthEvents.length === 0 && <p className="text-xs text-slate-500">{t('Nothing this month.')}</p>}
-          {monthEvents.map((e) => <EventRow key={e.iso} e={e} today={today} plans={data.plans} onPick={pick} />)}
+          {monthEvents.map((e) => <EventRow key={e.iso} e={e} today={today} plans={data.plans} birthdays={data.birthdays} onPick={pick} />)}
         </div>
         {published && (
           <p className="text-[11px] text-slate-500">{t('Holidays: {source}. Dates can change by official announcement.', { source: HOLIDAYS[y].source })}</p>
         )}
       </div>
     </div>
+  );
+}
+
+// =====================================================================
+// Family birthdays: everyone sees them; Admin / Co-Admin add or change them.
+// Sorted by whose birthday comes next.
+// =====================================================================
+function BirthdaysCard({ data, canManage, today }) {
+  const rows = [...(data.birthdays || [])]
+    .filter((b) => /^\d{4}-\d{2}-\d{2}$/.test(b.birthDate || ''))
+    .sort((a, b) => nextBirthday(a, today).iso.localeCompare(nextBirthday(b, today).iso));
+  const away = (iso) => Math.round((new Date(iso) - new Date(today)) / 86400000);
+  return (
+    <RecordList
+      title="Family birthdays" icon={Cake} canEdit={canManage} formatMoney={(v) => v}
+      rows={rows}
+      onSave={(r) => actions.saveRecord('birthdays', r)} onDelete={(r) => actions.deleteRecord('birthdays', r.id)}
+      fields={[
+        { key: 'name', label: 'Name', required: true },
+        { key: 'birthDate', label: 'Date of birth', type: 'date', required: true }
+      ]}
+      extra={(b) => {
+        const nx = nextBirthday(b, today);
+        const d = away(nx.iso);
+        return (
+          <p className="text-xs text-pink-300 pt-1">
+            🎂 {t('Next: {date} · turns {age} · {when}', {
+              date: fmtDate(nx.iso), age: nx.age,
+              when: d === 0 ? t('Today') : d === 1 ? t('Tomorrow') : t('in {n} days', { n: d })
+            })}
+          </p>
+        );
+      }}
+      emptyText={t('No birthdays added yet.')}
+    />
   );
 }
 
@@ -1441,6 +1487,9 @@ function OpenAlert({ data, currentUser, onOpen }) {
     }
     if (isSila(iso)) {
       items.push({ tone: 'text-amber-300', text: t(isToday ? 'Today is a Sila day ({lunar})' : 'Tomorrow is a Sila day ({lunar}) — prepare offerings tonight.', { lunar: lunarLabel(iso) }) });
+    }
+    for (const b of birthdaysOn(data.birthdays, iso)) {
+      items.push({ tone: 'text-pink-300', text: '🎂 ' + t(isToday ? "Today is {name}'s birthday (turns {age})" : "Tomorrow is {name}'s birthday (turns {age})", { name: b.name, age: b.age }) });
     }
     for (const p of myPlans(data.plans, iso, currentUser).filter((x) => !x.done)) {
       items.push({ tone: 'text-sky-300', text: t(isToday ? 'Today: {name}' : 'Tomorrow: {name}', { name: (p.time ? p.time + ' ' : '') + p.title }) });
