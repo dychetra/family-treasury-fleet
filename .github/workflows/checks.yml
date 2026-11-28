@@ -1,0 +1,52 @@
+# =====================================================================
+# Automatic checks — GitHub runs these on every pull request and on every
+# change to main. A red cross on the pull request means "do not merge":
+#   1. Khmer translations: every English text has a Khmer one.
+#   2. Lint: catches common code mistakes.
+#   3. Build: the app still compiles.
+#   4. Database permission tests: who may read / write what (the privacy
+#      rules) still behave exactly as intended, on a local fake database.
+# Nothing here touches the live database, and no secrets are needed.
+# =====================================================================
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Only read the code; this job cannot change anything in the repo.
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      # Node runs the app tools; Java runs Google's local fake database.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Khmer translations complete
+        run: node scripts/check-i18n.mjs
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+      - name: Database permission tests
+        run: npx --yes firebase-tools@latest emulators:exec --only firestore --project demo-family-rules "node --test tests/rules.test.mjs"
