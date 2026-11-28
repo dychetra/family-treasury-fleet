@@ -8,7 +8,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Wallet, Car, Shield, TrendingUp, Home, Plane, Camera, Plus, CheckCircle2, AlertTriangle,
   Trash2, FileText, LogOut, Users, KeyRound, UserPlus, ArrowUpCircle, ArrowDownCircle,
-  ArrowRightLeft, ScanLine, Settings, Download, Upload, Building2, CloudOff, Mail, Languages, Smartphone, PiggyBank, CalendarDays, Cake, IdCard
+  ArrowRightLeft, ScanLine, Settings, Download, Upload, Building2, CloudOff, Mail, Languages, Smartphone, PiggyBank, CalendarDays, Cake, IdCard, Eye, EyeOff, Lock, Repeat, FileSpreadsheet
 } from 'lucide-react';
 import {
   GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithEmailAndPassword,
@@ -24,6 +24,8 @@ import { readText, parseReceipt, parseDocument } from './lib/ocr.js';
 import { t, useLang, setLang, getLang } from './lib/i18n.js';
 import { HOLIDAYS, holidayOn, holidaysPublished, isSila, lunarFull, lunarLabel, eventsBetween, addDays, birthdaysOn, nextBirthday } from './lib/calendar.js';
 import RecordList from './components/RecordList.jsx';
+import { useHidden, isHidden, setHidden, MASK, useLockMinutes, setLockMinutes, LOCK_CHOICES, useIdleSignOut } from './lib/privacy.js';
+import { downloadMonthWorkbook } from './lib/excel.js';
 
 // Categories offered in the entry form.
 const INCOME_CATS = ['Salary', 'Side Income / Bonus', 'Reimbursement', 'Rental Income', 'Interest / Dividends', 'Other Income'];
@@ -63,6 +65,11 @@ function SignedIn({ member }) {
   const [tab, setTab] = useState('spending');
   const [displayCurrency, setDisplayCurrency] = useState('USD');
   const [month, setMonth] = useState(thisMonth());
+  // Privacy on this phone: hide amounts, and sign out after X idle minutes.
+  const hidden = useHidden();
+  const lockMin = useLockMinutes();
+  const signedInAt = Date.parse(auth.currentUser?.metadata?.lastSignInTime || '') || 0;
+  useIdleSignOut(lockMin, signedInAt, signOut);
 
   const isDriver = member.role === 'Driver';
   const isAdmin = member.role === 'Admin';
@@ -74,6 +81,8 @@ function SignedIn({ member }) {
   }, [member, tab]);
 
   const formatMoney = (usd) => {
+    // Hidden: keep the currency sign so the screen still makes sense.
+    if (hidden) return displayCurrency === 'KHR' ? MASK + ' ៛' : '$' + MASK;
     const v = Number(usd) || 0;
     if (displayCurrency === 'KHR') return Math.round(v * data.fxRate).toLocaleString() + ' ៛';
     const s = '$' + Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -376,6 +385,7 @@ function Main(props) {
                 </button>
               ))}
             </div>
+            <PrivacyButtons />
             <InstallButton />
             <LangSwitch />
             <button onClick={signOut} className="flex items-center gap-1.5 text-xs bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg">
@@ -443,6 +453,7 @@ function Main(props) {
       <main className="max-w-6xl mx-auto px-4 mt-4">
         {tab === 'spending' && <SpendingTab {...props} visible={visible} inMonth={inMonth} />}
         {tab === 'spending' && canManage && <BudgetPanel {...props} visible={visible} inMonth={inMonth} />}
+        {tab === 'spending' && canManage && <RecurringPanel data={data} currentUser={currentUser} />}
 
         {tab === 'fleet' && (
           <RecordList
@@ -694,7 +705,7 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
               <div className="flex items-center gap-3 shrink-0">
                 <div className="text-right">
                   <p className={'font-semibold text-sm ' + tone}>
-                    {sign}{tx.currency === 'KHR' ? tx.amount.toLocaleString() + ' ៛' : '$' + tx.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    {sign}{isHidden() ? MASK : tx.currency === 'KHR' ? tx.amount.toLocaleString() + ' ៛' : '$' + tx.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </p>
                   {tx.currency !== displayCurrencyOf(formatMoney) && <p className="text-xs text-slate-400">≈ {formatMoney(entryUSD(tx, data.fxRate))}</p>}
                 </div>
@@ -1009,7 +1020,7 @@ function SettingsTab({ data, formatMoney }) {
     const strip = (rows) => rows.map(({ _pending, ...r }) => r);
     const out = { exportedAt: new Date().toISOString(), fxRate: data.fxRate, openingBalanceUSD: data.openingBalanceUSD,
       monthlyIncomeUSD: data.monthlyIncomeUSD, budgets: data.budgets, users: strip(data.users) };
-    for (const k of ['transactions', 'vehicles', 'insurances', 'investments', 'properties', 'trips', 'vaultItems', 'plans', 'birthdays', 'idDocs']) out[k] = strip(data[k] || []);
+    for (const k of ['transactions', 'vehicles', 'insurances', 'investments', 'properties', 'trips', 'vaultItems', 'plans', 'birthdays', 'idDocs', 'recurring']) out[k] = strip(data[k] || []);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }));
     a.download = 'family-treasury-backup-' + todayLocal() + '.json';
@@ -1136,6 +1147,108 @@ function SettingsTab({ data, formatMoney }) {
 // USD per expense category, saved with the household settings; only the
 // Admin can change them. "Actual" = this month's expenses, every member.
 // =====================================================================
+// =====================================================================
+// Monthly recurring entries (school fees, electricity, internet, loans).
+// Set up once; each month they show as "due" from their day of the month
+// and are added to the ledger only when someone taps Post — never on their
+// own, so the amount can be checked first. Admin and Co-Admin only.
+// =====================================================================
+function recurringInfo(data) {
+  const month = thisMonth();
+  const todayDay = Number(todayLocal().slice(8));
+  const lastDay = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
+  // Day 31 in a 30-day month (or February) falls on the month's last day.
+  const dayOf = (r) => Math.min(Math.max(Math.round(Number(r.day)) || 1, 1), lastDay);
+  const dateOf = (r) => month + '-' + String(dayOf(r)).padStart(2, '0');
+  // Already posted this month? (the posted entry carries the recurring id)
+  const posted = (r) => data.transactions.some((x) => x.recurringId === r.id && (x.date || '').slice(0, 7) === month);
+  const due = (data.recurring || []).filter((r) => r.active !== 'no' && !posted(r) && dayOf(r) <= todayDay);
+  return { month, todayDay, dayOf, dateOf, posted, due };
+}
+
+function RecurringPanel({ data, currentUser }) {
+  const { month, todayDay, dayOf, dateOf, posted, due } = recurringInfo(data);
+  const post = (r) => {
+    const member = data.users.find((u) => u.id === r.memberId) || currentUser;
+    actions.saveRecord('transactions', {
+      type: r.type === 'income' ? 'income' : 'expense', date: dateOf(r), category: r.category, note: r.note,
+      amount: Number(r.amount), currency: r.currency === 'KHR' ? 'KHR' : 'USD', fxRate: data.fxRate,
+      memberId: member.id, member: member.name, enteredById: currentUser.id, enteredBy: currentUser.name,
+      createdAt: Date.now(), recurringId: r.id
+    });
+  };
+  const postAll = () => window.confirm(t('Post {n} entries for {month}?', { n: due.length, month: fmtMonth(month) })) && due.forEach(post);
+  const amountText = (r) => isHidden() ? MASK : r.currency === 'KHR' ? Number(r.amount).toLocaleString() + ' ៛'
+    : '$' + Number(r.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const rows = [...(data.recurring || [])].sort((a, b) => (Number(a.day) || 0) - (Number(b.day) || 0));
+  return (
+    <div className="mt-5">
+      <RecordList
+        title="Monthly recurring entries" icon={Repeat} canEdit formatMoney={(v) => v}
+        rows={rows}
+        // the day is kept between 1 and 31 (the server checks this too)
+        onSave={(r) => actions.saveRecord('recurring', { ...r, day: Math.min(31, Math.max(1, Math.round(Number(r.day) || 1))) })}
+        onDelete={(r) => actions.deleteRecord('recurring', r.id)}
+        summary={
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <p className={due.length ? 'text-amber-300' : 'text-slate-400'}>
+              {due.length ? t('{n} due to post for {month}.', { n: due.length, month: fmtMonth(month) }) : t('Nothing due to post for {month}.', { month: fmtMonth(month) })}{' '}
+              <span className="text-slate-500">{t('Nothing is added to the ledger until you tap Post.')}</span>
+            </p>
+            {due.length > 1 && <button onClick={postAll} className="px-2.5 py-1.5 rounded-lg bg-amber-400 text-slate-950 font-semibold">{t('Post all due')}</button>}
+          </div>
+        }
+        fields={[
+          { key: 'note', label: 'Description', required: true },
+          { key: 'amount', label: 'Amount', type: 'number', required: true, money: true },
+          { key: 'currency', label: 'Currency', type: 'select', options: [{ value: 'USD', label: 'USD ($)' }, { value: 'KHR', label: 'KHR (៛)' }] },
+          { key: 'type', label: 'Type', type: 'select', options: [{ value: 'expense', label: t('Expense') }, { value: 'income', label: t('Income') }] },
+          { key: 'category', label: 'Category', type: 'select', options: [...new Set([...EXPENSE_CATS, ...INCOME_CATS])] },
+          { key: 'day', label: 'Day of month', type: 'number', required: true },
+          { key: 'memberId', label: 'Person', type: 'select', options: data.users.map((u) => ({ value: u.id, label: u.name })) },
+          { key: 'active', label: 'Active', type: 'select', options: [{ value: 'yes', label: t('Yes') }, { value: 'no', label: t('No — paused') }] }
+        ]}
+        extra={(r) => {
+          if (r.active === 'no') return <p className="text-[11px] text-slate-500">{t('Paused')}</p>;
+          if (posted(r)) return <p className="text-[11px] text-emerald-300">✓ {t('Posted for {month}', { month: fmtMonth(month) })}</p>;
+          return dayOf(r) <= todayDay
+            ? <button onClick={() => post(r)} className="text-xs px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-semibold">{t('Post {amount} for {date}', { amount: amountText(r), date: fmtDate(dateOf(r)) })}</button>
+            : <p className="text-[11px] text-slate-400">{t('Due on {date}', { date: fmtDate(dateOf(r)) })}</p>;
+        }}
+        emptyText={t('No recurring entries yet. Add school fees, electricity, internet or loan payments once, then post them each month with one tap.')}
+      />
+    </div>
+  );
+}
+
+// ---------- monthly Excel summary (Admin / Co-Admin) ----------
+function ExcelButton({ data, month }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const go = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      await downloadMonthWorkbook({
+        month, transactions: data.transactions, users: data.users, budgets: data.budgets || {},
+        openingBalanceUSD: data.openingBalanceUSD, expenseCats: [...new Set([...EXPENSE_CATS, ...DRIVER_EXPENSE_CATS])]
+      });
+    } catch (e) {
+      setErr(t('Could not make the Excel file ({msg}).', { msg: e.message }));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <button onClick={go} disabled={busy} className="flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30">
+        <FileSpreadsheet className="w-3.5 h-3.5" /> {busy ? t('Preparing…') : t('Excel summary')}
+      </button>
+      {err && <span className="text-[11px] text-rose-300">{err}</span>}
+    </>
+  );
+}
+
 function BudgetPanel({ data, isAdmin, month, formatMoney, visible, inMonth }) {
   const budgets = data.budgets || {};
   const [editing, setEditing] = useState(false);
@@ -1178,11 +1291,14 @@ function BudgetPanel({ data, isAdmin, month, formatMoney, visible, inMonth }) {
         <h2 className="font-semibold text-base flex items-center gap-2">
           <PiggyBank className="w-4 h-4 text-emerald-400" /> {t('Budget vs actual — {month}', { month: fmtMonth(month) })}
         </h2>
-        {isAdmin && !editing && (
-          <button onClick={startEdit} className="text-xs px-2.5 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-semibold">
-            {Object.keys(budgets).length ? t('Edit budgets') : t('Set budgets')}
-          </button>
-        )}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {!editing && <ExcelButton data={data} month={month} />}
+          {isAdmin && !editing && (
+            <button onClick={startEdit} className="text-xs px-2.5 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-semibold">
+              {Object.keys(budgets).length ? t('Edit budgets') : t('Set budgets')}
+            </button>
+          )}
+        </div>
       </div>
 
       {editing ? (
@@ -1560,6 +1676,11 @@ function OpenAlert({ data, currentUser, onGo }) {
   if (currentUser.role === 'Admin' && !(data.lastBackup || '').startsWith(today.slice(0, 7))) {
     items.push({ tone: 'text-sky-300', go: 'settings', text: '💾 ' + t("Download this month's backup (Settings & Backup).") });
   }
+  // Recurring entries due and not yet posted (Admin / Co-Admin have them loaded).
+  if (currentUser.role !== 'Driver' && (data.recurring || []).length) {
+    const n = recurringInfo(data).due.length;
+    if (n) items.push({ tone: 'text-amber-300', go: 'spending', text: '🔁 ' + t('{n} recurring entries to post this month.', { n }) });
+  }
   for (const d of data.idDocs || []) {
     const days = daysUntil(d.expiryDate);
     if (days === null || days > 30 || days < -30) continue;
@@ -1602,6 +1723,28 @@ function OpenAlert({ data, currentUser, onGo }) {
         </div>
       </div>
     </div>
+  );
+}
+
+// ---------- privacy on this phone: hide amounts / auto sign-out ----------
+function PrivacyButtons() {
+  const hidden = useHidden();
+  const lockMin = useLockMinutes();
+  // Each tap moves to the next choice: off → 5 → 15 → 30 → off.
+  const next = LOCK_CHOICES[(LOCK_CHOICES.indexOf(lockMin) + 1) % LOCK_CHOICES.length];
+  const cls = 'flex items-center gap-1 text-xs bg-slate-800 border border-slate-700 px-2.5 py-1.5 rounded-lg';
+  return (
+    <>
+      <button type="button" onClick={() => setHidden(!hidden)} className={cls} title={t('Hide or show money figures on this phone')}>
+        {hidden ? <EyeOff className="w-3.5 h-3.5 text-amber-400" /> : <Eye className="w-3.5 h-3.5 text-emerald-400" />}
+        {hidden ? t('Show amounts') : t('Hide amounts')}
+      </button>
+      <button type="button" onClick={() => setLockMinutes(next)} className={cls}
+        title={t('Sign out automatically when this phone is left unused. Tap to change.')}>
+        <Lock className={'w-3.5 h-3.5 ' + (lockMin ? 'text-emerald-400' : 'text-slate-500')} />
+        {lockMin ? t('Auto sign-out: {n} min', { n: lockMin }) : t('Auto sign-out: off')}
+      </button>
+    </>
   );
 }
 

@@ -8,8 +8,10 @@ import React, { useState } from 'react';
 import { Plus, Pencil, Trash2, X, Eye, EyeOff } from 'lucide-react';
 import { fmtDate } from '../lib/data.js';
 import { t } from '../lib/i18n.js';
+import { isHidden, MASK } from '../lib/privacy.js';
 
-// field = { key, label, type: 'text'|'number'|'usd'|'date'|'select'|'secret', options, required, wide }
+// field = { key, label, type: 'text'|'number'|'usd'|'date'|'select'|'secret', options, required, wide, money }
+// money: true = a plain number that is an amount, hidden when "Hide amounts" is on.
 // options: plain strings (saved in English, shown translated) or { value, label }
 //          when what is saved differs from what is shown (e.g. a person's id).
 // 'secret': shown as •••• plus the last 4 characters until someone taps the eye.
@@ -37,6 +39,7 @@ export default function RecordList({
   // Show one value in the right format.
   const show = (f, v) => {
     if (v === '' || v === null || v === undefined) return '—';
+    if (f.money && isHidden()) return MASK;
     if (f.type === 'usd') return formatMoney(Number(v));
     if (f.type === 'number') return Number(v).toLocaleString();
     if (f.type === 'date') return fmtDate(v);
