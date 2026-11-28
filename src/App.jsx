@@ -8,7 +8,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Wallet, Car, Shield, TrendingUp, Home, Plane, Camera, Plus, CheckCircle2, AlertTriangle,
   Trash2, FileText, LogOut, Users, KeyRound, UserPlus, ArrowUpCircle, ArrowDownCircle,
-  ArrowRightLeft, ScanLine, Settings, Download, Upload, Building2, CloudOff, Mail, Languages, Smartphone, PiggyBank, CalendarDays, Cake, IdCard, Eye, EyeOff, Lock, Repeat, FileSpreadsheet, Pencil, BarChart3, Search, Landmark, Scale, History, LockKeyhole, Unlock
+  ArrowRightLeft, ScanLine, Settings, Download, Upload, Building2, CloudOff, Mail, Languages, Smartphone, PiggyBank, CalendarDays, Cake, IdCard, Eye, EyeOff, Lock, Repeat, FileSpreadsheet, Pencil, BarChart3, Search, Landmark, Scale, History, LockKeyhole, Unlock, ListChecks, HandCoins
 } from 'lucide-react';
 import {
   GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithEmailAndPassword,
@@ -28,6 +28,7 @@ import { useHidden, isHidden, setHidden, MASK, useLockMinutes, setLockMinutes, L
 import { downloadMonthWorkbook } from './lib/excel.js';
 import { ACCOUNT_MOVE_CAT, accountBalance, needsAccount, monthEnd, matches } from './lib/accounts.js';
 import { computeNetWorth } from './lib/networth.js';
+import { FLOAT_RETURN_CAT, isFloatGiven, isFloatReturn, floatTotals, floatByMonth } from './lib/floats.js';
 
 // Categories offered in the entry form.
 const INCOME_CATS = ['Salary', 'Side Income / Bonus', 'Reimbursement', 'Rental Income', 'Interest / Dividends', 'Other Income'];
@@ -335,20 +336,22 @@ function Main(props) {
   const figures = useMemo(() => {
     const m = visible.filter(inMonth);
     const toDate = visible.filter(upToMonthEnd);
-    const isIn = (t) => t.type === 'income' || (isDriver && t.type === 'transfer');
+    const isIn = (t) => t.type === 'income' || (isDriver && isFloatGiven(t));
     const isOut = (t) => t.type === 'expense';
     const monthIn = sum(m.filter(isIn));
     const monthOut = sum(m.filter(isOut));
     const opening = isDriver ? 0 : data.openingBalanceUSD;
-    const balance = opening + sum(toDate.filter(isIn)) - sum(toDate.filter(isOut));
+    // a driver's float left also goes down by cash they handed back
+    const balance = opening + sum(toDate.filter(isIn)) - sum(toDate.filter(isOut)) - (isDriver ? sum(toDate.filter(isFloatReturn)) : 0);
 
     // Household only: how much float drivers still hold (given − spent by them).
     let floatHeld = 0;
     if (!isDriver) {
       const driverIds = new Set(data.users.filter((u) => u.role === 'Driver').map((u) => u.id));
       floatHeld =
-        sum(toDate.filter((t) => t.type === 'transfer' && driverIds.has(t.memberId))) -
-        sum(toDate.filter((t) => t.type === 'expense' && driverIds.has(t.memberId)));
+        sum(toDate.filter((t) => isFloatGiven(t) && driverIds.has(t.memberId))) -
+        sum(toDate.filter((t) => t.type === 'expense' && driverIds.has(t.memberId))) -
+        sum(toDate.filter((t) => isFloatReturn(t) && driverIds.has(t.memberId)));
     }
     return { monthIn, monthOut, net: monthIn - monthOut, balance, floatHeld, count: m.filter(isOut).length };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -446,7 +449,7 @@ function Main(props) {
         <Card label={t('Spending — {month}', { month: fmtMonth(month) })} value={formatMoney(figures.monthOut)} tone="text-rose-400" sub={t('{n} expense entries', { n: figures.count })} />
         <Card label={isDriver ? t('Float left (to month end)') : t('Cash balance (to month end)')} value={formatMoney(figures.balance)}
           tone={figures.balance >= 0 ? 'text-sky-400' : 'text-amber-400'}
-          sub={isDriver ? t('Received minus spent') : t('Opening + income − spending') + (figures.floatHeld ? t(' · drivers hold {amount}', { amount: formatMoney(figures.floatHeld) }) : '')} />
+          sub={isDriver ? t('Received minus spent and returned') : t('Opening + income − spending') + (figures.floatHeld ? t(' · drivers hold {amount}', { amount: formatMoney(figures.floatHeld) }) : '')} />
         {isAdmin ? (
           <Card label={t('Investments')} value={formatMoney(totalPortfolio)} sub={t('{n} holdings', { n: data.investments.length })} />
         ) : isDriver ? (
@@ -455,6 +458,8 @@ function Main(props) {
           <Card label={t('Annual insurance')} value={formatMoney(annualInsurance)} sub={t('{amount}/mo to set aside', { amount: formatMoney(annualInsurance / 12) })} />
         )}
       </section>
+
+      {isAdmin && <SetupChecklist data={data} setTab={setTab} />}
 
       {/* ---------- tabs ---------- */}
       <nav className="max-w-6xl mx-auto px-4 mt-5 flex gap-2 overflow-x-auto pb-2">
@@ -473,6 +478,7 @@ function Main(props) {
         {tab === 'spending' && canManage && <MonthClosePanel data={data} month={month} currentUser={currentUser} isAdmin={isAdmin} />}
         {tab === 'spending' && canManage && <RecurringPanel data={data} currentUser={currentUser} />}
         {tab === 'history' && <HistoryTab data={data} isDriver={isDriver} visible={visible} month={month} formatMoney={formatMoney} canEditTx={canEditTx} startEdit={startEdit} />}
+        {tab === 'history' && <FloatStatement data={data} currentUser={currentUser} isDriver={isDriver} month={month} formatMoney={formatMoney} isLocked={isLocked} />}
         {tab === 'history' && canManage && <ChangeHistory data={data} />}
         {tab === 'networth' && isAdmin && <NetWorthTab data={data} month={month} formatMoney={formatMoney} />}
 
@@ -790,7 +796,7 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
         {rows.map((tx) => {
           const Icon = tx.type === 'income' ? ArrowUpCircle : tx.type === 'transfer' ? ArrowRightLeft : ArrowDownCircle;
           const tone = tx.type === 'income' ? 'text-emerald-400' : tx.type === 'transfer' ? 'text-sky-400' : 'text-rose-400';
-          const sign = tx.type === 'expense' ? '−' : tx.type === 'income' ? '+' : isDriver ? '+' : '→';
+          const sign = tx.type === 'expense' || (isDriver && tx.floatReturn) ? '−' : tx.type === 'income' ? '+' : isDriver ? '+' : tx.floatReturn ? '←' : '→';
           return (
             <div key={tx.id} className="flex items-center justify-between gap-3 bg-slate-950 border border-slate-800 rounded-xl p-3">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -798,7 +804,7 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
                 <div className="min-w-0">
                   <p className="font-medium text-sm truncate">{tx.note}</p>
                   <p className="text-xs text-slate-400">
-                    {fmtDate(tx.date)} · {t(tx.category)} · <span className="text-emerald-400">{tx.type === 'transfer' && !tx.toAccountId ? t('to {name}', { name: tx.member }) : tx.member}</span>
+                    {fmtDate(tx.date)} · {t(tx.category)} · <span className="text-emerald-400">{tx.floatReturn ? t('returned by {name}', { name: tx.member }) : tx.type === 'transfer' && !tx.toAccountId ? t('to {name}', { name: tx.member }) : tx.member}</span>
                     {tx.enteredBy && tx.enteredBy !== tx.member ? t(' · by {name}', { name: tx.enteredBy }) : ''}
                     {accountLabel(tx, data.accounts)}
                     {tx.editedBy ? t(' · edited by {name}', { name: tx.editedBy }) : ''}
@@ -1263,6 +1269,156 @@ function SettingsTab({ data, formatMoney }) {
 // Admin can change them. "Actual" = this month's expenses, every member.
 // =====================================================================
 // =====================================================================
+// Getting started (Admin): what still needs typing in, each with a button
+// to its tab. An item can be marked "not needed" (e.g. no loans). The card
+// disappears when everything is done or marked not needed.
+// =====================================================================
+function SetupChecklist({ data, setTab }) {
+  const [hidden, setHidden] = useState(() => localStorage.getItem('family_1354_setup_hidden') === '1');
+  const skipped = data.setupSkipped || {};
+  const cars = data.vehicles || [], homes = data.properties || [];
+  const items = [
+    { key: 'family', label: 'Family members have joined', done: data.users.length > 1, tab: 'users' },
+    { key: 'accounts', label: 'Accounts with opening balances (Income & Spending → Accounts)', done: (data.accounts || []).length > 0, tab: 'spending' },
+    { key: 'recurring', label: 'Recurring payments (school fees, electricity, internet…)', done: (data.recurring || []).length > 0, tab: 'spending' },
+    { key: 'budgets', label: 'Monthly budgets per category', done: Object.keys(data.budgets || {}).length > 0, tab: 'spending' },
+    { key: 'cars', label: 'Cars: inspection date and estimated value', done: cars.length > 0 && cars.every((v) => v.inspectionDue && Number(v.valueUSD) > 0), tab: 'fleet' },
+    { key: 'insurance', label: 'Insurance policies', done: (data.insurances || []).length > 0, tab: 'insurance' },
+    { key: 'property', label: 'Property with an estimated value', done: homes.length > 0 && homes.every((p) => Number(p.valueUSD) > 0), tab: 'property' },
+    { key: 'loans', label: 'Loans', done: (data.loans || []).length > 0, tab: 'networth' },
+    { key: 'birthdays', label: 'Family birthdays', done: (data.birthdays || []).length > 0, tab: 'calendar' },
+    { key: 'ids', label: 'National IDs and passports', done: (data.idDocs || []).length > 0, tab: 'vault' }
+  ].map((i) => ({ ...i, ok: i.done || !!skipped[i.key] }));
+  const left = items.filter((i) => !i.ok).length;
+  if (left === 0) return null;
+  const toggle = () => { localStorage.setItem('family_1354_setup_hidden', hidden ? '0' : '1'); setHidden(!hidden); };
+  return (
+    <section className="max-w-6xl mx-auto px-4 pt-4">
+      <div className="bg-slate-900 border border-emerald-500/30 rounded-2xl p-4 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-semibold text-sm flex items-center gap-2"><ListChecks className="w-4 h-4 text-emerald-400" />
+            {t('Getting started: {done} of {total} done', { done: items.length - left, total: items.length })}</h2>
+          <button type="button" onClick={toggle} className="text-xs underline text-slate-400">{hidden ? t('Show') : t('Hide')}</button>
+        </div>
+        {!hidden && (
+          <ul className="grid sm:grid-cols-2 gap-x-4 gap-y-1 text-xs">
+            {items.map((i) => (
+              <li key={i.key} className="flex items-center justify-between gap-2 py-0.5">
+                <span className={i.ok ? 'text-emerald-300' : 'text-slate-200'}>{i.done ? '✓' : i.ok ? '–' : '○'} {t(i.label)}</span>
+                {!i.ok && (
+                  <span className="flex gap-2 shrink-0">
+                    <button type="button" onClick={() => setTab(i.tab)} className="text-emerald-300 underline">{t('Open')}</button>
+                    <button type="button" onClick={() => actions.updateSettings({ ['setupSkipped.' + i.key]: true })} className="text-slate-500 underline">{t('Not needed')}</button>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
+// =====================================================================
+// Driver float statement: for each driver, floats given, spent, cash
+// handed back and the balance still held — month by month. A driver sees
+// only their own. Admin / Co-Admin can record cash handed back
+// ("Record return"); a top-up is an ordinary Transfer / Float entry.
+// =====================================================================
+function FloatStatement({ data, currentUser, isDriver, month, formatMoney, isLocked }) {
+  const drivers = isDriver ? [currentUser] : data.users.filter((u) => u.role === 'Driver');
+  const [open, setOpen] = useState(null); // driver id whose return form is open
+  const [ret, setRet] = useState({ amount: '', currency: 'USD', into: '' });
+  if (drivers.length === 0) return null;
+  const months = [];
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 - i, 1);
+    months.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'));
+  }
+  const end = monthEnd(month);
+  const saveReturn = (drv) => {
+    const amt = parseFloat(ret.amount);
+    const date = todayLocal();
+    if (!(amt > 0)) return;
+    if (isLocked(date)) return window.alert(t('{month} is closed — reopen it first (Admin).', { month: fmtMonth(date.slice(0, 7)) }));
+    const acc = (data.accounts || []).find((a) => a.id === ret.into);
+    actions.saveTx({
+      type: 'transfer', floatReturn: true, category: FLOAT_RETURN_CAT, date, amount: amt, currency: ret.currency, fxRate: data.fxRate,
+      note: t('Float returned by {name}', { name: drv.name }), memberId: drv.id, member: drv.name,
+      toAccountId: acc ? acc.id : '', accountId: '', paidWith: acc ? acc.name : 'Cash',
+      enteredById: currentUser.id, enteredBy: currentUser.name, createdAt: Date.now()
+    }, currentUser);
+    setOpen(null);
+    setRet({ amount: '', currency: 'USD', into: '' });
+  };
+  const field = 'bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs';
+
+  return (
+    <div className="mt-5 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
+      <h2 className="font-semibold text-base flex items-center gap-2"><HandCoins className="w-4 h-4 text-amber-400" />
+        {t(isDriver ? 'My float statement — to {date}' : 'Driver floats — to {date}', { date: fmtDate(end) })}</h2>
+      {drivers.map((drv) => {
+        const tot = floatTotals(data.transactions, drv.id, end, data.fxRate);
+        const rows = floatByMonth(data.transactions, drv.id, months, data.fxRate);
+        // this month's spending by category
+        const cats = {};
+        for (const x of data.transactions) {
+          if (x.memberId === drv.id && x.type === 'expense' && (x.date || '').slice(0, 7) === month) cats[x.category] = (cats[x.category] || 0) + entryUSD(x, data.fxRate);
+        }
+        return (
+          <div key={drv.id} className="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-semibold text-sm">{drv.name}{drv.vehiclePlate ? ' · ' + drv.vehiclePlate : ''}</p>
+              <p className="text-xs">{t('Holds')} <strong className={tot.held < 0 ? 'text-rose-300' : 'text-sky-300'}>{formatMoney(tot.held)}</strong></p>
+            </div>
+            <p className="text-[11px] text-slate-400">{t('Given {given} − spent {spent} − returned {returned}', { given: formatMoney(tot.given), spent: formatMoney(tot.spent), returned: formatMoney(tot.returned) })}
+              {tot.held < 0 && <span className="text-rose-300"> {t('(spent more than given — the family owes the driver)')}</span>}</p>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead><tr className="text-slate-500 text-left"><th className="py-0.5 font-medium">{t('Month')}</th><th className="text-right font-medium">{t('Given')}</th>
+                  <th className="text-right font-medium">{t('Spent')}</th><th className="text-right font-medium">{t('Returned')}</th><th className="text-right font-medium">{t('Held at month end')}</th></tr></thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.month} className="border-t border-slate-800">
+                      <td className="py-0.5">{fmtMonth(r.month)}</td>
+                      <td className="text-right text-emerald-300">{formatMoney(r.given)}</td>
+                      <td className="text-right text-rose-300">{formatMoney(r.spent)}</td>
+                      <td className="text-right text-slate-300">{formatMoney(r.returned)}</td>
+                      <td className="text-right font-semibold">{formatMoney(r.held)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {Object.keys(cats).length > 0 && (
+              <p className="text-[11px] text-slate-400">{t('Spent in {month}:', { month: fmtMonth(month) })} {Object.entries(cats).sort((a, b) => b[1] - a[1]).map(([c, v]) => t(c) + ' ' + formatMoney(v)).join(' · ')}</p>
+            )}
+            {!isDriver && (open === drv.id ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <input type="number" step="any" min="0" placeholder={t('Amount handed back')} value={ret.amount} onChange={(e) => setRet({ ...ret, amount: e.target.value })} className={field + ' w-36'} />
+                <select value={ret.currency} onChange={(e) => setRet({ ...ret, currency: e.target.value })} className={field}><option value="USD">USD</option><option value="KHR">KHR</option></select>
+                {(data.accounts || []).length > 0 && (
+                  <select value={ret.into} onChange={(e) => setRet({ ...ret, into: e.target.value })} className={field}>
+                    <option value="">{t('Into: cash (no account)')}</option>
+                    {data.accounts.map((a) => <option key={a.id} value={a.id}>{t('Into: {name}', { name: a.name })}</option>)}
+                  </select>
+                )}
+                <button type="button" onClick={() => saveReturn(drv)} className="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-semibold text-xs">{t('Save')}</button>
+                <button type="button" onClick={() => setOpen(null)} className="px-2 py-1 rounded-lg bg-slate-800 text-xs">{t('Cancel')}</button>
+              </div>
+            ) : (
+              <button type="button" onClick={() => setOpen(drv.id)} className="text-xs underline text-amber-300">{t('Record cash handed back')}</button>
+            ))}
+          </div>
+        );
+      })}
+      {!isDriver && <p className="text-[11px] text-slate-500">{t('To top up a float, log a Transfer / Float to the driver as usual.')}</p>}
+    </div>
+  );
+}
+
+// =====================================================================
 // Month close (Admin locks; Admin and Co-Admin see the status).
 // Locking a month stops anyone adding, changing or deleting its entries —
 // the database refuses it, not just this screen — and saves a net-worth
@@ -1567,7 +1723,7 @@ function HistoryTab({ data, isDriver, visible, month, formatMoney, canEditTx, st
   const usd = (x) => entryUSD(x, data.fxRate);
   // Same counting as the cards: transfers are not income / spending for the
   // household; for a driver, a float received is money in.
-  const isIn = (x) => x.type === 'income' || (isDriver && x.type === 'transfer' && !x.toAccountId);
+  const isIn = (x) => x.type === 'income' || (isDriver && isFloatGiven(x));
   const isOut = (x) => x.type === 'expense';
 
   // ---- 12 months ending with the month shown ----
