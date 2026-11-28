@@ -16,9 +16,9 @@ import { monthName } from './i18n.js';
 // Which tabs each role can open. Worked out from the role every time,
 // so changing this list takes effect for existing users too.
 export const ROLE_TABS = {
-  Admin: ['spending', 'calendar', 'fleet', 'insurance', 'investments', 'property', 'vault', 'users', 'settings'],
-  'Co-Admin': ['spending', 'calendar', 'fleet', 'insurance', 'property', 'vault'],
-  Driver: ['spending', 'calendar', 'fleet', 'vault']
+  Admin: ['spending', 'history', 'calendar', 'fleet', 'insurance', 'investments', 'property', 'vault', 'users', 'settings'],
+  'Co-Admin': ['spending', 'history', 'calendar', 'fleet', 'insurance', 'property', 'vault'],
+  Driver: ['spending', 'history', 'calendar', 'fleet', 'vault']
 };
 export const tabsFor = (user) => ROLE_TABS[user?.role] || ROLE_TABS.Driver;
 

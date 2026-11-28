@@ -99,7 +99,7 @@ export function useMembership(user) {
 const EMPTY = {
   fxRate: DEFAULT_FX, openingBalanceUSD: 0, monthlyIncomeUSD: 0, ownerUid: '', budgets: {}, lastBackup: '',
   users: [], transactions: [], vehicles: [], insurances: [], investments: [],
-  properties: [], trips: [], vaultItems: [], joinRequests: [], plans: [], birthdays: [], idDocs: [], recurring: []
+  properties: [], trips: [], vaultItems: [], joinRequests: [], plans: [], birthdays: [], idDocs: [], recurring: [], accounts: []
 };
 
 // Subscribes ONLY to what this role may read. Asking for more would be
@@ -150,7 +150,7 @@ export function useHousehold(member) {
       put('transactions'), { includeMetadataChanges: true });
     if (isManager) listen('vehicles', col('vehicles'), put('vehicles'));
     else if (member.vehiclePlate) listen('vehicle', query(col('vehicles'), where('plate', '==', member.vehiclePlate)), put('vehicles'));
-    if (isManager) for (const k of ['insurances', 'properties', 'trips', 'recurring']) listen(k, col(k), put(k));
+    if (isManager) for (const k of ['insurances', 'properties', 'trips', 'recurring', 'accounts']) listen(k, col(k), put(k));
     if (isAdmin) {
       listen('investments', col('investments'), put('investments'));
       listen('join requests', col('joinRequests'), put('joinRequests'));

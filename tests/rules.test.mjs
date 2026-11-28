@@ -208,6 +208,42 @@ test('recurring: server refuses a bad amount, day, type or currency', async () =
   await assertFails(setDoc(doc(owner(), H, 'recurring/b6'), rec({ note: '' })));
 });
 
+// ---------- accounts (cash / bank / e-wallet) ----------
+const acct = (extra) => ({ name: 'ABA', kind: 'Bank', currency: 'USD', openingBalance: 500, openingDate: '2026-11-01', ...extra });
+
+test('accounts: Admin / Co-Admin manage them and record balance checks; others cannot see them', async () => {
+  await assertSucceeds(setDoc(doc(owner(), H, 'accounts/a1'), acct()));
+  await assertSucceeds(updateDoc(doc(coadmin(), H, 'accounts/a1'), { 'checks.2026-11': { balance: 480, date: '2026-11-30' } }));
+  await assertFails(getDocs(collection(driver(), H, 'accounts')));
+  await assertFails(setDoc(doc(driver(), H, 'accounts/a2'), acct()));
+  await assertFails(getDocs(collection(stranger(), H, 'accounts')));
+  await assertFails(setDoc(doc(owner(), H, 'accounts/a3'), acct({ currency: 'EUR' })));
+  await assertFails(setDoc(doc(owner(), H, 'accounts/a4'), acct({ openingBalance: '500' })));
+});
+
+// ---------- editing entries ----------
+test('editing: managers correct any entry; a driver only their own, within 24 hours', async () => {
+  const now = Date.now();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, H, 'transactions/d-new'), tx({ memberId: 'drv', enteredById: 'drv', createdAt: now - 3600000 }));
+    await setDoc(doc(db, H, 'transactions/d-old'), tx({ memberId: 'drv', enteredById: 'drv', createdAt: now - 2 * 86400000 }));
+  });
+  // managers
+  await assertSucceeds(updateDoc(doc(coadmin(), H, 'transactions/t-owner'), { amount: 12, accountId: 'a1' }));
+  await assertSucceeds(updateDoc(doc(owner(), H, 'transactions/d-old'), { amount: 11 }));
+  // driver: own, recent entry
+  await assertSucceeds(updateDoc(doc(driver(), H, 'transactions/d-new'), { amount: 15, note: 'fixed' }));
+  // ...but not into income, not to someone else, not with a new createdAt
+  await assertFails(updateDoc(doc(driver(), H, 'transactions/d-new'), { type: 'income' }));
+  await assertFails(updateDoc(doc(driver(), H, 'transactions/d-new'), { memberId: 'owner' }));
+  await assertFails(updateDoc(doc(driver(), H, 'transactions/d-new'), { createdAt: now }));
+  await assertFails(updateDoc(doc(driver(), H, 'transactions/d-new'), { amount: 0 }));
+  // driver: too old, or not theirs
+  await assertFails(updateDoc(doc(driver(), H, 'transactions/d-old'), { amount: 15 }));
+  await assertFails(updateDoc(doc(driver(), H, 'transactions/t-float'), { amount: 999 }));
+});
+
 // ---------- Driver ----------
 test('driver: sees only own entries and own car', async () => {
   const db = driver();
