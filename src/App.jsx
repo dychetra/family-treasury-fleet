@@ -20,7 +20,7 @@ import {
   ROLE_TABS, tabsFor, todayLocal, thisMonth, fmtDate, fmtMonth, daysUntil, entryUSD, importState,
   STORAGE_KEY
 } from './lib/data.js';
-import { readText, parseReceipt, parseDocument } from './lib/ocr.js';
+import { readText, readReceipt, parseDocument } from './lib/ocr.js';
 import { t, useLang, setLang, getLang } from './lib/i18n.js';
 import { HOLIDAYS, holidayOn, holidaysPublished, isSila, lunarFull, lunarLabel, eventsBetween, addDays, birthdaysOn, nextBirthday } from './lib/calendar.js';
 import RecordList from './components/RecordList.jsx';
@@ -620,16 +620,19 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
     if (!file) return;
     setOcr({ busy: true, msg: t('Reading receipt… (first scan downloads the reader, needs internet)') });
     try {
-      const r = parseReceipt(await readText(file));
-      setNote(r.merchant);
+      // readReceipt cleans the photo first (straightens, resizes, removes shadow / fading).
+      const r = await readReceipt(file);
+      if (r.merchant !== 'Scanned receipt' || !note.trim()) setNote(r.merchant);
       if (r.amount != null) setAmount(String(r.amount));
       if (r.currency) setCurrency(r.currency);
+      // A weak read (no total, or the reader itself unsure) gets photo tips.
+      const tip = r.amount == null || r.confidence < 60 ? ' ' + t('For a clearer read: lay the receipt flat, in good light, no shadow, and fill the screen with it.') : '';
       setOcr({
         busy: false,
-        msg: r.amount != null
+        msg: (r.amount != null
           ? (r.currency ? t('Found total {amount} {currency}. Check before saving.', { amount: r.amount, currency: r.currency })
             : t('Found total {amount} — currency not shown, please check. Check before saving.', { amount: r.amount }))
-          : t('No "Total" line found — please type the amount.')
+          : t('No "Total" line found — please type the amount.')) + tip
       });
     } catch {
       setOcr({ busy: false, msg: t('Could not read the photo — please type it in.') });

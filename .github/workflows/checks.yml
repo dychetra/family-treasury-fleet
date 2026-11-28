@@ -4,7 +4,8 @@
 #   1. Khmer translations: every English text has a Khmer one.
 #   2. Lint: catches common code mistakes.
 #   3. Build: the app still compiles.
-#   4. Database permission tests: who may read / write what (the privacy
+#   4. Receipt reading: totals are found in typical receipt text.
+#   5. Database permission tests: who may read / write what (the privacy
 #      rules) still behave exactly as intended, on a local fake database.
 # Nothing here touches the live database, and no secrets are needed.
 # =====================================================================
@@ -47,6 +48,9 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Receipt reading tests
+        run: npm run test:receipt
 
       - name: Database permission tests
         run: npx --yes firebase-tools@latest emulators:exec --only firestore --project demo-family-rules "node --test tests/rules.test.mjs"

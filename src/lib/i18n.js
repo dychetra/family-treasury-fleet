@@ -248,6 +248,7 @@ const KM = {
   'Found total {amount} {currency}. Check before saving.': 'រកឃើញសរុប {amount} {currency}។ សូមពិនិត្យមុនរក្សាទុក។',
   'Found total {amount} — currency not shown, please check. Check before saving.': 'រកឃើញសរុប {amount} — មិនឃើញរូបិយប័ណ្ណ សូមពិនិត្យមុនរក្សាទុក។',
   'No "Total" line found — please type the amount.': 'រកមិនឃើញបន្ទាត់ "សរុប" — សូមវាយចំនួនទឹកប្រាក់។',
+  'For a clearer read: lay the receipt flat, in good light, no shadow, and fill the screen with it.': 'ដើម្បីអានបានច្បាស់៖ ដាក់វិក្កយបត្រឱ្យរាបស្មើ នៅកន្លែងភ្លឺ គ្មានស្រមោល ហើយថតឱ្យពេញអេក្រង់។',
   'Could not read the photo — please type it in.': 'មិនអាចអានរូបថតបាន — សូមវាយបញ្ចូល។',
   'Delete "{note}" ({date})? This cannot be undone.': 'លុប "{note}" ({date})? មិនអាចយកមកវិញបានទេ។',
   '+ Income': '+ ចំណូល',

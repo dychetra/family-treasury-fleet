@@ -28,3 +28,6 @@ dist-ssr
 # Firebase sync
 firestore.rules
 .claude/
+
+# tesseract reading-model cache (made when tests run in Node)
+*.traineddata
