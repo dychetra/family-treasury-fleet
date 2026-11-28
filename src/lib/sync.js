@@ -97,7 +97,7 @@ export function useMembership(user) {
 
 // ---------------------------------------------------------------------
 const EMPTY = {
-  fxRate: DEFAULT_FX, openingBalanceUSD: 0, monthlyIncomeUSD: 0, ownerUid: '',
+  fxRate: DEFAULT_FX, openingBalanceUSD: 0, monthlyIncomeUSD: 0, ownerUid: '', budgets: {},
   users: [], transactions: [], vehicles: [], insurances: [], investments: [],
   properties: [], trips: [], vaultItems: [], joinRequests: []
 };
@@ -136,7 +136,8 @@ export function useHousehold(member) {
           ownerUid: s.ownerUid,
           fxRate: Number(s.fxRate) || DEFAULT_FX,
           openingBalanceUSD: Number(s.openingBalanceUSD) || 0,
-          monthlyIncomeUSD: Number(s.monthlyIncomeUSD) || 0
+          monthlyIncomeUSD: Number(s.monthlyIncomeUSD) || 0,
+          budgets: s.budgets && typeof s.budgets === 'object' ? s.budgets : {}
         }));
       }
       setLoaded(true);

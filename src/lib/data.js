@@ -11,13 +11,14 @@ const OLD_STORAGE_KEY = 'family_1354_state_v4'; // the previous version's key
 export const SESSION_KEY = 'family_1354_active_user';
 export const LOCKOUT_KEY = 'family_1354_pin_lockout';
 export const DEFAULT_FX = 4050;
+import { monthName } from './i18n.js';
 
 // Which tabs each role can open. Worked out from the role every time,
 // so changing this list takes effect for existing users too.
 export const ROLE_TABS = {
-  Admin: ['spending', 'fleet', 'insurance', 'investments', 'property', 'vault', 'users', 'settings'],
-  'Co-Admin': ['spending', 'fleet', 'insurance', 'property', 'vault'],
-  Driver: ['spending', 'fleet', 'vault']
+  Admin: ['spending', 'calendar', 'fleet', 'insurance', 'investments', 'property', 'vault', 'users', 'settings'],
+  'Co-Admin': ['spending', 'calendar', 'fleet', 'insurance', 'property', 'vault'],
+  Driver: ['spending', 'calendar', 'fleet', 'vault']
 };
 export const tabsFor = (user) => ROLE_TABS[user?.role] || ROLE_TABS.Driver;
 
@@ -54,15 +55,14 @@ export const todayLocal = () => {
 export const thisMonth = () => todayLocal().slice(0, 7); // "YYYY-MM"
 
 // "2026-11-28" -> "28-Nov-2026". Anything that isn't a date is shown as-is.
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const fmtDate = (iso) => {
   if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso || '—';
   const [y, m, d] = iso.split('-');
-  return d + '-' + MONTHS[Number(m) - 1] + '-' + y;
+  return d + '-' + monthName(Number(m) - 1) + '-' + y;
 };
 export const fmtMonth = (ym) => {
   const [y, m] = ym.split('-');
-  return MONTHS[Number(m) - 1] + ' ' + y;
+  return monthName(Number(m) - 1) + ' ' + y;
 };
 
 // Whole days from today to a date (negative = already past).

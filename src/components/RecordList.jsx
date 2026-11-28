@@ -7,6 +7,7 @@
 import React, { useState } from 'react';
 import { Plus, Pencil, Trash2, X } from 'lucide-react';
 import { fmtDate } from '../lib/data.js';
+import { t } from '../lib/i18n.js';
 
 // field = { key, label, type: 'text'|'number'|'usd'|'date'|'select', options, required, wide }
 export default function RecordList({
@@ -20,7 +21,7 @@ export default function RecordList({
   formatMoney,
   extra, // optional: (row) => extra buttons/info under a card
   summary, // optional: element shown under the title
-  emptyText = 'Nothing recorded yet.'
+  emptyText
 }) {
   const [draft, setDraft] = useState(null); // the record being added/edited, or null
 
@@ -32,6 +33,7 @@ export default function RecordList({
     if (f.type === 'usd') return formatMoney(Number(v));
     if (f.type === 'number') return Number(v).toLocaleString();
     if (f.type === 'date') return fmtDate(v);
+    if (f.type === 'select') return t(String(v)); // stored in English, shown translated
     return String(v);
   };
 
@@ -48,8 +50,8 @@ export default function RecordList({
   };
 
   const remove = (row) => {
-    const name = row[fields[0].key] || 'this record';
-    if (window.confirm('Delete "' + name + '"? This cannot be undone.')) {
+    const name = row[fields[0].key] || '';
+    if (window.confirm(t('Delete "{name}"? This cannot be undone.', { name }))) {
       onDelete(row);
     }
   };
@@ -60,14 +62,14 @@ export default function RecordList({
     <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-semibold text-base flex items-center gap-2">
-          {Icon && <Icon className="w-5 h-5 text-emerald-400" />} {title}
+          {Icon && <Icon className="w-5 h-5 text-emerald-400" />} {t(title)}
         </h2>
         {canEdit && !draft && (
           <button
             onClick={() => setDraft(blank())}
             className="flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-semibold"
           >
-            <Plus className="w-3.5 h-3.5" /> Add
+            <Plus className="w-3.5 h-3.5" /> {t('Add')}
           </button>
         )}
       </div>
@@ -78,7 +80,7 @@ export default function RecordList({
         <form onSubmit={save} className="bg-slate-950 border border-emerald-500/40 rounded-xl p-3 grid grid-cols-2 gap-2">
           {fields.map((f) => (
             <label key={f.key} className={'text-[11px] text-slate-400 ' + (f.wide ? 'col-span-2' : '')}>
-              {f.label}
+              {t(f.label)}
               {f.required && ' *'}
               {f.type === 'select' ? (
                 <select
@@ -87,7 +89,7 @@ export default function RecordList({
                   className="mt-0.5 w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100"
                 >
                   {f.options.map((o) => (
-                    <option key={o}>{o}</option>
+                    <option key={o} value={o}>{t(o)}</option>
                   ))}
                 </select>
               ) : (
@@ -103,7 +105,7 @@ export default function RecordList({
           ))}
           <div className="col-span-2 flex gap-2 pt-1">
             <button type="submit" className="flex-1 bg-emerald-500 text-slate-950 font-semibold py-2 rounded-lg text-sm">
-              Save
+              {t('Save')}
             </button>
             <button type="button" onClick={() => setDraft(null)} className="px-3 py-2 rounded-lg text-sm bg-slate-800">
               <X className="w-4 h-4" />
@@ -113,7 +115,7 @@ export default function RecordList({
       )}
 
       {/* The list itself */}
-      {rows.length === 0 && !draft && <p className="text-xs text-slate-500">{emptyText}</p>}
+      {rows.length === 0 && !draft && <p className="text-xs text-slate-500">{emptyText || t('Nothing recorded yet.')}</p>}
       <div className="grid md:grid-cols-2 gap-3">
         {rows.map((r) => (
           <div key={r.id} className="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-1.5">
@@ -121,16 +123,16 @@ export default function RecordList({
               <div>
                 <h3 className="font-semibold text-sm">
                   {show(main, r[main.key])}
-                  {r._pending && <span className="ml-2 text-[10px] text-amber-300">not uploaded yet</span>}
+                  {r._pending && <span className="ml-2 text-[10px] text-amber-300">{t('not uploaded yet')}</span>}
                 </h3>
-                {sub && <p className="text-xs text-slate-400">{sub.label}: {show(sub, r[sub.key])}</p>}
+                {sub && <p className="text-xs text-slate-400">{t(sub.label)}: {show(sub, r[sub.key])}</p>}
               </div>
               {canEdit && (
                 <div className="flex gap-1 shrink-0">
-                  <button onClick={() => setDraft({ ...r })} className="p-1 text-slate-500 hover:text-sky-400" title="Edit">
+                  <button onClick={() => setDraft({ ...r })} className="p-1 text-slate-500 hover:text-sky-400" title={t('Edit')}>
                     <Pencil className="w-4 h-4" />
                   </button>
-                  <button onClick={() => remove(r)} className="p-1 text-slate-500 hover:text-rose-400" title="Delete">
+                  <button onClick={() => remove(r)} className="p-1 text-slate-500 hover:text-rose-400" title={t('Delete')}>
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
@@ -139,7 +141,7 @@ export default function RecordList({
             <dl className="text-xs grid grid-cols-2 gap-x-3 gap-y-0.5">
               {rest.map((f) => (
                 <React.Fragment key={f.key}>
-                  <dt className="text-slate-500">{f.label}</dt>
+                  <dt className="text-slate-500">{t(f.label)}</dt>
                   <dd className="text-slate-300 text-right break-words">{show(f, r[f.key])}</dd>
                 </React.Fragment>
               ))}

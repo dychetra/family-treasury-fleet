@@ -1,1 +1,11 @@
 @import "tailwindcss";
+
+/* Khmer text: use the phone's own Khmer font (every Android, iPhone and
+   Windows has one), so nothing is downloaded. Khmer letters stack above and
+   below the line, so give lines a little more height. */
+html {
+  font-family: ui-sans-serif, system-ui, "Noto Sans Khmer", "Khmer Sangam MN", "Khmer UI", "Khmer OS", sans-serif;
+}
+html:lang(km) body {
+  line-height: 1.65;
+}
