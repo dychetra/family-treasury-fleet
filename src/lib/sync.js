@@ -97,7 +97,7 @@ export function useMembership(user) {
 
 // ---------------------------------------------------------------------
 const EMPTY = {
-  fxRate: DEFAULT_FX, openingBalanceUSD: 0, monthlyIncomeUSD: 0, ownerUid: '', budgets: {},
+  fxRate: DEFAULT_FX, openingBalanceUSD: 0, monthlyIncomeUSD: 0, ownerUid: '', budgets: {}, lastBackup: '',
   users: [], transactions: [], vehicles: [], insurances: [], investments: [],
   properties: [], trips: [], vaultItems: [], joinRequests: [], plans: [], birthdays: [], idDocs: []
 };
@@ -137,7 +137,9 @@ export function useHousehold(member) {
           fxRate: Number(s.fxRate) || DEFAULT_FX,
           openingBalanceUSD: Number(s.openingBalanceUSD) || 0,
           monthlyIncomeUSD: Number(s.monthlyIncomeUSD) || 0,
-          budgets: s.budgets && typeof s.budgets === 'object' ? s.budgets : {}
+          budgets: s.budgets && typeof s.budgets === 'object' ? s.budgets : {},
+          // date of the last backup download (YYYY-MM-DD), for the monthly reminder
+          lastBackup: typeof s.lastBackup === 'string' ? s.lastBackup : ''
         }));
       }
       setLoaded(true);

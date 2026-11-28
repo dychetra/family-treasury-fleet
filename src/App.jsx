@@ -353,7 +353,7 @@ function Main(props) {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 pb-16">
-      <OpenAlert data={data} currentUser={currentUser} onOpen={() => setTab('calendar')} />
+      <OpenAlert data={data} currentUser={currentUser} onGo={setTab} />
       {/* ---------- header ---------- */}
       <header className="sticky top-0 z-30 bg-slate-900/90 backdrop-blur border-b border-slate-800">
         <div className="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -460,6 +460,7 @@ function Main(props) {
               { key: 'taxYear', label: 'Road tax year' },
               { key: 'taxDue', label: 'Road tax due', type: 'date' },
               { key: 'taxReceiptNo', label: 'Tax receipt no.' },
+              { key: 'inspectionDue', label: 'Inspection due', type: 'date' },
               { key: 'notes', label: 'Notes', wide: true }
             ]}
             extra={(v) => <VehicleStatus v={v} canManage={canManage} />}
@@ -1014,6 +1015,7 @@ function SettingsTab({ data, formatMoney }) {
     a.download = 'family-treasury-backup-' + todayLocal() + '.json';
     a.click();
     URL.revokeObjectURL(a.href);
+    actions.updateSettings({ lastBackup: todayLocal() }); // stops this month's reminder on every phone
     setMsg(t('Backup downloaded. Keep it private — it contains all your figures.'));
   };
 
@@ -1084,6 +1086,7 @@ function SettingsTab({ data, formatMoney }) {
         <button onClick={backup} className="w-full flex items-center justify-center gap-2 bg-sky-500 text-slate-950 font-semibold py-2.5 rounded-xl text-sm">
           <Download className="w-4 h-4" /> {t('Download backup')}
         </button>
+        <p className="text-[11px] text-slate-400">{data.lastBackup ? t('Last backup: {date}', { date: fmtDate(data.lastBackup) }) : t('No backup downloaded yet.')}</p>
 
         {!incoming && (
           <>
@@ -1525,7 +1528,7 @@ function BirthdaysCard({ data, canManage, today }) {
 // public holiday and unfinished plans (so there is a day to prepare).
 // Shown once each time the app is opened (per day); the header badge stays.
 // =====================================================================
-function OpenAlert({ data, currentUser, onOpen }) {
+function OpenAlert({ data, currentUser, onGo }) {
   const today = todayLocal();
   const tomorrow = addDays(today, 1);
   const key = 'family_1354_alert_' + today;
@@ -1533,10 +1536,34 @@ function OpenAlert({ data, currentUser, onOpen }) {
   if (!show) return null;
 
   const items = [];
+  // Within 30 days, or overdue by up to 60 days (then it stops nagging).
+  const soon = (iso, back = 60) => { const n = daysUntil(iso); return n !== null && n <= 30 && n >= -back ? n : null; };
+
+  // Vehicles: road tax not yet marked paid, and the technical inspection.
+  // A driver only has their own car loaded, so they only see their own.
+  for (const v of data.vehicles || []) {
+    const tax = v.taxPaid ? null : soon(v.taxDue);
+    if (tax !== null) items.push({ tone: 'text-amber-300', go: 'fleet', text: '🚗 ' + t(tax < 0 ? 'Road tax for {plate} was due on {date} — not marked paid.' : 'Road tax for {plate} is due on {date}.',
+      { plate: v.plate, date: fmtDate(v.taxDue) }) });
+    const insp = soon(v.inspectionDue);
+    if (insp !== null) items.push({ tone: 'text-amber-300', go: 'fleet', text: '🚗 ' + t(insp < 0 ? 'Inspection for {plate} was due on {date}.' : 'Inspection for {plate} is due on {date}.',
+      { plate: v.plate, date: fmtDate(v.inspectionDue) }) });
+  }
+  // Insurance (only the Admin and Co-Admin have these loaded). Skip lapsed / cancelled policies.
+  for (const p of data.insurances || []) {
+    if (p.status === 'Lapsed' || p.status === 'Cancelled') continue;
+    const n = soon(p.renewal, 30);
+    if (n !== null) items.push({ tone: 'text-amber-300', go: 'insurance', text: '🛡️ ' + t(n < 0 ? 'Insurance for {name} ended on {date} — renew now.' : 'Insurance for {name} renews on {date}.',
+      { name: p.asset, date: fmtDate(p.renewal) }) });
+  }
+  // Monthly backup (Admin only) until this month's backup has been downloaded.
+  if (currentUser.role === 'Admin' && !(data.lastBackup || '').startsWith(today.slice(0, 7))) {
+    items.push({ tone: 'text-sky-300', go: 'settings', text: '💾 ' + t("Download this month's backup (Settings & Backup).") });
+  }
   for (const d of data.idDocs || []) {
     const days = daysUntil(d.expiryDate);
     if (days === null || days > 30 || days < -30) continue;
-    items.push({ tone: 'text-rose-300', text: '🪪 ' + t(days < 0 ? '{type} of {name} expired on {date}.' : '{type} of {name} expires on {date} — renew now.',
+    items.push({ tone: 'text-rose-300', go: 'vault', text: '🪪 ' + t(days < 0 ? '{type} of {name} expired on {date}.' : '{type} of {name} expires on {date} — renew now.',
       { type: t(d.docType), name: d.personName, date: fmtDate(d.expiryDate) }) });
   }
   for (const iso of [today, tomorrow]) {
@@ -1563,10 +1590,14 @@ function OpenAlert({ data, currentUser, onOpen }) {
       <div className="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
         <h2 className="font-semibold text-base flex items-center gap-2"><CalendarDays className="w-5 h-5 text-amber-400" /> {t('Reminders')}</h2>
         <ul className="space-y-1.5">
-          {items.map((it, i) => <li key={i} className={'text-sm ' + it.tone}>• {it.text}</li>)}
+          {items.map((it, i) => (
+            <li key={i} className={'text-sm ' + it.tone}>
+              {it.go ? <button type="button" onClick={() => { close(); onGo(it.go); }} className="text-left underline decoration-dotted underline-offset-4">• {it.text}</button> : <>• {it.text}</>}
+            </li>
+          ))}
         </ul>
         <div className="flex gap-2 pt-1">
-          <button onClick={() => { close(); onOpen(); }} className="flex-1 bg-emerald-500 text-slate-950 font-semibold py-2 rounded-lg text-sm">{t('Open calendar')}</button>
+          <button onClick={() => { close(); onGo('calendar'); }} className="flex-1 bg-emerald-500 text-slate-950 font-semibold py-2 rounded-lg text-sm">{t('Open calendar')}</button>
           <button onClick={close} className="px-4 py-2 rounded-lg text-sm bg-slate-800">{t('OK')}</button>
         </div>
       </div>

@@ -367,6 +367,17 @@ const KM = {
   'No documents linked to your account.': 'គ្មានឯកសារភ្ជាប់នឹងគណនីរបស់អ្នកទេ។',
   '{type} of {name} expires on {date} — renew now.': '{type} របស់ {name} ផុតសុពលភាពថ្ងៃ {date} — សូមបន្តឥឡូវនេះ។',
   '{type} of {name} expired on {date}.': '{type} របស់ {name} បានផុតសុពលភាពថ្ងៃ {date}។',
+  // vehicle / insurance / backup reminders
+  'Inspection due': 'ថ្ងៃត្រួតពិនិត្យបច្ចេកទេស',
+  'Road tax for {plate} is due on {date}.': 'ពន្ធផ្លូវរថយន្ត {plate} ត្រូវបង់ត្រឹមថ្ងៃ {date}។',
+  'Road tax for {plate} was due on {date} — not marked paid.': 'ពន្ធផ្លូវរថយន្ត {plate} ផុតកំណត់ថ្ងៃ {date} — មិនទាន់កត់ថាបានបង់។',
+  'Inspection for {plate} is due on {date}.': 'ការត្រួតពិនិត្យបច្ចេកទេសរថយន្ត {plate} ត្រូវធ្វើត្រឹមថ្ងៃ {date}។',
+  'Inspection for {plate} was due on {date}.': 'ការត្រួតពិនិត្យបច្ចេកទេសរថយន្ត {plate} ផុតកំណត់ថ្ងៃ {date}។',
+  'Insurance for {name} renews on {date}.': 'ធានារ៉ាប់រងសម្រាប់ {name} ត្រូវបន្តនៅថ្ងៃ {date}។',
+  'Insurance for {name} ended on {date} — renew now.': 'ធានារ៉ាប់រងសម្រាប់ {name} បានផុតថ្ងៃ {date} — សូមបន្តឥឡូវនេះ។',
+  "Download this month's backup (Settings & Backup).": 'សូមទាញយកការបម្រុងទុកប្រចាំខែនេះ (ការកំណត់ និងបម្រុងទុក)។',
+  'Last backup: {date}': 'បម្រុងទុកចុងក្រោយ៖ {date}',
+  'No backup downloaded yet.': 'មិនទាន់បានទាញយកការបម្រុងទុកទេ។',
 
   // documents
   'Road Tax': 'ពន្ធផ្លូវ',
