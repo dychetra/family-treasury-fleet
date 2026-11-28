@@ -107,6 +107,35 @@ export function isSila(iso) {
   return next.moonPhase === 0 && next.day === 1; // tomorrow starts a new lunar month
 }
 
+// ---------- birthdays ----------
+// The birth dates themselves live in the shared database (never in this
+// code, which is public). These helpers only work out when they fall.
+const isLeap = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+
+// Birthdays falling on a date, with the age being turned that day.
+// Someone born on 29-Feb celebrates on 28-Feb in years that have no 29th.
+export function birthdaysOn(list, iso) {
+  const y = Number(iso.slice(0, 4));
+  const md = iso.slice(5);
+  return (list || [])
+    .filter((b) => {
+      const bmd = (b.birthDate || '').slice(5);
+      if (bmd.length !== 5) return false;
+      return bmd === '02-29' && !isLeap(y) ? md === '02-28' : bmd === md;
+    })
+    .map((b) => ({ ...b, age: y - Number(b.birthDate.slice(0, 4)) }));
+}
+
+// The next birthday on or after a date: { iso, age }.
+export function nextBirthday(b, fromIso) {
+  for (let y = Number(fromIso.slice(0, 4)); y <= Number(fromIso.slice(0, 4)) + 1; y++) {
+    const bmd = b.birthDate.slice(5);
+    const iso = y + '-' + (bmd === '02-29' && !isLeap(y) ? '02-28' : bmd);
+    if (iso >= fromIso) return { iso, age: y - Number(b.birthDate.slice(0, 4)) };
+  }
+  return null;
+}
+
 // Everything special between two dates (inclusive), in date order.
 export function eventsBetween(fromIso, toIso) {
   const out = [];
