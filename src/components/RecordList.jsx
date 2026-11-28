@@ -1,0 +1,153 @@
+// =====================================================================
+// RecordList — one reusable "list with add / edit / delete" block.
+// Fleet, Insurance, Investments, Property and Trips all use it; each just
+// describes its fields. This replaces the old read-only cards that only
+// ever showed the sample data written into the code.
+// =====================================================================
+import React, { useState } from 'react';
+import { Plus, Pencil, Trash2, X } from 'lucide-react';
+import { fmtDate } from '../lib/data.js';
+
+// field = { key, label, type: 'text'|'number'|'usd'|'date'|'select', options, required, wide }
+export default function RecordList({
+  title,
+  icon: Icon,
+  fields,
+  rows,
+  onSave, // save one record (new if it has no id)
+  onDelete, // delete one record
+  canEdit,
+  formatMoney,
+  extra, // optional: (row) => extra buttons/info under a card
+  summary, // optional: element shown under the title
+  emptyText = 'Nothing recorded yet.'
+}) {
+  const [draft, setDraft] = useState(null); // the record being added/edited, or null
+
+  const blank = () => Object.fromEntries(fields.map((f) => [f.key, f.type === 'select' ? f.options[0] : '']));
+
+  // Show one value in the right format.
+  const show = (f, v) => {
+    if (v === '' || v === null || v === undefined) return '—';
+    if (f.type === 'usd') return formatMoney(Number(v));
+    if (f.type === 'number') return Number(v).toLocaleString();
+    if (f.type === 'date') return fmtDate(v);
+    return String(v);
+  };
+
+  const save = (e) => {
+    e.preventDefault();
+    // Number fields are stored as numbers, not text.
+    const clean = { ...draft };
+    for (const f of fields) {
+      if ((f.type === 'number' || f.type === 'usd') && clean[f.key] !== '') clean[f.key] = Number(clean[f.key]);
+    }
+    if (fields.some((f) => f.required && String(clean[f.key] ?? '').trim() === '')) return;
+    onSave(clean);
+    setDraft(null);
+  };
+
+  const remove = (row) => {
+    const name = row[fields[0].key] || 'this record';
+    if (window.confirm('Delete "' + name + '"? This cannot be undone.')) {
+      onDelete(row);
+    }
+  };
+
+  const [main, sub, ...rest] = fields;
+
+  return (
+    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-semibold text-base flex items-center gap-2">
+          {Icon && <Icon className="w-5 h-5 text-emerald-400" />} {title}
+        </h2>
+        {canEdit && !draft && (
+          <button
+            onClick={() => setDraft(blank())}
+            className="flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-semibold"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add
+          </button>
+        )}
+      </div>
+      {summary}
+
+      {/* Add / edit form */}
+      {draft && (
+        <form onSubmit={save} className="bg-slate-950 border border-emerald-500/40 rounded-xl p-3 grid grid-cols-2 gap-2">
+          {fields.map((f) => (
+            <label key={f.key} className={'text-[11px] text-slate-400 ' + (f.wide ? 'col-span-2' : '')}>
+              {f.label}
+              {f.required && ' *'}
+              {f.type === 'select' ? (
+                <select
+                  value={draft[f.key] ?? ''}
+                  onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })}
+                  className="mt-0.5 w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100"
+                >
+                  {f.options.map((o) => (
+                    <option key={o}>{o}</option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type={f.type === 'usd' || f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}
+                  step="any"
+                  value={draft[f.key] ?? ''}
+                  onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })}
+                  className="mt-0.5 w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100"
+                />
+              )}
+            </label>
+          ))}
+          <div className="col-span-2 flex gap-2 pt-1">
+            <button type="submit" className="flex-1 bg-emerald-500 text-slate-950 font-semibold py-2 rounded-lg text-sm">
+              Save
+            </button>
+            <button type="button" onClick={() => setDraft(null)} className="px-3 py-2 rounded-lg text-sm bg-slate-800">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* The list itself */}
+      {rows.length === 0 && !draft && <p className="text-xs text-slate-500">{emptyText}</p>}
+      <div className="grid md:grid-cols-2 gap-3">
+        {rows.map((r) => (
+          <div key={r.id} className="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-1.5">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="font-semibold text-sm">
+                  {show(main, r[main.key])}
+                  {r._pending && <span className="ml-2 text-[10px] text-amber-300">not uploaded yet</span>}
+                </h3>
+                {sub && <p className="text-xs text-slate-400">{sub.label}: {show(sub, r[sub.key])}</p>}
+              </div>
+              {canEdit && (
+                <div className="flex gap-1 shrink-0">
+                  <button onClick={() => setDraft({ ...r })} className="p-1 text-slate-500 hover:text-sky-400" title="Edit">
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  <button onClick={() => remove(r)} className="p-1 text-slate-500 hover:text-rose-400" title="Delete">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+            </div>
+            <dl className="text-xs grid grid-cols-2 gap-x-3 gap-y-0.5">
+              {rest.map((f) => (
+                <React.Fragment key={f.key}>
+                  <dt className="text-slate-500">{f.label}</dt>
+                  <dd className="text-slate-300 text-right break-words">{show(f, r[f.key])}</dd>
+                </React.Fragment>
+              ))}
+            </dl>
+            {extra && extra(r)}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

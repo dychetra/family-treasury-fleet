@@ -1,0 +1,161 @@
+// =====================================================================
+// rules.test.mjs — checks firestore.rules against a LOCAL fake Firestore
+// (the Firebase emulator), never your real data. Each test signs in as a
+// different kind of person and checks what they can and cannot do.
+// Run with:  npm run test:rules
+// =====================================================================
+import { test, before, after, beforeEach } from 'node:test';
+import { readFileSync } from 'node:fs';
+import {
+  initializeTestEnvironment, assertSucceeds, assertFails
+} from '@firebase/rules-unit-testing';
+import {
+  doc, setDoc, getDoc, getDocs, collection, query, where, updateDoc, deleteDoc, writeBatch
+} from 'firebase/firestore';
+
+const OWNER = 'owner@family.test';
+const H = 'households/main';
+let env;
+
+// People used in the tests (uid -> sign-in token).
+const owner = () => env.authenticatedContext('owner', { email: OWNER, email_verified: true }).firestore();
+const ownerUnverified = () => env.authenticatedContext('owner', { email: OWNER, email_verified: false }).firestore();
+const coadmin = () => env.authenticatedContext('kam', { email: 'kam@family.test', email_verified: true }).firestore();
+const driver = () => env.authenticatedContext('drv', { email: 'drv@family.test', email_verified: true }).firestore();
+const stranger = () => env.authenticatedContext('bad', { email: 'bad@evil.test', email_verified: true }).firestore();
+const anon = () => env.unauthenticatedContext().firestore();
+
+const tx = (extra) => ({ type: 'expense', amount: 10, currency: 'USD', date: '2026-11-28', fxRate: 4050, note: 't', ...extra });
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-family-rules',
+    firestore: {
+      host: '127.0.0.1', port: 8080,
+      rules: readFileSync('firestore.rules.template', 'utf8').replaceAll('__OWNER_EMAIL__', OWNER)
+    }
+  });
+});
+after(async () => env.cleanup());
+
+// Fresh household for every test, written with rules switched off.
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, H), { ownerUid: 'owner', fxRate: 4050 });
+    await setDoc(doc(db, H, 'members/owner'), { name: 'Owner', role: 'Admin', vehiclePlate: '' });
+    await setDoc(doc(db, H, 'members/kam'), { name: 'Kam', role: 'Co-Admin', vehiclePlate: '' });
+    await setDoc(doc(db, H, 'members/drv'), { name: 'Drv', role: 'Driver', vehiclePlate: '2AB-1111' });
+    await setDoc(doc(db, H, 'transactions/t-owner'), tx({ type: 'income', memberId: 'owner', enteredById: 'owner' }));
+    await setDoc(doc(db, H, 'transactions/t-float'), tx({ type: 'transfer', memberId: 'drv', enteredById: 'owner' }));
+    await setDoc(doc(db, H, 'vehicles/v1'), { plate: '2AB-1111' });
+    await setDoc(doc(db, H, 'vehicles/v2'), { plate: '2AB-2222' });
+    await setDoc(doc(db, H, 'investments/i1'), { name: 'FD', principalUSD: 1000 });
+    await setDoc(doc(db, H, 'insurances/p1'), { asset: 'Car' });
+    await setDoc(doc(db, H, 'vaultItems/d1'), { title: 'Sticker', uploadedById: 'owner', verified: false });
+  });
+});
+
+// ---------- people outside the family ----------
+test('not signed in: can read nothing', async () => {
+  await assertFails(getDoc(doc(anon(), H)));
+  await assertFails(getDocs(collection(anon(), H, 'transactions')));
+});
+
+test('stranger: cannot read data, cannot make themself a member or Admin', async () => {
+  const db = stranger();
+  await assertFails(getDoc(doc(db, H)));
+  await assertFails(getDocs(collection(db, H, 'transactions')));
+  await assertFails(getDocs(collection(db, H, 'members')));
+  await assertFails(setDoc(doc(db, H, 'members/bad'), { name: 'Bad', role: 'Admin' }));
+  await assertFails(setDoc(doc(db, H, 'members/bad'), { name: 'Bad', role: 'Driver' }));
+  // can check their own (missing) member record without an error
+  await assertSucceeds(getDoc(doc(db, H, 'members/bad')));
+});
+
+test('stranger: may ask to join, but only as themself and only with name/email', async () => {
+  const db = stranger();
+  await assertSucceeds(setDoc(doc(db, H, 'joinRequests/bad'), { name: 'Bad', email: 'bad@evil.test', emailVerified: true }));
+  await assertFails(setDoc(doc(db, H, 'joinRequests/someone'), { name: 'X', email: 'bad@evil.test' }));
+  await assertFails(setDoc(doc(db, H, 'joinRequests/bad'), { name: 'Bad', email: 'bad@evil.test', role: 'Admin' }));
+  await assertFails(setDoc(doc(db, H, 'joinRequests/bad'), { name: 'Bad', email: 'owner@family.test' }));
+});
+
+// ---------- first-run household creation ----------
+test('only the verified owner email can create a household', async () => {
+  await env.clearFirestore();
+  const make = (db, uid) => {
+    const b = writeBatch(db);
+    b.set(doc(db, H), { ownerUid: uid, fxRate: 4050 });
+    b.set(doc(db, H, 'members/' + uid), { name: 'X', role: 'Admin' });
+    return b.commit();
+  };
+  await assertFails(make(stranger(), 'bad'));
+  await assertFails(make(ownerUnverified(), 'owner'));
+  await assertSucceeds(make(owner(), 'owner'));
+});
+
+// ---------- Admin ----------
+test('admin: approve a member; cannot remove the owner or change ownerUid', async () => {
+  const db = owner();
+  await assertSucceeds(setDoc(doc(db, H, 'members/new'), { name: 'New', role: 'Driver' }));
+  await assertFails(setDoc(doc(db, H, 'members/new2'), { name: 'New', role: 'SuperUser' }));
+  await assertFails(deleteDoc(doc(db, H, 'members/owner')));
+  await assertFails(updateDoc(doc(db, H), { ownerUid: 'kam' }));
+  await assertSucceeds(updateDoc(doc(db, H), { fxRate: 4100 }));
+  await assertSucceeds(getDocs(collection(db, H, 'investments')));
+});
+
+test('server refuses an entry with zero amount or a bad currency', async () => {
+  const db = owner();
+  await assertFails(setDoc(doc(db, H, 'transactions/z'), tx({ amount: 0, memberId: 'owner', enteredById: 'owner' })));
+  await assertFails(setDoc(doc(db, H, 'transactions/z'), tx({ currency: 'EUR', memberId: 'owner', enteredById: 'owner' })));
+});
+
+// ---------- Co-Admin ----------
+test('co-admin: sees the ledger but not investments; cannot manage people or settings', async () => {
+  const db = coadmin();
+  await assertSucceeds(getDocs(collection(db, H, 'transactions')));
+  await assertSucceeds(getDocs(collection(db, H, 'insurances')));
+  await assertFails(getDocs(collection(db, H, 'investments')));
+  await assertFails(updateDoc(doc(db, H, 'members/drv'), { role: 'Admin' }));
+  await assertFails(updateDoc(doc(db, H, 'members/kam'), { role: 'Admin' })); // cannot promote herself
+  await assertFails(updateDoc(doc(db, H), { fxRate: 1 }));
+  await assertFails(getDocs(collection(db, H, 'joinRequests')));
+});
+
+// ---------- Driver ----------
+test('driver: sees only own entries and own car', async () => {
+  const db = driver();
+  await assertFails(getDocs(collection(db, H, 'transactions')));
+  await assertSucceeds(getDocs(query(collection(db, H, 'transactions'), where('memberId', '==', 'drv'))));
+  await assertFails(getDoc(doc(db, H, 'transactions/t-owner')));
+  await assertFails(getDocs(collection(db, H, 'vehicles')));
+  await assertSucceeds(getDocs(query(collection(db, H, 'vehicles'), where('plate', '==', '2AB-1111'))));
+  await assertFails(getDocs(query(collection(db, H, 'vehicles'), where('plate', '==', '2AB-2222'))));
+  await assertFails(getDocs(collection(db, H, 'investments')));
+  await assertFails(getDocs(collection(db, H, 'insurances')));
+});
+
+test('driver: can log own expense/float only; cannot log income or for others', async () => {
+  const db = driver();
+  await assertSucceeds(setDoc(doc(db, H, 'transactions/d1'), tx({ memberId: 'drv', enteredById: 'drv' })));
+  await assertSucceeds(setDoc(doc(db, H, 'transactions/d2'), tx({ type: 'transfer', memberId: 'drv', enteredById: 'drv' })));
+  await assertFails(setDoc(doc(db, H, 'transactions/d3'), tx({ type: 'income', memberId: 'drv', enteredById: 'drv' })));
+  await assertFails(setDoc(doc(db, H, 'transactions/d4'), tx({ memberId: 'owner', enteredById: 'drv' })));
+  await assertFails(setDoc(doc(db, H, 'transactions/d5'), tx({ memberId: 'drv', enteredById: 'owner' })));
+  // can delete what they typed, not the float the Admin gave them
+  await assertSucceeds(deleteDoc(doc(db, H, 'transactions/d1')));
+  await assertFails(deleteDoc(doc(db, H, 'transactions/t-float')));
+  await assertFails(updateDoc(doc(db, H, 'transactions/t-float'), { amount: 999 }));
+});
+
+test('driver: cannot mark road tax paid, cannot self-verify documents', async () => {
+  const db = driver();
+  await assertFails(updateDoc(doc(db, H, 'vehicles/v1'), { taxPaid: true }));
+  await assertSucceeds(setDoc(doc(db, H, 'vaultItems/x'), { title: 'Receipt', uploadedById: 'drv', verified: false }));
+  await assertFails(setDoc(doc(db, H, 'vaultItems/y'), { title: 'Receipt', uploadedById: 'drv', verified: true }));
+  await assertFails(updateDoc(doc(db, H, 'vaultItems/x'), { verified: true }));
+  await assertFails(updateDoc(doc(db, H, 'members/drv'), { role: 'Admin' }));
+});
