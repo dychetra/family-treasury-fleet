@@ -8,7 +8,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Wallet, Car, Shield, TrendingUp, Home, Plane, Camera, Plus, CheckCircle2, AlertTriangle,
   Trash2, FileText, LogOut, Users, KeyRound, UserPlus, ArrowUpCircle, ArrowDownCircle,
-  ArrowRightLeft, ScanLine, Settings, Download, Upload, Building2, CloudOff, Mail, Languages, Smartphone, PiggyBank, CalendarDays, Cake
+  ArrowRightLeft, ScanLine, Settings, Download, Upload, Building2, CloudOff, Mail, Languages, Smartphone, PiggyBank, CalendarDays, Cake, IdCard
 } from 'lucide-react';
 import {
   GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithEmailAndPassword,
@@ -760,6 +760,57 @@ function InvestmentSummary({ list, formatMoney }) {
 }
 
 // =====================================================================
+// National IDs and passports (sensitive). Admin / Co-Admin see everyone's;
+// a member sees only documents linked to their own account; the server
+// enforces this (firestore.rules.template). Numbers stay hidden (••••1234)
+// until someone taps the eye. No photos are stored.
+// =====================================================================
+function IdDocsCard({ data, canManage }) {
+  const docs = [...(data.idDocs || [])].sort((a, b) =>
+    (a.personName || '').localeCompare(b.personName || '') || (a.docType || '').localeCompare(b.docType || ''));
+  const people = [{ value: '', label: t('Not linked to an account') }, ...data.users.map((u) => ({ value: u.id, label: u.name }))];
+  // Valid / renew soon (within 6 months) / expired, from the expiry date.
+  const status = (d) => {
+    const days = daysUntil(d.expiryDate);
+    if (days === null) return null;
+    if (days < 0) return { tone: 'bg-rose-500/15 text-rose-300 border-rose-500/30', text: t('Expired on {date}', { date: fmtDate(d.expiryDate) }) };
+    if (days <= 180) return { tone: 'bg-amber-500/15 text-amber-300 border-amber-500/30', text: t('Renew soon — expires in {n} days', { n: days }) };
+    return { tone: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30', text: t('Valid until {date}', { date: fmtDate(d.expiryDate) }) };
+  };
+  const renewSoon = docs.filter((d) => { const n = daysUntil(d.expiryDate); return n !== null && n <= 180; }).length;
+  return (
+    <RecordList
+      title="IDs & Passports" icon={IdCard} canEdit={canManage} formatMoney={(v) => v}
+      rows={docs}
+      onSave={(r) => actions.saveRecord('idDocs', { memberId: '', ...r })}
+      onDelete={(r) => actions.deleteRecord('idDocs', r.id)}
+      summary={
+        <p className="text-[11px] text-slate-400">
+          {canManage ? t('Private: only the Admin and Co-Admin see everyone\'s documents; each person sees only their own. Numbers stay hidden until tapped.')
+            : t('Only your own documents are shown here.')}
+          {renewSoon > 0 && <span className="text-amber-300"> {t('{n} to renew within 6 months.', { n: renewSoon })}</span>}
+        </p>
+      }
+      fields={[
+        { key: 'personName', label: 'Person', required: true },
+        { key: 'docType', label: 'Document', type: 'select', options: ['National ID', 'Passport'] },
+        { key: 'number', label: 'Document number', type: 'secret', required: true },
+        { key: 'memberId', label: 'Linked account', type: 'select', options: people },
+        { key: 'issueDate', label: 'Issue date', type: 'date' },
+        { key: 'expiryDate', label: 'Expiry date', type: 'date' },
+        { key: 'issuedBy', label: 'Issued by / place' },
+        { key: 'notes', label: 'Notes', wide: true }
+      ]}
+      extra={(d) => {
+        const st = status(d);
+        return st && <p className={'inline-block text-[11px] px-2 py-0.5 rounded-full border ' + st.tone}>{st.text}</p>;
+      }}
+      emptyText={canManage ? t('No documents recorded yet.') : t('No documents linked to your account.')}
+    />
+  );
+}
+
+// =====================================================================
 // Documents tab. The photo is only READ for text — it is not stored, so
 // keep the original. Items start "Not checked" until a manager confirms them.
 // =====================================================================
@@ -798,6 +849,8 @@ function VaultTab({ data, currentUser, canManage }) {
   const remove = (it) => window.confirm(t('Delete "{name}"?', { name: it.title })) && actions.deleteRecord('vaultItems', it.id);
 
   return (
+    <div className="space-y-5">
+    <IdDocsCard data={data} canManage={canManage} />
     <div className="grid lg:grid-cols-3 gap-5">
       <form onSubmit={save} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 h-fit">
         <div className="flex items-center justify-between gap-2">
@@ -841,6 +894,7 @@ function VaultTab({ data, currentUser, canManage }) {
           </div>
         ))}
       </div>
+    </div>
     </div>
   );
 }
@@ -954,7 +1008,7 @@ function SettingsTab({ data, formatMoney }) {
     const strip = (rows) => rows.map(({ _pending, ...r }) => r);
     const out = { exportedAt: new Date().toISOString(), fxRate: data.fxRate, openingBalanceUSD: data.openingBalanceUSD,
       monthlyIncomeUSD: data.monthlyIncomeUSD, budgets: data.budgets, users: strip(data.users) };
-    for (const k of ['transactions', 'vehicles', 'insurances', 'investments', 'properties', 'trips', 'vaultItems']) out[k] = strip(data[k]);
+    for (const k of ['transactions', 'vehicles', 'insurances', 'investments', 'properties', 'trips', 'vaultItems', 'plans', 'birthdays', 'idDocs']) out[k] = strip(data[k] || []);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }));
     a.download = 'family-treasury-backup-' + todayLocal() + '.json';
@@ -1479,6 +1533,12 @@ function OpenAlert({ data, currentUser, onOpen }) {
   if (!show) return null;
 
   const items = [];
+  for (const d of data.idDocs || []) {
+    const days = daysUntil(d.expiryDate);
+    if (days === null || days > 30 || days < -30) continue;
+    items.push({ tone: 'text-rose-300', text: '🪪 ' + t(days < 0 ? '{type} of {name} expired on {date}.' : '{type} of {name} expires on {date} — renew now.',
+      { type: t(d.docType), name: d.personName, date: fmtDate(d.expiryDate) }) });
+  }
   for (const iso of [today, tomorrow]) {
     const isToday = iso === today;
     const h = holidayOn(iso);

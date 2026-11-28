@@ -139,6 +139,22 @@ service cloud.firestore {
           && request.resource.data.birthDate is string && request.resource.data.birthDate.size() == 10;
         allow delete: if isManager(h);
       }
+
+      // ---------- national IDs and passports (sensitive) ----------
+      // Admin and Co-Admin see all; a family member sees only the documents
+      // linked to their own account (memberId). Nobody else, ever.
+      // Only the Admin or Co-Admin can add, change or remove a document.
+      match /idDocs/{id} {
+        function validIdDoc(d) {
+          return d.personName is string && d.personName.size() > 0 && d.personName.size() <= 60
+            && d.docType in ['National ID', 'Passport']
+            && d.number is string && d.number.size() > 0 && d.number.size() <= 40
+            && d.memberId is string;
+        }
+        allow read: if isManager(h) || (isMember(h) && resource.data.memberId == request.auth.uid);
+        allow create, update: if isManager(h) && validIdDoc(request.resource.data);
+        allow delete: if isManager(h);
+      }
     }
   }
 }
