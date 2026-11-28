@@ -68,9 +68,15 @@ service cloud.firestore {
             && d.date is string && d.date.size() == 10
             && d.fxRate is number && d.fxRate > 0;
         }
+        // A month the Admin has closed (households/main.lockedMonths) cannot
+        // gain, change or lose entries until the Admin reopens it.
+        function locked(date) {
+          return date is string && date.size() >= 7
+            && date[0:7] in get(/databases/$(db)/documents/households/$(h)).data.get('lockedMonths', {});
+        }
         // Managers see everything; a driver sees only entries in their name.
         allow read: if isManager(h) || (isMember(h) && resource.data.memberId == request.auth.uid);
-        allow create: if validTx(request.resource.data) && (
+        allow create: if validTx(request.resource.data) && !locked(request.resource.data.date) && (
           isManager(h)
           || (isMember(h)
               && request.resource.data.memberId == request.auth.uid
@@ -79,7 +85,8 @@ service cloud.firestore {
         // Managers may correct any entry. A driver may correct an entry they
         // typed in their own name, within 24 hours, without changing whose
         // it is, its type, or when it was first entered.
-        allow update: if validTx(request.resource.data) && (
+        allow update: if validTx(request.resource.data)
+          && !locked(request.resource.data.date) && !locked(resource.data.get('date', '')) && (
           isManager(h)
           || (isMember(h)
               && resource.data.enteredById == request.auth.uid
@@ -92,8 +99,19 @@ service cloud.firestore {
               && request.resource.data.createdAt == resource.data.createdAt
               && request.time.toMillis() - resource.data.createdAt < 86400000));
         // A driver may delete only what they entered themself.
-        allow delete: if isManager(h)
-          || (isMember(h) && resource.data.enteredById == request.auth.uid);
+        allow delete: if !locked(resource.data.get('date', '')) && (isManager(h)
+          || (isMember(h) && resource.data.enteredById == request.auth.uid));
+      }
+
+      // ---------- change history: add-only, nobody can edit or remove it ----------
+      // Each add / edit / delete of an entry (and each month lock / unlock)
+      // writes one record here, always in the name of whoever did it.
+      match /changes/{id} {
+        allow read: if isManager(h);
+        allow create: if isMember(h)
+          && request.resource.data.byId == request.auth.uid
+          && request.resource.data.action in ['add', 'edit', 'delete', 'lock', 'unlock'];
+        allow update, delete: if false;
       }
 
       // ---------- vehicles: a driver sees only their assigned car ----------
@@ -133,6 +151,15 @@ service cloud.firestore {
       match /properties/{id} { allow read, write: if isManager(h); }
       match /trips/{id}      { allow read, write: if isManager(h); }
       match /investments/{id} { allow read, write: if isAdmin(h); }
+      // Loans (what the family owes): Admin only, like investments.
+      match /loans/{id} {
+        allow read, delete: if isAdmin(h);
+        allow create, update: if isAdmin(h)
+          && request.resource.data.lender is string && request.resource.data.lender.size() > 0
+          && request.resource.data.lender.size() <= 60
+          && request.resource.data.currency in ['USD', 'KHR']
+          && request.resource.data.balance is number && request.resource.data.balance >= 0;
+      }
 
       // ---------- documents register ----------
       match /vaultItems/{id} {

@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
   collection, doc, onSnapshot, query, where, getDoc, setDoc, updateDoc, deleteDoc,
-  writeBatch, serverTimestamp
+  writeBatch, serverTimestamp, deleteField, orderBy, limit
 } from 'firebase/firestore';
 import { auth, db, HOUSEHOLD_ID } from './firebase.js';
 import { DEFAULT_FX } from './data.js';
@@ -99,7 +99,7 @@ export function useMembership(user) {
 const EMPTY = {
   fxRate: DEFAULT_FX, openingBalanceUSD: 0, monthlyIncomeUSD: 0, ownerUid: '', budgets: {}, lastBackup: '',
   users: [], transactions: [], vehicles: [], insurances: [], investments: [],
-  properties: [], trips: [], vaultItems: [], joinRequests: [], plans: [], birthdays: [], idDocs: [], recurring: [], accounts: []
+  properties: [], trips: [], vaultItems: [], joinRequests: [], plans: [], birthdays: [], idDocs: [], recurring: [], accounts: [], loans: [], changes: [], lockedMonths: {}
 };
 
 // Subscribes ONLY to what this role may read. Asking for more would be
@@ -139,7 +139,9 @@ export function useHousehold(member) {
           monthlyIncomeUSD: Number(s.monthlyIncomeUSD) || 0,
           budgets: s.budgets && typeof s.budgets === 'object' ? s.budgets : {},
           // date of the last backup download (YYYY-MM-DD), for the monthly reminder
-          lastBackup: typeof s.lastBackup === 'string' ? s.lastBackup : ''
+          lastBackup: typeof s.lastBackup === 'string' ? s.lastBackup : '',
+          // closed months: { 'YYYY-MM': { by, at, netWorth } }
+          lockedMonths: s.lockedMonths && typeof s.lockedMonths === 'object' ? s.lockedMonths : {}
         }));
       }
       setLoaded(true);
@@ -151,8 +153,11 @@ export function useHousehold(member) {
     if (isManager) listen('vehicles', col('vehicles'), put('vehicles'));
     else if (member.vehiclePlate) listen('vehicle', query(col('vehicles'), where('plate', '==', member.vehiclePlate)), put('vehicles'));
     if (isManager) for (const k of ['insurances', 'properties', 'trips', 'recurring', 'accounts']) listen(k, col(k), put(k));
+    // the latest 300 changes (who added / edited / deleted what)
+    if (isManager) listen('change history', query(col('changes'), orderBy('atMs', 'desc'), limit(300)), put('changes'));
     if (isAdmin) {
       listen('investments', col('investments'), put('investments'));
+      listen('loans', col('loans'), put('loans'));
       listen('join requests', col('joinRequests'), put('joinRequests'));
     }
     listen('documents', col('vaultItems'), put('vaultItems'));
@@ -167,7 +172,52 @@ export function useHousehold(member) {
 }
 
 // ---------------------------------------------------------------------
+// The parts of an entry worth keeping in the change history.
+const TX_KEYS = ['date', 'type', 'amount', 'currency', 'category', 'note', 'member', 'accountId', 'toAccountId', 'paidWith'];
+const brief = (x) => (x ? Object.fromEntries(TX_KEYS.filter((k) => x[k] !== undefined && x[k] !== '').map((k) => [k, x[k]])) : null);
+// One change-history record, written in the same batch as the change itself,
+// so either both are saved or neither is.
+const logChange = (b, user, action, docId, before, after) =>
+  b.set(doc(col('changes')), {
+    at: serverTimestamp(), atMs: Date.now(), byId: user.id, by: user.name, action, docId,
+    before: brief(before), after: brief(after)
+  });
+
 export const actions = {
+  // ---------- entries, always with a change-history record ----------
+  saveTx(row, user, before = null) {
+    const b = writeBatch(db);
+    const ref = row.id ? docIn('transactions', row.id) : doc(col('transactions'));
+    b.set(ref, { ...clean(row), updatedAt: serverTimestamp() });
+    logChange(b, user, before ? 'edit' : 'add', ref.id, before, row);
+    fire(b.commit());
+  },
+  patchTx(tx, patch, user) {
+    const b = writeBatch(db);
+    b.update(docIn('transactions', tx.id), { ...patch, updatedAt: serverTimestamp() });
+    logChange(b, user, 'edit', tx.id, tx, { ...tx, ...patch });
+    fire(b.commit());
+  },
+  deleteTx(tx, user) {
+    const b = writeBatch(db);
+    b.delete(docIn('transactions', tx.id));
+    logChange(b, user, 'delete', tx.id, tx, null);
+    fire(b.commit());
+  },
+  // ---------- month close (Admin) ----------
+  lockMonth(month, user, netWorth) {
+    const b = writeBatch(db);
+    b.update(hh(), { ['lockedMonths.' + month]: { by: user.name, byId: user.id, at: Date.now(), netWorth } });
+    b.set(doc(col('changes')), { at: serverTimestamp(), atMs: Date.now(), byId: user.id, by: user.name, action: 'lock', docId: month, before: null, after: null });
+    fire(b.commit());
+  },
+  unlockMonth(month, user) {
+    const b = writeBatch(db);
+    b.update(hh(), { ['lockedMonths.' + month]: deleteField() });
+    b.set(doc(col('changes')), { at: serverTimestamp(), atMs: Date.now(), byId: user.id, by: user.name, action: 'unlock', docId: month, before: null, after: null });
+    fire(b.commit());
+  },
+
   // Add (no id) or replace (with id) one record in a list.
   saveRecord(listName, row) {
     const ref = row.id ? docIn(listName, row.id) : doc(col(listName));

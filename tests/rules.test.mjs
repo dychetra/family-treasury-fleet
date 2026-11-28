@@ -244,6 +244,59 @@ test('editing: managers correct any entry; a driver only their own, within 24 ho
   await assertFails(updateDoc(doc(driver(), H, 'transactions/t-float'), { amount: 999 }));
 });
 
+// ---------- closed (locked) months ----------
+test('locked month: nobody can add, change or delete its entries; Admin alone locks / reopens', async () => {
+  const now = Date.now();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, H, 'transactions/oct'), tx({ date: '2026-10-15', memberId: 'owner', enteredById: 'owner' }));
+    await setDoc(doc(db, H, 'transactions/d-oct'), tx({ date: '2026-10-20', memberId: 'drv', enteredById: 'drv', createdAt: now - 3600000 }));
+  });
+  // Co-Admin cannot close a month; Admin can.
+  await assertFails(updateDoc(doc(coadmin(), H), { 'lockedMonths.2026-10': { by: 'Kam' } }));
+  await assertSucceeds(updateDoc(doc(owner(), H), { 'lockedMonths.2026-10': { by: 'Owner', at: now } }));
+  // October is now closed for everyone, Admin included.
+  await assertFails(setDoc(doc(owner(), H, 'transactions/new-oct'), tx({ date: '2026-10-31', memberId: 'owner', enteredById: 'owner' })));
+  await assertFails(updateDoc(doc(owner(), H, 'transactions/oct'), { amount: 99 }));
+  await assertFails(deleteDoc(doc(coadmin(), H, 'transactions/oct')));
+  await assertFails(updateDoc(doc(driver(), H, 'transactions/d-oct'), { amount: 15 }));
+  await assertFails(deleteDoc(doc(driver(), H, 'transactions/d-oct')));
+  // ...and an open-month entry cannot be moved INTO the closed month.
+  await assertFails(updateDoc(doc(owner(), H, 'transactions/t-owner'), { date: '2026-10-10' }));
+  // November is still open.
+  await assertSucceeds(updateDoc(doc(owner(), H, 'transactions/t-owner'), { amount: 11 }));
+  await assertSucceeds(setDoc(doc(owner(), H, 'transactions/new-nov'), tx({ date: '2026-11-02', memberId: 'owner', enteredById: 'owner' })));
+  // Reopening October allows changes again.
+  const { deleteField } = await import('firebase/firestore');
+  await assertSucceeds(updateDoc(doc(owner(), H), { 'lockedMonths.2026-10': deleteField() }));
+  await assertSucceeds(updateDoc(doc(owner(), H, 'transactions/oct'), { amount: 99 }));
+});
+
+// ---------- change history ----------
+test('change history: add-only, in your own name; only managers read it', async () => {
+  const change = (by, extra) => ({ byId: by, by: by, action: 'edit', docId: 't1', at: 1, ...extra });
+  await assertSucceeds(setDoc(doc(driver(), H, 'changes/c1'), change('drv')));
+  await assertSucceeds(setDoc(doc(coadmin(), H, 'changes/c2'), change('kam', { action: 'delete' })));
+  await assertFails(setDoc(doc(driver(), H, 'changes/c3'), change('owner'))); // not in someone else's name
+  await assertFails(setDoc(doc(owner(), H, 'changes/c4'), change('owner', { action: 'wipe' })));
+  await assertFails(updateDoc(doc(owner(), H, 'changes/c1'), { by: 'x' })); // cannot be edited...
+  await assertFails(deleteDoc(doc(owner(), H, 'changes/c1'))); // ...or removed, even by the Admin
+  await assertSucceeds(getDocs(collection(coadmin(), H, 'changes')));
+  await assertFails(getDocs(collection(driver(), H, 'changes')));
+  await assertFails(getDocs(collection(stranger(), H, 'changes')));
+});
+
+// ---------- loans ----------
+test('loans: Admin only; validated', async () => {
+  const loan = (extra) => ({ lender: 'TEST Bank', currency: 'USD', balance: 25000, ...extra });
+  await assertSucceeds(setDoc(doc(owner(), H, 'loans/l1'), loan()));
+  await assertFails(getDocs(collection(coadmin(), H, 'loans')));
+  await assertFails(setDoc(doc(coadmin(), H, 'loans/l2'), loan()));
+  await assertFails(getDocs(collection(driver(), H, 'loans')));
+  await assertFails(setDoc(doc(owner(), H, 'loans/l3'), loan({ balance: -1 })));
+  await assertFails(setDoc(doc(owner(), H, 'loans/l4'), loan({ currency: 'EUR' })));
+});
+
 // ---------- Driver ----------
 test('driver: sees only own entries and own car', async () => {
   const db = driver();
