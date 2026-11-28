@@ -8,7 +8,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Wallet, Car, Shield, TrendingUp, Home, Plane, Camera, Plus, CheckCircle2, AlertTriangle,
   Trash2, FileText, LogOut, Users, KeyRound, UserPlus, ArrowUpCircle, ArrowDownCircle,
-  ArrowRightLeft, ScanLine, Settings, Download, Upload, Building2, CloudOff, Mail
+  ArrowRightLeft, ScanLine, Settings, Download, Upload, Building2, CloudOff, Mail, Languages, Smartphone, PiggyBank
 } from 'lucide-react';
 import {
   GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithEmailAndPassword,
@@ -21,6 +21,7 @@ import {
   STORAGE_KEY
 } from './lib/data.js';
 import { readText, parseReceipt, parseDocument } from './lib/ocr.js';
+import { t, useLang, setLang, getLang } from './lib/i18n.js';
 import RecordList from './components/RecordList.jsx';
 
 // Categories offered in the entry form.
@@ -28,6 +29,11 @@ const INCOME_CATS = ['Salary', 'Side Income / Bonus', 'Reimbursement', 'Rental I
 const EXPENSE_CATS = ['Groceries & Dining', 'Fuel & EV Charging', 'Car Maintenance', 'Kids & Schooling', 'Bills & Utilities', 'Property & Home', 'Health', 'Insurance', 'Tax', 'Other'];
 const DRIVER_EXPENSE_CATS = ['Fuel & EV Charging', 'Car Maintenance', 'Parking & Tolls', 'Other'];
 const TRANSFER_CAT = 'Float / Advance';
+// Tab names (English keys; t() shows them in the chosen language).
+const TAB_LABELS = {
+  spending: 'Income & Spending', fleet: 'Fleet & Road Tax', insurance: 'Insurance', investments: 'Investments',
+  property: 'Property & Trips', vault: 'Documents', users: 'Users & Roles', settings: 'Settings & Backup'
+};
 
 const input = 'w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm';
 const signOut = () => fbSignOut(auth);
@@ -36,10 +42,11 @@ export default function App() {
   // Step 1: who is signed in? Step 2: are they in the household?
   const { ready, user } = useAuthUser();
   const membership = useMembership(user);
+  useLang(); // re-draw everything when the language changes
 
-  if (!ready) return <Centered><p className="text-slate-400 text-sm">Loading…</p></Centered>;
+  if (!ready) return <Centered><p className="text-slate-400 text-sm">{t('Loading…')}</p></Centered>;
   if (!user) return <AuthScreen />;
-  if (membership.status === 'loading') return <Centered><p className="text-slate-400 text-sm">Checking your access…</p></Centered>;
+  if (membership.status === 'loading') return <Centered><p className="text-slate-400 text-sm">{t('Checking your access…')}</p></Centered>;
   if (membership.status === 'error') return <Centered><Panel><Notice text={membership.message} /><SignOutLink /></Panel></Centered>;
   if (membership.status === 'can-create') return <CreateHousehold user={user} />;
   if (membership.status === 'outsider') return <JoinScreen user={user} request={membership.request} recheck={membership.recheck} />;
@@ -72,7 +79,7 @@ function SignedIn({ member }) {
     return v < 0 ? '-' + s : s;
   };
 
-  if (!loaded) return <Centered><p className="text-slate-400 text-sm">Loading household…</p></Centered>;
+  if (!loaded) return <Centered><p className="text-slate-400 text-sm">{t('Loading household…')}</p></Centered>;
   return (
     <Main
       {...{ data, currentUser: member, isDriver, isAdmin, canManage, tab, setTab, displayCurrency,
@@ -95,23 +102,23 @@ function AuthScreen() {
   // general message (with the code, so the Admin can look it up).
   const friendly = (e) =>
     ({
-      'auth/invalid-credential': 'Wrong email or password.',
-      'auth/wrong-password': 'Wrong email or password.',
-      'auth/user-not-found': 'No account with that email — tap "New here? Create an account".',
-      'auth/email-already-in-use': 'That email already has an account — sign in instead.',
-      'auth/weak-password': 'Password must be at least 6 characters.',
-      'auth/invalid-email': 'That email address is not valid.',
-      'auth/missing-password': 'Type your password.',
-      'auth/too-many-requests': 'Too many attempts. Wait a few minutes and try again.',
-      'auth/network-request-failed': 'No internet connection. Check your signal and try again.',
-      'auth/user-disabled': 'This account has been switched off. Ask the family Admin.',
-      'auth/operation-not-allowed': 'This sign-in method is not switched on yet. Try "Continue with Google", or ask the Admin to turn it on.',
-      'auth/configuration-not-found': 'Sign-in is not set up yet. The Admin needs to turn it on in Firebase.',
-      'auth/unauthorized-domain': 'This web address is not yet allowed to sign in. The Admin needs to add it in Firebase.',
-      'auth/popup-closed-by-user': 'The Google window was closed before signing in. Try again.',
-      'auth/cancelled-popup-request': 'Sign-in was interrupted. Try again.',
-      'auth/account-exists-with-different-credential': 'This email already signs in another way — try the other button.'
-    })[e.code] || 'Sign-in did not work' + (e.code ? ' (' + e.code.replace('auth/', '') + ')' : '') + '. Please try again.';
+      'auth/invalid-credential': t('Wrong email or password.'),
+      'auth/wrong-password': t('Wrong email or password.'),
+      'auth/user-not-found': t('No account with that email — tap "New here? Create an account".'),
+      'auth/email-already-in-use': t('That email already has an account — sign in instead.'),
+      'auth/weak-password': t('Password must be at least 6 characters.'),
+      'auth/invalid-email': t('That email address is not valid.'),
+      'auth/missing-password': t('Type your password.'),
+      'auth/too-many-requests': t('Too many attempts. Wait a few minutes and try again.'),
+      'auth/network-request-failed': t('No internet connection. Check your signal and try again.'),
+      'auth/user-disabled': t('This account has been switched off. Ask the family Admin.'),
+      'auth/operation-not-allowed': t('This sign-in method is not switched on yet. Try "Continue with Google", or ask the Admin to turn it on.'),
+      'auth/configuration-not-found': t('Sign-in is not set up yet. The Admin needs to turn it on in Firebase.'),
+      'auth/unauthorized-domain': t('This web address is not yet allowed to sign in. The Admin needs to add it in Firebase.'),
+      'auth/popup-closed-by-user': t('The Google window was closed before signing in. Try again.'),
+      'auth/cancelled-popup-request': t('Sign-in was interrupted. Try again.'),
+      'auth/account-exists-with-different-credential': t('This email already signs in another way — try the other button.')
+    })[e.code] || t('Sign-in did not work{code}. Please try again.', { code: e.code ? ' (' + e.code.replace('auth/', '') + ')' : '' });
 
   const google = async () => {
     setMsg('');
@@ -144,10 +151,10 @@ function AuthScreen() {
   };
 
   const reset = async () => {
-    if (!email.trim()) return setMsg('Type your email first, then tap "Forgot password".');
+    if (!email.trim()) return setMsg(t('Type your email first, then tap "Forgot password".'));
     try {
       await sendPasswordResetEmail(auth, email.trim());
-      setMsg('Password reset email sent to ' + email.trim() + '.');
+      setMsg(t('Password reset email sent to {email}.', { email: email.trim() }));
     } catch (ex) {
       setMsg(friendly(ex));
     }
@@ -158,24 +165,24 @@ function AuthScreen() {
       <Panel>
         <Logo />
         <button onClick={google} className="w-full bg-white text-slate-900 font-semibold py-3 rounded-xl text-sm">
-          Continue with Google
+          {t('Continue with Google')}
         </button>
-        <div className="flex items-center gap-2 text-[11px] text-slate-500"><span className="flex-1 border-t border-slate-800" />or<span className="flex-1 border-t border-slate-800" /></div>
+        <div className="flex items-center gap-2 text-[11px] text-slate-500"><span className="flex-1 border-t border-slate-800" />{t('or')}<span className="flex-1 border-t border-slate-800" /></div>
         <form onSubmit={submit} className="space-y-3">
-          <input className={input} type="email" autoComplete="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <input className={input} type="password" autoComplete={mode === 'create' ? 'new-password' : 'current-password'} placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <input className={input} type="email" autoComplete="email" placeholder={t('Email')} value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input className={input} type="password" autoComplete={mode === 'create' ? 'new-password' : 'current-password'} placeholder={t('Password')} value={password} onChange={(e) => setPassword(e.target.value)} />
           <button disabled={busy} className="w-full bg-emerald-500 text-slate-950 font-semibold py-3 rounded-xl text-sm">
-            {mode === 'create' ? 'Create account' : 'Sign in with email'}
+            {mode === 'create' ? t('Create account') : t('Sign in with email')}
           </button>
         </form>
         {msg && <Notice text={msg} />}
         <div className="flex justify-between text-[11px]">
           <button onClick={() => setMode(mode === 'create' ? 'signin' : 'create')} className="text-emerald-400 underline">
-            {mode === 'create' ? 'I already have an account' : 'New here? Create an account'}
+            {mode === 'create' ? t('I already have an account') : t('New here? Create an account')}
           </button>
-          {mode === 'signin' && <button onClick={reset} className="text-slate-400 underline">Forgot password</button>}
+          {mode === 'signin' && <button onClick={reset} className="text-slate-400 underline">{t('Forgot password')}</button>}
         </div>
-        <p className="text-[11px] text-center text-slate-500">After signing in for the first time, the family Admin must approve you.</p>
+        <p className="text-[11px] text-center text-slate-500">{t('After signing in for the first time, the family Admin must approve you.')}</p>
       </Panel>
     </Centered>
   );
@@ -191,7 +198,7 @@ function CreateHousehold({ user }) {
   const [busy, setBusy] = useState(false);
   const go = async (e) => {
     e.preventDefault();
-    if (!name.trim()) return setErr('Enter your name.');
+    if (!name.trim()) return setErr(t('Enter your name.'));
     setBusy(true);
     try {
       // Refresh the sign-in token so a just-confirmed email counts.
@@ -201,8 +208,8 @@ function CreateHousehold({ user }) {
     } catch (ex) {
       setErr(
         ex.code !== 'permission-denied' ? ex.message
-          : !auth.currentUser?.emailVerified ? 'Confirm your email first (we sent a link to ' + user.email + '), then tap Create again.'
-          : 'Only the owner account can create the household.'
+          : !auth.currentUser?.emailVerified ? t('Confirm your email first (we sent a link to {email}), then tap Create again.', { email: user.email })
+          : t('Only the owner account can create the household.')
       );
       setBusy(false);
     }
@@ -211,10 +218,10 @@ function CreateHousehold({ user }) {
     <Centered>
       <Panel>
         <Logo />
-        <p className="text-sm text-center text-slate-300">Welcome. Set up the family household — you will be its Admin.</p>
+        <p className="text-sm text-center text-slate-300">{t('Welcome. Set up the family household — you will be its Admin.')}</p>
         <form onSubmit={go} className="space-y-3">
-          <input className={input} placeholder="Your name as the family sees it" value={name} onChange={(e) => setName(e.target.value)} />
-          <button disabled={busy} className="w-full bg-emerald-500 text-slate-950 font-semibold py-3 rounded-xl text-sm">Create household</button>
+          <input className={input} placeholder={t('Your name as the family sees it')} value={name} onChange={(e) => setName(e.target.value)} />
+          <button disabled={busy} className="w-full bg-emerald-500 text-slate-950 font-semibold py-3 rounded-xl text-sm">{t('Create household')}</button>
         </form>
         {err && <Notice text={err} />}
         <SignOutLink email={user.email} />
@@ -231,7 +238,7 @@ function JoinScreen({ user, request, recheck }) {
   const [err, setErr] = useState('');
   const send = async (e) => {
     e.preventDefault();
-    if (!name.trim()) return setErr('Enter your name.');
+    if (!name.trim()) return setErr(t('Enter your name.'));
     try {
       await actions.requestJoin(user, name.trim());
     } catch (ex) {
@@ -245,23 +252,22 @@ function JoinScreen({ user, request, recheck }) {
         {request ? (
           <>
             <p className="text-sm text-center text-slate-300">
-              Request sent as <strong>{request.name}</strong>. Ask the family Admin to approve you in Users &amp; Roles.
-              This page opens the app by itself once you are approved.
+              {t('Request sent as {name}. Ask the family Admin to approve you in Users & Roles. This page opens the app by itself once you are approved.', { name: request.name })}
             </p>
-            <button onClick={() => actions.cancelJoin(user)} className="w-full text-xs text-slate-400 underline">Cancel request</button>
+            <button onClick={() => actions.cancelJoin(user)} className="w-full text-xs text-slate-400 underline">{t('Cancel request')}</button>
           </>
         ) : (
           <form onSubmit={send} className="space-y-3">
-            <p className="text-sm text-center text-slate-300">You are signed in but not yet part of the household.</p>
-            <input className={input} placeholder="Your name as the family knows you" value={name} onChange={(e) => setName(e.target.value)} />
-            <button className="w-full bg-emerald-500 text-slate-950 font-semibold py-3 rounded-xl text-sm">Ask to join</button>
+            <p className="text-sm text-center text-slate-300">{t('You are signed in but not yet part of the household.')}</p>
+            <input className={input} placeholder={t('Your name as the family knows you')} value={name} onChange={(e) => setName(e.target.value)} />
+            <button className="w-full bg-emerald-500 text-slate-950 font-semibold py-3 rounded-xl text-sm">{t('Ask to join')}</button>
           </form>
         )}
         {err && <Notice text={err} />}
         {!user.emailVerified && user.email && (
           <div className="space-y-1">
-            <p className="text-[11px] text-amber-300 flex items-center gap-1"><Mail className="w-3.5 h-3.5" /> Please confirm your email — we sent a link to {user.email}.</p>
-            <button onClick={recheck} className="text-[11px] text-emerald-400 underline">I have confirmed my email</button>
+            <p className="text-[11px] text-amber-300 flex items-center gap-1"><Mail className="w-3.5 h-3.5" /> {t('Please confirm your email — we sent a link to {email}.', { email: user.email })}</p>
+            <button onClick={recheck} className="text-[11px] text-emerald-400 underline">{t('I have confirmed my email')}</button>
           </div>
         )}
         <SignOutLink email={user.email} />
@@ -273,8 +279,8 @@ function JoinScreen({ user, request, recheck }) {
 function SignOutLink({ email }) {
   return (
     <p className="text-[11px] text-center text-slate-500">
-      {email ? 'Signed in as ' + email + ' · ' : ''}
-      <button onClick={signOut} className="underline">Sign out</button>
+      {email ? t('Signed in as {email}', { email }) + ' · ' : ''}
+      <button onClick={signOut} className="underline">{t('Sign out')}</button>
     </p>
   );
 }
@@ -351,13 +357,13 @@ function Main(props) {
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-bold">1354</div>
             <div>
-              <h1 className="font-bold text-base sm:text-lg">Family Treasury &amp; Fleet</h1>
-              <p className="text-xs text-slate-400">{currentUser.name} · {currentUser.role}{currentUser.vehiclePlate ? ' · ' + currentUser.vehiclePlate : ''}</p>
+              <h1 className="font-bold text-base sm:text-lg">{t('Family Treasury & Fleet')}</h1>
+              <p className="text-xs text-slate-400">{currentUser.name} · {t(currentUser.role)}{currentUser.vehiclePlate ? ' · ' + currentUser.vehiclePlate : ''}</p>
             </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)}
-              className="bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-xs" title="Month shown" />
+              className="bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-xs" title={t('Month shown')} />
             <div className="flex items-center bg-slate-800 rounded-lg p-1 border border-slate-700 text-xs">
               {['USD', 'KHR'].map((c) => (
                 <button key={c} onClick={() => setDisplayCurrency(c)}
@@ -366,8 +372,10 @@ function Main(props) {
                 </button>
               ))}
             </div>
+            <InstallButton />
+            <LangSwitch />
             <button onClick={signOut} className="flex items-center gap-1.5 text-xs bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg">
-              <LogOut className="w-3.5 h-3.5 text-rose-400" /> Sign out
+              <LogOut className="w-3.5 h-3.5 text-rose-400" /> {t('Sign out')}
             </button>
           </div>
         </div>
@@ -376,13 +384,15 @@ function Main(props) {
             <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
               <span className="flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                Road tax not yet marked paid:{' '}
+                {t('Road tax not yet marked paid:')}{' '}
                 {taxDueSoon.map((v) => {
                   const d = daysUntil(v.taxDue);
-                  return <strong key={v.id} className="mr-2">{v.plate} (due {fmtDate(v.taxDue)}{d < 0 ? ', ' + -d + ' days overdue' : ''})</strong>;
+                  return <strong key={v.id} className="mr-2">{d < 0
+                    ? t('{plate} (due {date}, {days} days overdue)', { plate: v.plate, date: fmtDate(v.taxDue), days: -d })
+                    : t('{plate} (due {date})', { plate: v.plate, date: fmtDate(v.taxDue) })}</strong>;
                 })}
               </span>
-              <button onClick={() => setTab('fleet')} className="underline font-semibold text-amber-300">Open Fleet</button>
+              <button onClick={() => setTab('fleet')} className="underline font-semibold text-amber-300">{t('Open Fleet')}</button>
             </div>
           </div>
         )}
@@ -390,7 +400,7 @@ function Main(props) {
 
       {offline && (
         <div className="bg-slate-800 border-b border-slate-700 px-4 py-1.5 text-xs text-slate-300 flex items-center justify-center gap-2">
-          <CloudOff className="w-3.5 h-3.5" /> Offline — you can keep working; changes upload when the signal returns.
+          <CloudOff className="w-3.5 h-3.5" /> {t('Offline — you can keep working; changes upload when the signal returns.')}
         </div>
       )}
       {notice && (
@@ -401,18 +411,18 @@ function Main(props) {
 
       {/* ---------- summary cards for the chosen month ---------- */}
       <section className="max-w-6xl mx-auto px-4 pt-5 grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card label={(isDriver ? 'Money in' : 'Income') + ' — ' + fmtMonth(month)} value={formatMoney(figures.monthIn)} tone="text-emerald-400"
-          sub={isDriver ? 'Floats received + other income' : data.monthlyIncomeUSD ? 'Expected ' + formatMoney(data.monthlyIncomeUSD) + '/mo' : 'Set expected income in Settings'} />
-        <Card label={'Spending — ' + fmtMonth(month)} value={formatMoney(figures.monthOut)} tone="text-rose-400" sub={figures.count + ' expense entries'} />
-        <Card label={isDriver ? 'Float left (to month end)' : 'Cash balance (to month end)'} value={formatMoney(figures.balance)}
+        <Card label={t(isDriver ? 'Money in — {month}' : 'Income — {month}', { month: fmtMonth(month) })} value={formatMoney(figures.monthIn)} tone="text-emerald-400"
+          sub={isDriver ? t('Floats received + other income') : data.monthlyIncomeUSD ? t('Expected {amount}/mo', { amount: formatMoney(data.monthlyIncomeUSD) }) : t('Set expected income in Settings')} />
+        <Card label={t('Spending — {month}', { month: fmtMonth(month) })} value={formatMoney(figures.monthOut)} tone="text-rose-400" sub={t('{n} expense entries', { n: figures.count })} />
+        <Card label={isDriver ? t('Float left (to month end)') : t('Cash balance (to month end)')} value={formatMoney(figures.balance)}
           tone={figures.balance >= 0 ? 'text-sky-400' : 'text-amber-400'}
-          sub={isDriver ? 'Received minus spent' : 'Opening + income − spending' + (figures.floatHeld ? ' · drivers hold ' + formatMoney(figures.floatHeld) : '')} />
+          sub={isDriver ? t('Received minus spent') : t('Opening + income − spending') + (figures.floatHeld ? t(' · drivers hold {amount}', { amount: formatMoney(figures.floatHeld) }) : '')} />
         {isAdmin ? (
-          <Card label="Investments" value={formatMoney(totalPortfolio)} sub={data.investments.length + ' holdings'} />
+          <Card label={t('Investments')} value={formatMoney(totalPortfolio)} sub={t('{n} holdings', { n: data.investments.length })} />
         ) : isDriver ? (
-          <Card label="Assigned vehicle" value={currentUser.vehiclePlate || '—'} sub={myCar ? myCar.model : 'Not in Fleet list'} />
+          <Card label={t('Assigned vehicle')} value={currentUser.vehiclePlate || '—'} sub={myCar ? myCar.model : t('Not in Fleet list')} />
         ) : (
-          <Card label="Annual insurance" value={formatMoney(annualInsurance)} sub={formatMoney(annualInsurance / 12) + '/mo to set aside'} />
+          <Card label={t('Annual insurance')} value={formatMoney(annualInsurance)} sub={t('{amount}/mo to set aside', { amount: formatMoney(annualInsurance / 12) })} />
         )}
       </section>
 
@@ -421,13 +431,14 @@ function Main(props) {
         {nav.map(({ id, label, icon: Icon }) => (
           <button key={id} onClick={() => setTab(id)}
             className={'flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium whitespace-nowrap border ' + (tab === id ? 'bg-emerald-500 text-slate-950 border-emerald-400' : 'bg-slate-900 text-slate-300 border-slate-800')}>
-            <Icon className="w-4 h-4" /> {label}
+            <Icon className="w-4 h-4" /> {t(label)}
           </button>
         ))}
       </nav>
 
       <main className="max-w-6xl mx-auto px-4 mt-4">
         {tab === 'spending' && <SpendingTab {...props} visible={visible} inMonth={inMonth} />}
+        {tab === 'spending' && canManage && <BudgetPanel {...props} visible={visible} inMonth={inMonth} />}
 
         {tab === 'fleet' && (
           <RecordList
@@ -448,7 +459,7 @@ function Main(props) {
               { key: 'notes', label: 'Notes', wide: true }
             ]}
             extra={(v) => <VehicleStatus v={v} canManage={canManage} />}
-            emptyText={isDriver ? 'Your vehicle has not been added yet — ask the Admin.' : 'No vehicles yet. Tap Add.'}
+            emptyText={isDriver ? t('Your vehicle has not been added yet — ask the Admin.') : t('No vehicles yet. Tap Add.')}
           />
         )}
 
@@ -456,8 +467,9 @@ function Main(props) {
           <RecordList
             title="Insurance Policies" icon={Shield} formatMoney={formatMoney} canEdit={canManage}
             rows={data.insurances} onSave={(r) => actions.saveRecord('insurances', r)} onDelete={(r) => actions.deleteRecord('insurances', r.id)}
-            summary={<p className="text-xs text-slate-400">Total {formatMoney(annualInsurance)}/yr · {formatMoney(annualInsurance / 12)}/mo to set aside ·{' '}
-              {data.insurances.filter((p) => { const d = daysUntil(p.renewal); return d !== null && d <= 60; }).length} renewing within 60 days</p>}
+            summary={<p className="text-xs text-slate-400">{t('Total {amount}/yr · {monthly}/mo to set aside · {n} renewing within 60 days', {
+              amount: formatMoney(annualInsurance), monthly: formatMoney(annualInsurance / 12),
+              n: data.insurances.filter((p) => { const d = daysUntil(p.renewal); return d !== null && d <= 60; }).length })}</p>}
             fields={[
               { key: 'asset', label: 'What is insured', required: true },
               { key: 'type', label: 'Type', type: 'select', options: ['Motor Comprehensive', 'Motor Third-Party', 'Health & Life', 'Property Fire & Home', 'Travel', 'Other'] },
@@ -543,9 +555,9 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
   const [toMember, setToMember] = useState(others[0]?.id || '');
   const [ocr, setOcr] = useState({ busy: false, msg: '' });
 
-  const switchType = (t) => {
-    setType(t);
-    setCategory(t === 'income' ? INCOME_CATS[0] : t === 'expense' ? (isDriver ? DRIVER_EXPENSE_CATS : EXPENSE_CATS)[0] : TRANSFER_CAT);
+  const switchType = (ty) => {
+    setType(ty);
+    setCategory(ty === 'income' ? INCOME_CATS[0] : ty === 'expense' ? (isDriver ? DRIVER_EXPENSE_CATS : EXPENSE_CATS)[0] : TRANSFER_CAT);
   };
 
   // Read a receipt photo. Only fills the amount when a "Total" line is found.
@@ -553,7 +565,7 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    setOcr({ busy: true, msg: 'Reading receipt… (first scan downloads the reader, needs internet)' });
+    setOcr({ busy: true, msg: t('Reading receipt… (first scan downloads the reader, needs internet)') });
     try {
       const r = parseReceipt(await readText(file));
       setNote(r.merchant);
@@ -562,11 +574,12 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
       setOcr({
         busy: false,
         msg: r.amount != null
-          ? 'Found total ' + r.amount + (r.currency ? ' ' + r.currency : ' — currency not shown, please check') + '. Check before saving.'
-          : 'No "Total" line found — please type the amount.'
+          ? (r.currency ? t('Found total {amount} {currency}. Check before saving.', { amount: r.amount, currency: r.currency })
+            : t('Found total {amount} — currency not shown, please check. Check before saving.', { amount: r.amount }))
+          : t('No "Total" line found — please type the amount.')
       });
     } catch {
-      setOcr({ busy: false, msg: 'Could not read the photo — please type it in.' });
+      setOcr({ busy: false, msg: t('Could not read the photo — please type it in.') });
     }
   };
 
@@ -588,51 +601,51 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
     setOcr({ busy: false, msg: '' });
   };
 
-  const remove = (t) => {
-    if (window.confirm('Delete "' + t.note + '" (' + fmtDate(t.date) + ')? This cannot be undone.')) {
-      actions.deleteRecord('transactions', t.id);
+  const remove = (tx) => {
+    if (window.confirm(t('Delete "{note}" ({date})? This cannot be undone.', { note: tx.note, date: fmtDate(tx.date) }))) {
+      actions.deleteRecord('transactions', tx.id);
     }
   };
 
   // Chosen month only, newest first.
   const rows = visible.filter(inMonth).sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
-  const label = { income: '+ Income', expense: '− Expense', transfer: isDriver ? 'Float received' : 'Transfer / Float' };
+  const label = { income: t('+ Income'), expense: t('− Expense'), transfer: isDriver ? t('Float received') : t('Transfer / Float') };
   const colour = { income: 'bg-emerald-500 text-slate-950', expense: 'bg-rose-500 text-white', transfer: 'bg-sky-500 text-slate-950' };
 
   return (
     <div className="grid lg:grid-cols-3 gap-5">
       <form onSubmit={save} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 h-fit">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-semibold text-base flex items-center gap-2"><Plus className="w-4 h-4 text-emerald-400" /> Log entry</h2>
+          <h2 className="font-semibold text-base flex items-center gap-2"><Plus className="w-4 h-4 text-emerald-400" /> {t('Log entry')}</h2>
           <label className="cursor-pointer inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30">
-            <ScanLine className="w-3.5 h-3.5" /> {ocr.busy ? 'Reading…' : 'Scan receipt'}
+            <ScanLine className="w-3.5 h-3.5" /> {ocr.busy ? t('Reading…') : t('Scan receipt')}
             <input type="file" accept="image/*" onChange={scan} disabled={ocr.busy} className="hidden" />
           </label>
         </div>
         {ocr.msg && <p className="text-[11px] text-sky-300 bg-sky-500/10 border border-sky-500/20 rounded-lg px-2.5 py-1.5">{ocr.msg}</p>}
 
         <div className={'grid gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 ' + (types.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
-          {types.map((t) => (
-            <button key={t} type="button" onClick={() => switchType(t)}
-              className={'py-2 rounded-lg text-xs font-semibold ' + (type === t ? colour[t] : 'text-slate-400')}>
-              {label[t]}
+          {types.map((ty) => (
+            <button key={ty} type="button" onClick={() => switchType(ty)}
+              className={'py-2 rounded-lg text-xs font-semibold ' + (type === ty ? colour[ty] : 'text-slate-400')}>
+              {label[ty]}
             </button>
           ))}
         </div>
         {type === 'transfer' && (
           <p className="text-[11px] text-slate-400">
-            {isDriver ? 'Money the family gave you to spend (fuel, trips).' : 'Money handed to a family member. Not income or spending — their expenses are counted when they log them.'}
+            {isDriver ? t('Money the family gave you to spend (fuel, trips).') : t('Money handed to a family member. Not income or spending — their expenses are counted when they log them.')}
           </p>
         )}
         {type === 'transfer' && !isDriver && (
           <select className={input} value={toMember} onChange={(e) => setToMember(e.target.value)}>
-            {others.length === 0 && <option value="">Add another user first</option>}
-            {others.map((u) => <option key={u.id} value={u.id}>To {u.name} ({u.role})</option>)}
+            {others.length === 0 && <option value="">{t('Add another user first')}</option>}
+            {others.map((u) => <option key={u.id} value={u.id}>{t('To {name} ({role})', { name: u.name, role: t(u.role) })}</option>)}
           </select>
         )}
-        <input className={input} placeholder={type === 'income' ? 'Source (e.g. November salary)' : 'Description (e.g. EV charge)'} value={note} onChange={(e) => setNote(e.target.value)} />
+        <input className={input} placeholder={type === 'income' ? t('Source (e.g. November salary)') : t('Description (e.g. EV charge)')} value={note} onChange={(e) => setNote(e.target.value)} />
         <div className="grid grid-cols-2 gap-2">
-          <input className={input} type="number" step="any" min="0" placeholder="Amount" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <input className={input} type="number" step="any" min="0" placeholder={t('Amount')} value={amount} onChange={(e) => setAmount(e.target.value)} />
           <select className={input} value={currency} onChange={(e) => setCurrency(e.target.value)}>
             <option value="USD">USD ($)</option>
             <option value="KHR">KHR (៛)</option>
@@ -642,45 +655,45 @@ function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMone
           <input className={input} type="date" value={date} max={todayLocal()} onChange={(e) => setDate(e.target.value)} />
           {type !== 'transfer' ? (
             <select className={input} value={category} onChange={(e) => setCategory(e.target.value)}>
-              {cats.map((c) => <option key={c}>{c}</option>)}
+              {cats.map((c) => <option key={c} value={c}>{t(c)}</option>)}
             </select>
           ) : (
-            <div className={input + ' text-slate-400'}>{TRANSFER_CAT}</div>
+            <div className={input + ' text-slate-400'}>{t(TRANSFER_CAT)}</div>
           )}
         </div>
-        <button className={'w-full font-semibold py-2.5 rounded-xl text-sm ' + colour[type]}>Save</button>
-        <p className="text-[11px] text-slate-500">KHR is converted at today's rate (1 USD = {data.fxRate.toLocaleString()} ៛) and that rate is kept with the entry.</p>
+        <button className={'w-full font-semibold py-2.5 rounded-xl text-sm ' + colour[type]}>{t('Save')}</button>
+        <p className="text-[11px] text-slate-500">{t("KHR is converted at today's rate (1 USD = {rate} ៛) and that rate is kept with the entry.", { rate: data.fxRate.toLocaleString() })}</p>
       </form>
 
       <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
-        <h2 className="font-semibold text-base mb-2">{isDriver ? 'My entries' : 'Household ledger'} — {fmtMonth(month)}</h2>
-        {rows.length === 0 && <p className="text-xs text-slate-500">No entries in {fmtMonth(month)}.</p>}
-        {rows.map((t) => {
-          const Icon = t.type === 'income' ? ArrowUpCircle : t.type === 'transfer' ? ArrowRightLeft : ArrowDownCircle;
-          const tone = t.type === 'income' ? 'text-emerald-400' : t.type === 'transfer' ? 'text-sky-400' : 'text-rose-400';
-          const sign = t.type === 'expense' ? '−' : t.type === 'income' ? '+' : isDriver ? '+' : '→';
+        <h2 className="font-semibold text-base mb-2">{t(isDriver ? 'My entries — {month}' : 'Household ledger — {month}', { month: fmtMonth(month) })}</h2>
+        {rows.length === 0 && <p className="text-xs text-slate-500">{t('No entries in {month}.', { month: fmtMonth(month) })}</p>}
+        {rows.map((tx) => {
+          const Icon = tx.type === 'income' ? ArrowUpCircle : tx.type === 'transfer' ? ArrowRightLeft : ArrowDownCircle;
+          const tone = tx.type === 'income' ? 'text-emerald-400' : tx.type === 'transfer' ? 'text-sky-400' : 'text-rose-400';
+          const sign = tx.type === 'expense' ? '−' : tx.type === 'income' ? '+' : isDriver ? '+' : '→';
           return (
-            <div key={t.id} className="flex items-center justify-between gap-3 bg-slate-950 border border-slate-800 rounded-xl p-3">
+            <div key={tx.id} className="flex items-center justify-between gap-3 bg-slate-950 border border-slate-800 rounded-xl p-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <Icon className={'w-4 h-4 shrink-0 ' + tone} />
                 <div className="min-w-0">
-                  <p className="font-medium text-sm truncate">{t.note}</p>
+                  <p className="font-medium text-sm truncate">{tx.note}</p>
                   <p className="text-xs text-slate-400">
-                    {fmtDate(t.date)} · {t.category} · <span className="text-emerald-400">{t.type === 'transfer' ? 'to ' : ''}{t.member}</span>
-                    {t.enteredBy && t.enteredBy !== t.member ? ' · by ' + t.enteredBy : ''}
-                    {t._pending && <span className="text-amber-300"> · not uploaded yet</span>}
+                    {fmtDate(tx.date)} · {t(tx.category)} · <span className="text-emerald-400">{tx.type === 'transfer' ? t('to {name}', { name: tx.member }) : tx.member}</span>
+                    {tx.enteredBy && tx.enteredBy !== tx.member ? t(' · by {name}', { name: tx.enteredBy }) : ''}
+                    {tx._pending && <span className="text-amber-300"> · {t('not uploaded yet')}</span>}
                   </p>
                 </div>
               </div>
               <div className="flex items-center gap-3 shrink-0">
                 <div className="text-right">
                   <p className={'font-semibold text-sm ' + tone}>
-                    {sign}{t.currency === 'KHR' ? t.amount.toLocaleString() + ' ៛' : '$' + t.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    {sign}{tx.currency === 'KHR' ? tx.amount.toLocaleString() + ' ៛' : '$' + tx.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </p>
-                  {t.currency !== displayCurrencyOf(formatMoney) && <p className="text-xs text-slate-400">≈ {formatMoney(entryUSD(t, data.fxRate))}</p>}
+                  {tx.currency !== displayCurrencyOf(formatMoney) && <p className="text-xs text-slate-400">≈ {formatMoney(entryUSD(tx, data.fxRate))}</p>}
                 </div>
-                {(canManage || t.enteredById === currentUser.id) && (
-                  <button onClick={() => remove(t)} className="text-slate-500 hover:text-rose-400 p-1" title="Delete"><Trash2 className="w-4 h-4" /></button>
+                {(canManage || tx.enteredById === currentUser.id) && (
+                  <button onClick={() => remove(tx)} className="text-slate-500 hover:text-rose-400 p-1" title={t('Delete')}><Trash2 className="w-4 h-4" /></button>
                 )}
               </div>
             </div>
@@ -698,10 +711,10 @@ const displayCurrencyOf = (formatMoney) => (formatMoney(0).startsWith('$') ? 'US
 function VehicleStatus({ v, canManage }) {
   const toggle = () => {
     if (!v.taxPaid) {
-      const receipt = window.prompt('Road tax receipt number for ' + v.plate + ' (leave blank if you do not have it):', v.taxReceiptNo || '');
+      const receipt = window.prompt(t('Road tax receipt number for {plate} (leave blank if you do not have it):', { plate: v.plate }), v.taxReceiptNo || '');
       if (receipt === null) return; // cancelled
       actions.patchRecord('vehicles', v.id, { taxPaid: true, taxReceiptNo: receipt.trim() });
-    } else if (window.confirm('Mark road tax for ' + v.plate + ' as NOT paid?')) {
+    } else if (window.confirm(t('Mark road tax for {plate} as NOT paid?', { plate: v.plate }))) {
       actions.patchRecord('vehicles', v.id, { taxPaid: false });
     }
   };
@@ -715,11 +728,11 @@ function VehicleStatus({ v, canManage }) {
           (v.taxPaid ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30')}
       >
         {v.taxPaid ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
-        {v.taxPaid ? 'Road tax ' + (v.taxYear || '') + ' paid' + (v.taxReceiptNo ? '' : ' (no receipt no.)') : canManage ? 'Mark road tax paid' : 'Road tax not paid'}
+        {v.taxPaid ? t('Road tax {year} paid', { year: v.taxYear || '' }) + (v.taxReceiptNo ? '' : t(' (no receipt no.)')) : canManage ? t('Mark road tax paid') : t('Road tax not paid')}
       </button>
       {kmLeft !== null && (
         <span className={'text-xs ' + (kmLeft <= 500 ? 'text-amber-300' : 'text-slate-400')}>
-          {kmLeft > 0 ? kmLeft.toLocaleString() + ' km to service' : 'Service overdue by ' + (-kmLeft).toLocaleString() + ' km'}
+          {kmLeft > 0 ? t('{km} km to service', { km: kmLeft.toLocaleString() }) : t('Service overdue by {km} km', { km: (-kmLeft).toLocaleString() })}
         </span>
       )}
     </div>
@@ -735,8 +748,8 @@ function InvestmentSummary({ list, formatMoney }) {
   const maturing = list.filter((i) => { const d = daysUntil(i.maturity); return d !== null && d >= 0 && d <= 90; });
   return (
     <p className="text-xs text-slate-400">
-      Total {formatMoney(total)} · weighted rate {avg.toFixed(2)}% · about {formatMoney((base * avg) / 100)}/yr simple interest ·{' '}
-      {maturing.length} maturing within 90 days
+      {t('Total {amount} · weighted rate {rate}% · about {interest}/yr simple interest · {n} maturing within 90 days', {
+        amount: formatMoney(total), rate: avg.toFixed(2), interest: formatMoney((base * avg) / 100), n: maturing.length })}
     </p>
   );
 }
@@ -755,15 +768,15 @@ function VaultTab({ data, currentUser, canManage }) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    setOcr({ busy: true, msg: 'Reading document…' });
+    setOcr({ busy: true, msg: t('Reading document…') });
     try {
       const d = parseDocument(await readText(file));
       setTitle(d.title);
       if (d.plate) setCat('Road Tax');
       setRef(d.ref);
-      setOcr({ busy: false, msg: (d.plate ? 'Plate ' + d.plate + '. ' : '') + (d.ref ? 'Ref ' + d.ref + '. ' : 'No reference found. ') + 'Check before saving.' });
+      setOcr({ busy: false, msg: (d.plate ? t('Plate {plate}. ', { plate: d.plate }) : '') + (d.ref ? t('Ref {ref}. ', { ref: d.ref }) : t('No reference found. ')) + t('Check before saving.') });
     } catch {
-      setOcr({ busy: false, msg: 'Could not read the photo — please type it in.' });
+      setOcr({ busy: false, msg: t('Could not read the photo — please type it in.') });
     }
   };
 
@@ -777,44 +790,44 @@ function VaultTab({ data, currentUser, canManage }) {
 
   const toggleChecked = (it) =>
     actions.patchRecord('vaultItems', it.id, { verified: !it.verified, verifiedBy: !it.verified ? currentUser.name + ' ' + fmtDate(todayLocal()) : '' });
-  const remove = (it) => window.confirm('Delete "' + it.title + '"?') && actions.deleteRecord('vaultItems', it.id);
+  const remove = (it) => window.confirm(t('Delete "{name}"?', { name: it.title })) && actions.deleteRecord('vaultItems', it.id);
 
   return (
     <div className="grid lg:grid-cols-3 gap-5">
       <form onSubmit={save} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 h-fit">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-semibold text-base flex items-center gap-2"><Camera className="w-4 h-4 text-emerald-400" /> Add document</h2>
+          <h2 className="font-semibold text-base flex items-center gap-2"><Camera className="w-4 h-4 text-emerald-400" /> {t('Add document')}</h2>
           <label className="cursor-pointer inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30">
-            <ScanLine className="w-3.5 h-3.5" /> {ocr.busy ? 'Reading…' : 'Scan photo'}
+            <ScanLine className="w-3.5 h-3.5" /> {ocr.busy ? t('Reading…') : t('Scan photo')}
             <input type="file" accept="image/*" onChange={scan} disabled={ocr.busy} className="hidden" />
           </label>
         </div>
         {ocr.msg && <p className="text-[11px] text-sky-300 bg-sky-500/10 border border-sky-500/20 rounded-lg px-2.5 py-1.5">{ocr.msg}</p>}
-        <input className={input} placeholder="Title (e.g. Road tax sticker 2AB-1234)" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <input className={input} placeholder={t('Title (e.g. Road tax sticker 2AB-1234)')} value={title} onChange={(e) => setTitle(e.target.value)} />
         <select className={input} value={cat} onChange={(e) => setCat(e.target.value)}>
-          {['Road Tax', 'Insurance', 'Property Deed / Tax', 'Vehicle Registration', 'Other'].map((c) => <option key={c}>{c}</option>)}
+          {['Road Tax', 'Insurance', 'Property Deed / Tax', 'Vehicle Registration', 'Other'].map((c) => <option key={c} value={c}>{t(c)}</option>)}
         </select>
-        <input className={input} placeholder="Receipt / policy reference (optional)" value={ref} onChange={(e) => setRef(e.target.value)} />
-        <button className="w-full bg-emerald-500 text-slate-950 font-semibold py-2.5 rounded-xl text-sm">Save</button>
-        <p className="text-[11px] text-slate-500">The photo is read for text only and is not saved — keep the original document.</p>
+        <input className={input} placeholder={t('Receipt / policy reference (optional)')} value={ref} onChange={(e) => setRef(e.target.value)} />
+        <button className="w-full bg-emerald-500 text-slate-950 font-semibold py-2.5 rounded-xl text-sm">{t('Save')}</button>
+        <p className="text-[11px] text-slate-500">{t('The photo is read for text only and is not saved — keep the original document.')}</p>
       </form>
       <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
-        <h2 className="font-semibold text-base mb-2">Receipts, stickers &amp; policies</h2>
-        {data.vaultItems.length === 0 && <p className="text-xs text-slate-500">Nothing recorded yet.</p>}
+        <h2 className="font-semibold text-base mb-2">{t('Receipts, stickers & policies')}</h2>
+        {data.vaultItems.length === 0 && <p className="text-xs text-slate-500">{t('Nothing recorded yet.')}</p>}
         {data.vaultItems.map((it) => (
           <div key={it.id} className="bg-slate-950 border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-3 min-w-0">
               <FileText className="w-5 h-5 text-emerald-400 shrink-0" />
               <div className="min-w-0">
                 <p className="font-medium text-sm truncate">{it.title}</p>
-                <p className="text-xs text-slate-400">{it.category} · Ref: {it.ref || 'not recorded'} · {it.uploadedBy} · {fmtDate(it.date)}</p>
+                <p className="text-xs text-slate-400">{t(it.category)} · {t('Ref: {ref}', { ref: it.ref || t('not recorded') })} · {it.uploadedBy} · {fmtDate(it.date)}</p>
               </div>
             </div>
             <div className="flex items-center gap-1 shrink-0">
               <button onClick={canManage ? () => toggleChecked(it) : undefined} disabled={!canManage}
-                title={it.verified ? 'Checked by ' + it.verifiedBy : canManage ? 'Tap after checking the original' : ''}
+                title={it.verified ? t('Checked by {name}', { name: it.verifiedBy }) : canManage ? t('Tap after checking the original') : ''}
                 className={'text-xs px-2.5 py-1 rounded-full ' + (it.verified ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-800 text-slate-400')}>
-                {it.verified ? 'Checked' : 'Not checked'}
+                {it.verified ? t('Checked') : t('Not checked')}
               </button>
               {(canManage || it.uploadedById === currentUser.id) && (
                 <button onClick={() => remove(it)} className="p-1 text-slate-500 hover:text-rose-400"><Trash2 className="w-4 h-4" /></button>
@@ -838,12 +851,12 @@ function UsersTab({ data, currentUser }) {
   const isOwner = (u) => u.id === data.ownerUid;
 
   const changeRole = (u, role) => {
-    if (isOwner(u) && role !== 'Admin') return alert('The household owner always stays Admin.');
+    if (isOwner(u) && role !== 'Admin') return alert(t('The household owner always stays Admin.'));
     actions.patchRecord('members', u.id, { role });
   };
   const remove = (u) => {
-    if (u.id === currentUser.id || isOwner(u)) return alert('The owner and yourself cannot be removed.');
-    if (window.confirm('Remove ' + u.name + ' from the household? They lose access at once. Their past entries stay.')) {
+    if (u.id === currentUser.id || isOwner(u)) return alert(t('The owner and yourself cannot be removed.'));
+    if (window.confirm(t('Remove {name} from the household? They lose access at once. Their past entries stay.', { name: u.name }))) {
       actions.deleteRecord('members', u.id);
     }
   };
@@ -851,53 +864,53 @@ function UsersTab({ data, currentUser }) {
   return (
     <div className="grid lg:grid-cols-3 gap-5">
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 h-fit">
-        <h2 className="font-semibold text-base flex items-center gap-2"><UserPlus className="w-4 h-4 text-emerald-400" /> Waiting to join</h2>
-        <p className="text-[11px] text-slate-400">To add someone: send them the app link. They sign in (Google or email) and tap "Ask to join". Check the email is really theirs before approving.</p>
-        {data.joinRequests.length === 0 && <p className="text-xs text-slate-500">No requests.</p>}
+        <h2 className="font-semibold text-base flex items-center gap-2"><UserPlus className="w-4 h-4 text-emerald-400" /> {t('Waiting to join')}</h2>
+        <p className="text-[11px] text-slate-400">{t('To add someone: send them the app link. They sign in (Google or email) and tap "Ask to join". Check the email is really theirs before approving.')}</p>
+        {data.joinRequests.length === 0 && <p className="text-xs text-slate-500">{t('No requests.')}</p>}
         {data.joinRequests.map((r) => {
           const c = { role: 'Driver', plate: '', ...choice[r.id] };
           return (
             <div key={r.id} className="bg-slate-950 border border-amber-500/30 rounded-xl p-3 space-y-2">
               <p className="text-sm font-semibold">{r.name}</p>
-              <p className="text-xs text-slate-400 break-all">{r.email || 'no email'} {r.emailVerified ? '· verified' : '· email NOT verified'}</p>
+              <p className="text-xs text-slate-400 break-all">{r.email || t('no email')} {r.emailVerified ? t('· verified') : t('· email NOT verified')}</p>
               <div className="grid grid-cols-2 gap-2">
                 <select className={input} value={c.role} onChange={(e) => pick(r.id, { role: e.target.value })}>
-                  {Object.keys(ROLE_TABS).map((x) => <option key={x}>{x}</option>)}
+                  {Object.keys(ROLE_TABS).map((x) => <option key={x} value={x}>{t(x)}</option>)}
                 </select>
                 <select className={input} value={c.plate} onChange={(e) => pick(r.id, { plate: e.target.value })}>
-                  <option value="">No vehicle</option>
+                  <option value="">{t('No vehicle')}</option>
                   {plates.map((p) => <option key={p}>{p}</option>)}
                 </select>
               </div>
               <div className="flex gap-2">
-                <button onClick={() => actions.approve(r, c.role, c.plate)} className="flex-1 bg-emerald-500 text-slate-950 font-semibold py-2 rounded-lg text-xs">Approve as {c.role}</button>
-                <button onClick={() => window.confirm('Reject ' + r.name + '?') && actions.deleteRecord('joinRequests', r.id)} className="px-3 py-2 rounded-lg text-xs bg-slate-800">Reject</button>
+                <button onClick={() => actions.approve(r, c.role, c.plate)} className="flex-1 bg-emerald-500 text-slate-950 font-semibold py-2 rounded-lg text-xs">{t('Approve as {role}', { role: t(c.role) })}</button>
+                <button onClick={() => window.confirm(t('Reject {name}?', { name: r.name })) && actions.deleteRecord('joinRequests', r.id)} className="px-3 py-2 rounded-lg text-xs bg-slate-800">{t('Reject')}</button>
               </div>
             </div>
           );
         })}
       </div>
       <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
-        <h2 className="font-semibold text-base flex items-center gap-2 mb-2"><KeyRound className="w-4 h-4 text-emerald-400" /> People &amp; permissions</h2>
+        <h2 className="font-semibold text-base flex items-center gap-2 mb-2"><KeyRound className="w-4 h-4 text-emerald-400" /> {t('People & permissions')}</h2>
         {data.users.map((u) => (
           <div key={u.id} className="bg-slate-950 border border-slate-800 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="font-semibold text-sm">
-                {u.name} {u.id === currentUser.id && <span className="text-[11px] text-emerald-400">(you)</span>}
-                {isOwner(u) && <span className="text-[11px] text-sky-400"> owner</span>}
+                {u.name} {u.id === currentUser.id && <span className="text-[11px] text-emerald-400">{t('(you)')}</span>}
+                {isOwner(u) && <span className="text-[11px] text-sky-400"> {t('owner')}</span>}
               </p>
               <p className="text-xs text-slate-400 mt-0.5 break-all">{u.email}</p>
-              <p className="text-xs text-slate-500">Can open: {tabsFor(u).join(', ')}</p>
+              <p className="text-xs text-slate-500">{t('Can open: {tabs}', { tabs: tabsFor(u).map((id) => t(TAB_LABELS[id])).join(', ') })}</p>
             </div>
             <div className="flex items-center gap-2">
               <select value={u.role} onChange={(e) => changeRole(u, e.target.value)} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs">
-                {Object.keys(ROLE_TABS).map((r) => <option key={r}>{r}</option>)}
+                {Object.keys(ROLE_TABS).map((r) => <option key={r} value={r}>{t(r)}</option>)}
               </select>
               <select value={u.vehiclePlate || ''} onChange={(e) => actions.patchRecord('members', u.id, { vehiclePlate: e.target.value })} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs">
-                <option value="">No vehicle</option>
+                <option value="">{t('No vehicle')}</option>
                 {[...new Set([...plates, u.vehiclePlate].filter(Boolean))].map((p) => <option key={p}>{p}</option>)}
               </select>
-              <button onClick={() => remove(u)} className="p-1.5 text-slate-500 hover:text-rose-400" title="Remove"><Trash2 className="w-4 h-4" /></button>
+              <button onClick={() => remove(u)} className="p-1.5 text-slate-500 hover:text-rose-400" title={t('Remove')}><Trash2 className="w-4 h-4" /></button>
             </div>
           </div>
         ))}
@@ -927,22 +940,22 @@ function SettingsTab({ data, formatMoney }) {
   const saveSettings = (e) => {
     e.preventDefault();
     const f = parseFloat(fx), o = parseFloat(opening), b = parseFloat(base);
-    if (!(f > 0)) return setMsg('Exchange rate must be above zero.');
+    if (!(f > 0)) return setMsg(t('Exchange rate must be above zero.'));
     actions.updateSettings({ fxRate: f, openingBalanceUSD: isNaN(o) ? 0 : o, monthlyIncomeUSD: isNaN(b) ? 0 : b });
-    setMsg('Saved for the whole family. New entries use the new rate; past entries keep their own rate.');
+    setMsg(t('Saved for the whole family. New entries use the new rate; past entries keep their own rate.'));
   };
 
   const backup = () => {
     const strip = (rows) => rows.map(({ _pending, ...r }) => r);
     const out = { exportedAt: new Date().toISOString(), fxRate: data.fxRate, openingBalanceUSD: data.openingBalanceUSD,
-      monthlyIncomeUSD: data.monthlyIncomeUSD, users: strip(data.users) };
+      monthlyIncomeUSD: data.monthlyIncomeUSD, budgets: data.budgets, users: strip(data.users) };
     for (const k of ['transactions', 'vehicles', 'insurances', 'investments', 'properties', 'trips', 'vaultItems']) out[k] = strip(data[k]);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }));
     a.download = 'family-treasury-backup-' + todayLocal() + '.json';
     a.click();
     URL.revokeObjectURL(a.href);
-    setMsg('Backup downloaded. Keep it private — it contains all your figures.');
+    setMsg(t('Backup downloaded. Keep it private — it contains all your figures.'));
   };
 
   // Get ready to import: guess who is who by matching ids, then names.
@@ -961,97 +974,263 @@ function SettingsTab({ data, formatMoney }) {
     // use whichever actually has people in it (newer first).
     const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
     const raw = [read(STORAGE_KEY), read('family_1354_state_v4')].find((s) => s?.users?.length);
-    if (!raw) return setMsg('No old data with people in it was found on this phone.');
-    try { await prepare(raw); } catch { setMsg('Could not read the old data on this phone.'); }
+    if (!raw) return setMsg(t('No old data with people in it was found on this phone.'));
+    try { await prepare(raw); } catch { setMsg(t('Could not read the old data on this phone.')); }
   };
   const fromFile = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    try { await prepare(JSON.parse(await file.text())); } catch { setMsg('That file is not a valid backup.'); }
+    try { await prepare(JSON.parse(await file.text())); } catch { setMsg(t('That file is not a valid backup.')); }
   };
   const runImport = async () => {
     const memberMap = Object.fromEntries(Object.entries(map).map(([oldId, mid]) => [oldId, data.users.find((u) => u.id === mid) || null]));
     const n = ['transactions', 'vehicles', 'insurances', 'investments', 'properties', 'trips', 'vaultItems'].reduce((s, k) => s + incoming[k].length, 0);
-    if (!window.confirm('Copy ' + n + ' records into the shared household? Importing the same data again overwrites, it does not duplicate.')) return;
+    if (!window.confirm(t('Copy {n} records into the shared household? Importing the same data again overwrites, it does not duplicate.', { n }))) return;
     setBusy(true);
     try {
       const r = await actions.importAll(incoming, memberMap);
-      setMsg('Imported ' + r.written + ' records.' + (r.skipped.length ? ' Skipped ' + r.skipped.length + ' entries with no amount or date: ' + r.skipped.join('; ') : ''));
+      setMsg(t('Imported {n} records.', { n: r.written }) + (r.skipped.length ? t(' Skipped {n} entries with no amount or date: {list}', { n: r.skipped.length, list: r.skipped.join('; ') }) : ''));
       setIncoming(null);
     } catch (ex) {
-      setMsg('Import stopped: ' + (ex.code === 'permission-denied' ? 'the server refused one of the records.' : ex.message) + ' Nothing after that point was copied.');
+      setMsg(t('Import stopped: {why} Nothing after that point was copied.', { why: ex.code === 'permission-denied' ? t('the server refused one of the records.') : ex.message }));
     } finally {
       setBusy(false);
     }
   };
   const clearOld = () => {
-    if (window.confirm('Delete the OLD phone-only copy from this phone? Only do this after checking the import.')) {
+    if (window.confirm(t('Delete the OLD phone-only copy from this phone? Only do this after checking the import.'))) {
       OLD_KEYS.forEach((k) => localStorage.removeItem(k));
-      setMsg('Old phone-only copy removed from this phone.');
+      setMsg(t('Old phone-only copy removed from this phone.'));
     }
   };
 
   return (
     <div className="grid lg:grid-cols-2 gap-5">
       <form onSubmit={saveSettings} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 h-fit">
-        <h2 className="font-semibold text-base flex items-center gap-2"><Settings className="w-4 h-4 text-emerald-400" /> Household settings</h2>
-        <label className="block text-xs text-slate-400">Exchange rate (KHR per 1 USD)
+        <h2 className="font-semibold text-base flex items-center gap-2"><Settings className="w-4 h-4 text-emerald-400" /> {t('Household settings')}</h2>
+        <label className="block text-xs text-slate-400">{t('Exchange rate (KHR per 1 USD)')}
           <input className={input + ' mt-1'} type="number" step="any" value={fx} onChange={(e) => setFx(e.target.value)} /></label>
-        <label className="block text-xs text-slate-400">Opening cash balance (USD) — cash on hand before the first entry
+        <label className="block text-xs text-slate-400">{t('Opening cash balance (USD) — cash on hand before the first entry')}
           <input className={input + ' mt-1'} type="number" step="any" value={opening} onChange={(e) => setOpening(e.target.value)} /></label>
-        <label className="block text-xs text-slate-400">Expected monthly income (USD) — for comparison only
+        <label className="block text-xs text-slate-400">{t('Expected monthly income (USD) — for comparison only')}
           <input className={input + ' mt-1'} type="number" step="any" value={base} onChange={(e) => setBase(e.target.value)} /></label>
-        <button className="w-full bg-emerald-500 text-slate-950 font-semibold py-2.5 rounded-xl text-sm">Save settings</button>
-        <p className="text-[11px] text-slate-500">Currently: 1 USD = {data.fxRate.toLocaleString()} ៛ · opening {formatMoney(data.openingBalanceUSD)}</p>
+        <button className="w-full bg-emerald-500 text-slate-950 font-semibold py-2.5 rounded-xl text-sm">{t('Save settings')}</button>
+        <p className="text-[11px] text-slate-500">{t('Currently: 1 USD = {rate} ៛ · opening {amount}', { rate: data.fxRate.toLocaleString(), amount: formatMoney(data.openingBalanceUSD) })}</p>
       </form>
 
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-        <h2 className="font-semibold text-base flex items-center gap-2"><Download className="w-4 h-4 text-emerald-400" /> Backup &amp; import</h2>
-        <p className="text-xs text-slate-400">The shared copy lives in Firebase. A backup file is an extra copy for your records.</p>
+        <h2 className="font-semibold text-base flex items-center gap-2"><Download className="w-4 h-4 text-emerald-400" /> {t('Backup & import')}</h2>
+        <p className="text-xs text-slate-400">{t('The shared copy lives in Firebase. A backup file is an extra copy for your records.')}</p>
         <button onClick={backup} className="w-full flex items-center justify-center gap-2 bg-sky-500 text-slate-950 font-semibold py-2.5 rounded-xl text-sm">
-          <Download className="w-4 h-4" /> Download backup
+          <Download className="w-4 h-4" /> {t('Download backup')}
         </button>
 
         {!incoming && (
           <>
             {hasOldPhoneData && (
               <button onClick={fromPhone} className="w-full flex items-center justify-center gap-2 bg-amber-500 text-slate-950 font-semibold py-2.5 rounded-xl text-sm">
-                <Upload className="w-4 h-4" /> Import the old data saved on this phone
+                <Upload className="w-4 h-4" /> {t('Import the old data saved on this phone')}
               </button>
             )}
             <label className="w-full flex items-center justify-center gap-2 bg-slate-800 border border-slate-700 font-semibold py-2.5 rounded-xl text-sm cursor-pointer">
-              <Upload className="w-4 h-4" /> Import a backup file
+              <Upload className="w-4 h-4" /> {t('Import a backup file')}
               <input type="file" accept="application/json,.json" onChange={fromFile} className="hidden" />
             </label>
-            {hasOldPhoneData && <button onClick={clearOld} className="w-full text-xs text-rose-400 underline">Remove old phone-only copy</button>}
+            {hasOldPhoneData && <button onClick={clearOld} className="w-full text-xs text-rose-400 underline">{t('Remove old phone-only copy')}</button>}
           </>
         )}
 
         {incoming && (
           <div className="bg-slate-950 border border-amber-500/40 rounded-xl p-3 space-y-2">
             <p className="text-xs text-slate-300">
-              Found {incoming.transactions.length} entries, {incoming.vehicles.length} vehicles, {incoming.insurances.length} policies,{' '}
-              {incoming.investments.length} investments, {incoming.vaultItems.length} documents.
+              {t('Found {e} entries, {v} vehicles, {p} policies, {i} investments, {d} documents.', { e: incoming.transactions.length,
+                v: incoming.vehicles.length, p: incoming.insurances.length, i: incoming.investments.length, d: incoming.vaultItems.length })}
             </p>
-            <p className="text-[11px] text-slate-400">Match each old person to a household member (approve them first). Unmatched entries are still imported, visible to Admins only.</p>
+            <p className="text-[11px] text-slate-400">{t('Match each old person to a household member (approve them first). Unmatched entries are still imported, visible to Admins only.')}</p>
             {incoming.users.map((u) => (
               <label key={u.id} className="flex items-center justify-between gap-2 text-xs">
-                <span>{u.name} <span className="text-slate-500">({u.role})</span></span>
+                <span>{u.name} <span className="text-slate-500">({t(u.role)})</span></span>
                 <select value={map[u.id] || ''} onChange={(e) => setMap({ ...map, [u.id]: e.target.value })} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1">
-                  <option value="">— not matched —</option>
+                  <option value="">{t('— not matched —')}</option>
                   {data.users.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                 </select>
               </label>
             ))}
             <div className="flex gap-2 pt-1">
-              <button disabled={busy} onClick={runImport} className="flex-1 bg-emerald-500 text-slate-950 font-semibold py-2 rounded-lg text-xs">{busy ? 'Importing…' : 'Import'}</button>
-              <button onClick={() => setIncoming(null)} className="px-3 py-2 rounded-lg text-xs bg-slate-800">Cancel</button>
+              <button disabled={busy} onClick={runImport} className="flex-1 bg-emerald-500 text-slate-950 font-semibold py-2 rounded-lg text-xs">{busy ? t('Importing…') : t('Import')}</button>
+              <button onClick={() => setIncoming(null)} className="px-3 py-2 rounded-lg text-xs bg-slate-800">{t('Cancel')}</button>
             </div>
           </div>
         )}
         {msg && <Notice text={msg} onClose={() => setMsg('')} />}
       </div>
+    </div>
+  );
+}
+
+// =====================================================================
+// Budget vs actual (Admin and Co-Admin). Budgets are monthly amounts in
+// USD per expense category, saved with the household settings; only the
+// Admin can change them. "Actual" = this month's expenses, every member.
+// =====================================================================
+function BudgetPanel({ data, isAdmin, month, formatMoney, visible, inMonth }) {
+  const budgets = data.budgets || {};
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState({});
+
+  // Add up this month's spending per category, in USD.
+  const actual = {};
+  for (const tx of visible) {
+    if (tx.type === 'expense' && inMonth(tx)) actual[tx.category] = (actual[tx.category] || 0) + entryUSD(tx, data.fxRate);
+  }
+  const allCats = [...new Set([...EXPENSE_CATS, ...DRIVER_EXPENSE_CATS, ...Object.keys(actual)])];
+  const rows = allCats
+    .map((c) => ({ c, budget: Number(budgets[c]) || 0, actual: actual[c] || 0 }))
+    .filter((r) => r.budget > 0 || r.actual > 0)
+    .sort((a, b) => b.actual - a.actual);
+  const budgeted = rows.filter((r) => r.budget > 0);
+  const totalBudget = budgeted.reduce((s, r) => s + r.budget, 0);
+  const totalBudgetedActual = budgeted.reduce((s, r) => s + r.actual, 0);
+  const unbudgeted = rows.filter((r) => r.budget === 0).reduce((s, r) => s + r.actual, 0);
+  const over = budgeted.filter((r) => r.actual > r.budget);
+
+  const startEdit = () => {
+    setDraft(Object.fromEntries(allCats.map((c) => [c, budgets[c] ? String(budgets[c]) : ''])));
+    setEditing(true);
+  };
+  const save = (e) => {
+    e.preventDefault();
+    // Keep only positive numbers; a blank box means "no budget".
+    const clean = {};
+    for (const [c, v] of Object.entries(draft)) { const n = parseFloat(v); if (n > 0) clean[c] = n; }
+    actions.updateSettings({ budgets: clean });
+    setEditing(false);
+  };
+  // Bar colour: green under 80 %, amber 80–100 %, red over budget.
+  const tone = (r) => (r.actual > r.budget ? 'bg-rose-500' : r.actual >= 0.8 * r.budget ? 'bg-amber-400' : 'bg-emerald-500');
+
+  return (
+    <div className="mt-5 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-semibold text-base flex items-center gap-2">
+          <PiggyBank className="w-4 h-4 text-emerald-400" /> {t('Budget vs actual — {month}', { month: fmtMonth(month) })}
+        </h2>
+        {isAdmin && !editing && (
+          <button onClick={startEdit} className="text-xs px-2.5 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-semibold">
+            {Object.keys(budgets).length ? t('Edit budgets') : t('Set budgets')}
+          </button>
+        )}
+      </div>
+
+      {editing ? (
+        <form onSubmit={save} className="space-y-2">
+          <p className="text-[11px] text-slate-400">{t('Monthly budget per category (USD). Leave blank for no budget.')}</p>
+          <div className="grid sm:grid-cols-2 gap-2">
+            {allCats.map((c) => (
+              <label key={c} className="flex items-center justify-between gap-2 text-xs bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5">
+                <span>{t(c)}</span>
+                <input type="number" step="any" min="0" value={draft[c] ?? ''} onChange={(e) => setDraft({ ...draft, [c]: e.target.value })}
+                  className="w-28 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-right" />
+              </label>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <button className="flex-1 bg-emerald-500 text-slate-950 font-semibold py-2 rounded-lg text-sm">{t('Save budgets')}</button>
+            <button type="button" onClick={() => setEditing(false)} className="px-3 py-2 rounded-lg text-sm bg-slate-800">{t('Cancel')}</button>
+          </div>
+        </form>
+      ) : rows.length === 0 ? (
+        <p className="text-xs text-slate-500">{isAdmin ? t('No budgets set yet.') : t('Only the Admin can change budgets.')}</p>
+      ) : (
+        <>
+          {budgeted.length > 0 && (
+            <p className={'text-xs ' + (over.length ? 'text-rose-300' : 'text-emerald-300')}>
+              {over.length ? t('{n} of {total} categories over budget', { n: over.length, total: budgeted.length }) : t('All categories within budget')}
+            </p>
+          )}
+          <div className="space-y-2">
+            {rows.map((r) => (
+              <div key={r.c} className="text-xs">
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-200">{t(r.c)}</span>
+                  <span className="text-slate-300">
+                    {formatMoney(r.actual)}
+                    {r.budget > 0 && <span className="text-slate-500"> / {formatMoney(r.budget)}</span>}
+                    {r.budget > 0 && (
+                      <span className={'ml-2 ' + (r.actual > r.budget ? 'text-rose-400' : 'text-slate-400')}>
+                        {r.actual > r.budget ? t('Over by {amount}', { amount: formatMoney(r.actual - r.budget) }) : t('Left') + ' ' + formatMoney(r.budget - r.actual)}
+                      </span>
+                    )}
+                  </span>
+                </div>
+                {r.budget > 0 && (
+                  <div className="h-1.5 bg-slate-800 rounded-full mt-1 overflow-hidden">
+                    <div className={'h-full ' + tone(r)} style={{ width: Math.min(100, (r.actual / r.budget) * 100) + '%' }} />
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="pt-2 border-t border-slate-800 text-xs flex flex-wrap justify-between gap-2 text-slate-300">
+            {budgeted.length > 0 && <span>{t('Total budgeted')}: {formatMoney(totalBudgetedActual)} / {formatMoney(totalBudget)}</span>}
+            {unbudgeted > 0 && <span className="text-slate-400">{t('Spending with no budget: {amount}', { amount: formatMoney(unbudgeted) })}</span>}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ---------- language switch: shows the OTHER language to switch to ----------
+function LangSwitch() {
+  const lang = getLang();
+  return (
+    <button type="button" onClick={() => setLang(lang === 'km' ? 'en' : 'km')} title={t('Language')}
+      className="flex items-center gap-1 text-xs bg-slate-800 border border-slate-700 px-2.5 py-1.5 rounded-lg">
+      <Languages className="w-3.5 h-3.5 text-emerald-400" /> {lang === 'km' ? 'EN' : 'ខ្មែរ'}
+    </button>
+  );
+}
+
+// ---------- "Install app" button ----------
+// Android Chrome announces the app can be installed ('beforeinstallprompt');
+// we keep that and show a button. iPhones have no such event, so there the
+// button shows the Share → Add to Home Screen hint instead.
+let installPrompt = null;
+const installListeners = new Set();
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    installPrompt = e;
+    installListeners.forEach((fn) => fn(true));
+  });
+}
+function InstallButton() {
+  const [available, setAvailable] = useState(!!installPrompt);
+  const [hint, setHint] = useState(false);
+  useEffect(() => { installListeners.add(setAvailable); return () => installListeners.delete(setAvailable); }, []);
+  const installed = window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone;
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  if (installed || (!available && !isIOS)) return null;
+  const click = async () => {
+    if (installPrompt) {
+      installPrompt.prompt();
+      await installPrompt.userChoice;
+      installPrompt = null;
+      setAvailable(false);
+    } else setHint((h) => !h);
+  };
+  return (
+    <div className="relative">
+      <button type="button" onClick={click} className="flex items-center gap-1 text-xs bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2.5 py-1.5 rounded-lg">
+        <Smartphone className="w-3.5 h-3.5" /> {t('Install app')}
+      </button>
+      {hint && (
+        <div className="absolute right-0 mt-1 w-56 z-40 text-[11px] bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-200">
+          {t('To install: tap Share, then "Add to Home Screen".')}
+        </div>
+      )}
     </div>
   );
 }
@@ -1064,7 +1243,8 @@ function Logo() {
   return (
     <div className="text-center space-y-1">
       <div className="h-12 w-12 mx-auto rounded-2xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-bold text-lg">1354</div>
-      <h1 className="text-xl font-bold">Family Treasury &amp; Fleet</h1>
+      <h1 className="text-xl font-bold">{t('Family Treasury & Fleet')}</h1>
+      <div className="flex justify-center pt-1"><LangSwitch /></div>
     </div>
   );
 }
