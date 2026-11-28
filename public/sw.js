@@ -4,7 +4,7 @@
 // icons). Family data is NOT stored here — Firestore keeps its own offline
 // copy and syncs it. Change VERSION to force phones to refresh the files.
 // =====================================================================
-const VERSION = 'ftf-v2';
+const VERSION = 'ftf-v3';
 const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 
 // Install: save the basic app files AND the built script/style files the
@@ -17,6 +17,16 @@ self.addEventListener('install', (event) => {
     const html = await (await cache.match('/')).text();
     const assets = [...new Set(html.match(/\/assets\/[^"'\s>]+/g) || [])];
     await cache.addAll(assets);
+    // The tabs that load on demand (History, Calendar, Net Worth…) are named
+    // inside the main script as "./Name-1a2b3c.js". Save those too, so every
+    // tab opens with no signal — except the large Excel library, which is
+    // only needed to download a file.
+    const extra = new Set();
+    for (const a of assets.filter((x) => x.endsWith('.js'))) {
+      const js = await (await cache.match(a)).text();
+      for (const m of js.match(/\.\/[\w.-]+\.js/g) || []) if (!m.startsWith('./exceljs')) extra.add('/assets/' + m.slice(2));
+    }
+    await cache.addAll([...extra]);
     await self.skipWaiting();
   })());
 });
