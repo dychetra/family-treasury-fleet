@@ -91,15 +91,27 @@ function AuthScreen() {
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
+  // Firebase error codes -> plain English. Anything not listed falls back to a
+  // general message (with the code, so the Admin can look it up).
   const friendly = (e) =>
     ({
       'auth/invalid-credential': 'Wrong email or password.',
+      'auth/wrong-password': 'Wrong email or password.',
+      'auth/user-not-found': 'No account with that email — tap "New here? Create an account".',
       'auth/email-already-in-use': 'That email already has an account — sign in instead.',
       'auth/weak-password': 'Password must be at least 6 characters.',
       'auth/invalid-email': 'That email address is not valid.',
+      'auth/missing-password': 'Type your password.',
       'auth/too-many-requests': 'Too many attempts. Wait a few minutes and try again.',
-      'auth/unauthorized-domain': 'This web address is not yet allowed in Firebase (Authentication → Settings → Authorized domains).'
-    })[e.code] || e.message;
+      'auth/network-request-failed': 'No internet connection. Check your signal and try again.',
+      'auth/user-disabled': 'This account has been switched off. Ask the family Admin.',
+      'auth/operation-not-allowed': 'This sign-in method is not switched on yet. Try "Continue with Google", or ask the Admin to turn it on.',
+      'auth/configuration-not-found': 'Sign-in is not set up yet. The Admin needs to turn it on in Firebase.',
+      'auth/unauthorized-domain': 'This web address is not yet allowed to sign in. The Admin needs to add it in Firebase.',
+      'auth/popup-closed-by-user': 'The Google window was closed before signing in. Try again.',
+      'auth/cancelled-popup-request': 'Sign-in was interrupted. Try again.',
+      'auth/account-exists-with-different-credential': 'This email already signs in another way — try the other button.'
+    })[e.code] || 'Sign-in did not work' + (e.code ? ' (' + e.code.replace('auth/', '') + ')' : '') + '. Please try again.';
 
   const google = async () => {
     setMsg('');
