@@ -330,7 +330,7 @@ const CATEGORY_WORDS = [
   ['Car Maintenance', /tyre|tire|garage|car\s*wash|lube|engine\s*oil|service\s*centre|battery|ជួសជុល|ថែទាំ|កង់ឡាន|លាងឡាន/i],
   ['Health', /pharmac|clinic|hospital|medic|dental|doctor|ឱសថ|ឪសថ|ពេទ្យ|គ្លីនិក|មន្ទីរពេទ្យ/i],
   ['Bills & Utilities', /electric|\bedc\b|water\s*supply|ppwsa|internet|metfone|cellcard|smart\s*axiata|ezecom|opennet|top\s*-?up|អគ្គិសនី|ភ្លើង|អ៊ីនធឺណិត|ទឹកស្អាត/i],
-  ['Kids & Schooling', /school|tuition|book\s*shop|stationery|kindergarten|សាលា|សិក្សា|សៀវភៅ|មត្តេយ្យ/i],
+  ['Education & Courses', /course|class\b|training|workshop|school|tuition|book\s*shop|stationery|kindergarten|សាលា|សិក្សា|សៀវភៅ|មត្តេយ្យ/i],
   ['Groceries & Dining', /mart|market|supermarket|grocery|aeon|lucky|chip\s*mong|cafe|coffee|restaurant|bakery|food|pizza|kitchen|bbq|noodle|tea\b|ផ្សារ|ហាង|កាហ្វេ|ភោជនីយដ្ឋាន|អាហារ|ម្ហូប|នំ|ភេសជ្ជៈ/i]
 ];
 export function categoryFor(text, cats) {

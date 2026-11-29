@@ -16,7 +16,7 @@ import { useHidden, isHidden, setHidden, MASK, useLockMinutes, setLockMinutes, L
 // Categories offered in the entry form.
 export const INCOME_CATS = ['Salary', 'Side Income / Bonus', 'Reimbursement', 'Rental Income', 'Interest / Dividends', 'Other Income'];
 
-export const EXPENSE_CATS = ['Groceries & Dining', 'Fuel & EV Charging', 'Car Maintenance', 'Kids & Schooling', 'Bills & Utilities', 'Property & Home', 'Health', 'Insurance', 'Tax', 'Other'];
+export const EXPENSE_CATS = ['Groceries & Dining', 'Fuel & EV Charging', 'Car Maintenance', 'Education & Courses', 'Bills & Utilities', 'Property & Home', 'Health', 'Insurance', 'Tax', 'Other'];
 
 export const DRIVER_EXPENSE_CATS = ['Fuel & EV Charging', 'Car Maintenance', 'Parking & Tolls', 'Other'];
 

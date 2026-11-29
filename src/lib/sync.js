@@ -33,7 +33,18 @@ const isPrivateKey = (k) => PRIVATE_KEYS.some((p) => k === p || k.startsWith(p +
 // Turn a Firestore snapshot into a plain list; `_pending` = saved on this
 // phone but not yet uploaded (e.g. no signal).
 const rowsOf = (snap) =>
-  snap.docs.map((d) => ({ ...d.data(), id: d.id, _pending: d.metadata.hasPendingWrites }));
+  snap.docs.map((d) => renamed({ ...d.data(), id: d.id, _pending: d.metadata.hasPendingWrites }));
+
+// Categories that were renamed (Nov 2026: the family is all adults). Saved
+// entries keep the old name — rewriting them would touch closed months —
+// so the old name is simply read as the new one everywhere in the app.
+export const RENAMED_CATS = { 'Kids & Schooling': 'Education & Courses' };
+const renamed = (row) => (row.category && RENAMED_CATS[row.category] ? { ...row, category: RENAMED_CATS[row.category] } : row);
+const renameKeys = (budgets) => {
+  const out = {};
+  for (const [k, v] of Object.entries(budgets)) { const n = RENAMED_CATS[k] || k; if (out[n] === undefined || n === k) out[n] = v; }
+  return out;
+};
 
 // Remove helper fields before saving.
 const clean = ({ id, _pending, ...rest }) => rest;
@@ -187,7 +198,7 @@ export function useHousehold(member) {
         // each person's own opening cash: { memberId: USD }
         openingByMember: obj(pick('openingByMember')),
         monthlyIncomeUSD: Number(pick('monthlyIncomeUSD')) || 0,
-        budgets: obj(pick('budgets')),
+        budgets: renameKeys(obj(pick('budgets'))),
         // date of the last backup download (YYYY-MM-DD), for the monthly reminder
         lastBackup: typeof s.lastBackup === 'string' ? s.lastBackup : '',
         // closed months: { 'YYYY-MM': { by, at, netWorth } }

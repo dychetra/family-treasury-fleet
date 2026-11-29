@@ -45,7 +45,8 @@ export default async function seed() {
   // the OLD format: private figures and a net-worth snapshot on the shared record
   await put('households/main', {
     ownerUid: uid.owner, fxRate: 4000, openingBalanceUSD: 1000, monthlyIncomeUSD: 3000,
-    budgets: { 'Groceries & Dining': 300 }, openingByMember: { [uid.kam]: 200 },
+    // 'Kids & Schooling' = the old category name, as saved before Nov 2026
+    budgets: { 'Groceries & Dining': 300, 'Kids & Schooling': 50 }, openingByMember: { [uid.kam]: 200 },
     lockedMonths: { [prev]: { by: 'Test Owner', at: 1, netWorth: { assets: 5000, liabilities: 0, net: 5000 } } }
   });
   for (const [key, p] of Object.entries(PEOPLE)) {
@@ -55,6 +56,7 @@ export default async function seed() {
   const tx = (id, o) => put(`households/main/transactions/${id}`, { currency: 'USD', fxRate: 4000, date: day, createdAt: Date.now(), ...o });
   await tx('t-salary', { type: 'income', amount: 3000, category: 'Salary', note: 'E2E salary', memberId: uid.owner, member: 'Test Owner', enteredById: uid.owner, enteredBy: 'Test Owner' });
   await tx('t-food', { type: 'expense', amount: 280, category: 'Groceries & Dining', note: 'E2E owner groceries', memberId: uid.owner, member: 'Test Owner', enteredById: uid.owner, enteredBy: 'Test Owner' });
+  await tx('t-course', { type: 'expense', amount: 40, category: 'Kids & Schooling', note: 'E2E evening class', memberId: uid.owner, member: 'Test Owner', enteredById: uid.owner, enteredBy: 'Test Owner' });
   await tx('t-float', { type: 'transfer', amount: 50, category: 'Float / Advance', note: 'E2E float', memberId: uid.drv, member: 'Test Driver', enteredById: uid.owner, enteredBy: 'Test Owner' });
   return { uid, month };
 }

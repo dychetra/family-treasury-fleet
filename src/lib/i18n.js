@@ -238,6 +238,7 @@ const KM = {
   'Fuel & EV Charging': 'ប្រេង និងសាកថ្មរថយន្ត',
   'Car Maintenance': 'ថែទាំរថយន្ត',
   'Kids & Schooling': 'កូន និងការសិក្សា',
+  'Education & Courses': 'ការអប់រំ និងវគ្គសិក្សា',
   'Bills & Utilities': 'វិក្កយបត្រ ទឹក ភ្លើង',
   'Property & Home': 'ផ្ទះ និងអចលនទ្រព្យ',
   'Health': 'សុខភាព',
