@@ -44,3 +44,60 @@ test('photo cleaning: dark spot becomes ink, paper stays white; photo sizes', ()
   assert.equal(targetScale(600), 2); // small photo enlarged
   assert.equal(targetScale(1200), 1);
 });
+
+// ---- the rest of the bill: date, payment, items, category ----
+import { dateIn, paymentIn, itemsIn, categoryFor } from '../src/lib/ocr.js';
+const today = new Date(2026, 10, 29); // 29-Nov-2026
+
+test('reads the date printed on the bill', () => {
+  assert.equal(dateIn(['Date: 28/11/2026 14:05'], today), '2026-11-28'); // day first (Cambodia)
+  assert.equal(dateIn(['05-11-26'], today), '2026-11-05');                // short year
+  assert.equal(dateIn(['2026-11-20 09:12'], today), '2026-11-20');
+  assert.equal(dateIn(['11/27/2026'], today), '2026-11-27');               // US style only when it must be
+  assert.equal(dateIn(['27 Nov 2026'], today), '2026-11-27');
+  assert.equal(dateIn(['Nov 3, 2026'], today), '2026-11-03');
+  assert.equal(dateIn(['2O/11/2O26'], today), '2026-11-20');               // letter O for zero
+  assert.equal(dateIn(['Date 15/12/2026'], today), null);                  // in the future: misread
+  assert.equal(dateIn(['Tel 012 345 678'], today), null);
+});
+
+test('reads how it was paid', () => {
+  assert.equal(paymentIn('Paid by ABA KHQR'), 'ABA');
+  assert.equal(paymentIn('ACLEDA Bank card'), 'ACLEDA');
+  assert.equal(paymentIn('WING payment'), 'Wing');
+  assert.equal(paymentIn('VISA ****1234'), 'Card');
+  assert.equal(paymentIn('Cash 20.00 Change 6.25'), 'Cash');
+  assert.equal(paymentIn('Total 5.00'), null);
+});
+
+test('lists the items, not the totals or tax', () => {
+  const lines = ['TEST MART', 'Date 28/11/2026', 'Iced latte 2.80', 'Croissant x2 3.80', 'Rice 5kg 12,000 R', 'Subtotal 6.60', 'VAT 0.66', 'TOTAL 7.26', 'Cash 10.00'];
+  const items = itemsIn(lines, 7);
+  assert.deepEqual(items.map((i) => i.name), ['Iced latte', 'Croissant x2', 'Rice 5kg']);
+  assert.deepEqual(items.map((i) => i.amount), [2.8, 3.8, 12000]);
+});
+
+test('guesses a category from words on the bill', () => {
+  const cats = ['Groceries & Dining', 'Fuel & EV Charging', 'Health', 'Bills & Utilities', 'Other'];
+  assert.equal(categoryFor('TEST PETROL STATION\nDiesel 20 L', cats), 'Fuel & EV Charging');
+  assert.equal(categoryFor('TEST CAFE\nIced latte', cats), 'Groceries & Dining');
+  assert.equal(categoryFor('TEST PHARMACY', cats), 'Health');
+  assert.equal(categoryFor('EDC electricity bill', cats), 'Bills & Utilities');
+  assert.equal(categoryFor('Parking fee', cats), null); // not in this person's list
+  assert.equal(categoryFor('Something else', cats), null);
+});
+
+test('a whole bill: everything read at once', () => {
+  const r = parseReceipt('TEST CAFE\nDate: 28/11/2026\nIced latte 2.80\nCroissant 1.90\nTOTAL USD 4.70\nPaid by ABA');
+  assert.equal(r.merchant, 'TEST CAFE');
+  assert.equal(r.amount, 4.7);
+  assert.equal(r.currency, 'USD');
+  assert.equal(r.paidWith, 'ABA');
+  assert.equal(r.items.length, 2);
+  assert.match(r.date || '', /^\d{4}-\d{2}-\d{2}$/);
+});
+
+test('items: shop name, reference numbers and unit prices are not items', () => {
+  const lines = ['TEST CAFE 1354', 'Inv No 000123456', 'Iced latte 2.80', 'Croissant 1.90', 'Litres 40.00 x 1.05', 'Water 2500 R', 'Grand Total 4.70'];
+  assert.deepEqual(itemsIn(lines, 6).map((i) => [i.name, i.amount]), [['Iced latte', 2.8], ['Croissant', 1.9], ['Water', 2500]]);
+});

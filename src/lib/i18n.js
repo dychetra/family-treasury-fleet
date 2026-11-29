@@ -693,7 +693,18 @@ const KM = {
   'Not assigned to anyone': 'មិនទាន់កំណត់ជារបស់អ្នកណា',
   'Household opening balance and transfers with no sender': 'សមតុល្យដើមគ្រួសារ និងការផ្ទេរដែលគ្មានអ្នកផ្ញើ',
   'Family total': 'សរុបគ្រួសារ',
-  'Opening cash (USD)': 'សាច់ប្រាក់ដើម (USD)'
+  'Opening cash (USD)': 'សាច់ប្រាក់ដើម (USD)',
+  // Receipt scan: what was read
+  'Shop': 'ហាង',
+  'Tap to enlarge': 'ចុចដើម្បីពង្រីក',
+  'not found': 'រកមិនឃើញ',
+  'Close': 'បិទ',
+  'Items on the bill ({n})': 'មុខទំនិញក្នុងវិក្កយបត្រ ({n})',
+  'What the reader saw': 'អ្វីដែលកម្មវិធីអានបាន',
+  'Check the form below before saving.': 'សូមពិនិត្យទម្រង់ខាងក្រោមមុនរក្សាទុក។',
+  'Choose a photo already taken': 'ជ្រើសរូបថតដែលបានថតរួច',
+  'not on the bill — today used': 'មិនមានក្នុងវិក្កយបត្រ — ប្រើថ្ងៃនេះ',
+  'not on the bill — kept: {name}': 'មិនមានក្នុងវិក្កយបត្រ — រក្សា: {name}'
 };
 
 // Used by the check script (scripts/check-i18n.mjs) to find missing lines.
