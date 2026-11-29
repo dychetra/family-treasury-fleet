@@ -8,6 +8,7 @@ import { Plus, Trash2, ArrowUpCircle, ArrowDownCircle, ArrowRightLeft, ScanLine,
 import { actions } from '../lib/sync.js';
 import { todayLocal, fmtDate, fmtMonth, entryUSD } from '../lib/data.js';
 import { readReceipt, categoryFor } from '../lib/ocr.js';
+import { RELAY_URL, readWithGemini, checkReceipt } from '../lib/receiptAI.js';
 import { smallPhoto } from '../lib/photo.js';
 import { findDuplicate } from '../lib/dupes.js';
 import { t } from '../lib/i18n.js';
@@ -75,6 +76,10 @@ function ScanResult({ r, onClose, onKeep }) {
         </dl>
         <button type="button" onClick={onClose} className="text-slate-500 p-0.5" title={t('Close')}><X className="w-4 h-4" /></button>
       </div>
+      <p className="text-[11px] text-slate-500">{r.source === 'gemini' ? t('Read by Gemini, then checked by the app.') : t('Read on this phone.')}</p>
+      {r.source === 'gemini' && (r.checks?.length
+        ? <ul className="text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5 space-y-0.5">{r.checks.map((c, i) => <li key={i}>⚠ {c}</li>)}</ul>
+        : <p className="text-[11px] text-emerald-300">✓ {t('Checks passed: items add up to the total, date and currency look right.')}</p>)}
       {r.items?.length > 0 && (
         <div className="text-[11px]">
           <p className="text-slate-400 mb-0.5">{t('Items on the bill ({n})', { n: r.items.length })}</p>
@@ -172,6 +177,7 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
     if (!quick) return;
     if (quick.kind === 'scan') { switchType('expense'); fileRef.current?.click(); }
     else if (types.includes(quick.kind)) switchType(quick.kind);
+    if (quick.note) setNote(quick.note.slice(0, 120));
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quick?.n]);
@@ -183,10 +189,20 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
     e.target.value = '';
     if (!file) return;
     clearScan();
-    setOcr({ busy: true, msg: t('Reading receipt… (first scan downloads the reader, needs internet)') });
     try {
-      // readReceipt cleans the photo first (straightens, resizes, removes shadow / fading).
-      const r = await readReceipt(file);
+      // 1st choice: Gemini through the family relay (reads Khmer + English well).
+      // If that is not set up, there is no signal, or it fails: read on the phone.
+      let r = null, fellBack = false;
+      if (RELAY_URL) {
+        setOcr({ busy: true, msg: t('Reading receipt with Gemini…') });
+        try { r = await readWithGemini(file); } catch { fellBack = true; }
+      }
+      if (!r) {
+        setOcr({ busy: true, msg: (fellBack ? t('Gemini not available — reading on the phone instead.') + ' ' : '') + t('Reading receipt… (first scan downloads the reader, needs internet)') });
+        // readReceipt cleans the photo first (straightens, resizes, removes shadow / fading).
+        r = await readReceipt(file);
+      }
+      const checks = r.source === 'gemini' ? checkReceipt(r, todayLocal()) : [];
       if (type !== 'expense') switchType('expense'); // a bill is spending
       if (r.merchant !== 'Scanned receipt' || !note.trim()) setNote(r.merchant);
       if (r.amount != null) setAmount(String(r.amount));
@@ -195,7 +211,8 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
       setDate(r.date && !isLocked(r.date) ? r.date : todayLocal());
       // category: from words on the bill, only if it is one of this person's categories
       const expenseCats = isDriver ? DRIVER_EXPENSE_CATS : EXPENSE_CATS;
-      const cat = categoryFor(r.merchant + '\n' + (r.text || ''), expenseCats);
+      // (Gemini's own guess first, if it is one of this person's categories)
+      const cat = (r.category && expenseCats.includes(r.category) ? r.category : null) || categoryFor(r.merchant + '\n' + (r.text || ''), expenseCats);
       if (cat) setCategory(cat);
       // paid with: one of our accounts with that bank's name, else the plain method
       let pay = null;
@@ -206,11 +223,11 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
       }
       // a small copy to keep with the entry (null if it cannot be made)
       const small = await smallPhoto(file).catch(() => null);
-      setScanned({ photo: URL.createObjectURL(file), small, keep: !!small, ...r, category: cat,
+      setScanned({ photo: URL.createObjectURL(file), small, keep: !!small, ...r, category: cat, checks,
         payLabel: pay ? (pay.startsWith('a:') ? accounts.find((a) => 'a:' + a.id === pay).name : r.paidWith) : null,
         payKept: pay ? '' : paidWithName() }); // not on the bill: say which choice the form kept
       // A weak read (no total, or the reader itself unsure) gets photo tips.
-      const tip = r.amount == null || r.confidence < 60 ? ' ' + t('For a clearer read: lay the receipt flat, in good light, no shadow, and fill the screen with it.') : '';
+      const tip = r.source !== 'gemini' && (r.amount == null || r.confidence < 60) ? ' ' + t('For a clearer read: lay the receipt flat, in good light, no shadow, and fill the screen with it.') : '';
       setOcr({
         busy: false,
         msg: (r.amount != null

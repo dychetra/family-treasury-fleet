@@ -740,7 +740,42 @@ const KM = {
   'Check: difference (should be 0.00)': 'ពិនិត្យ៖ ភាពខុសគ្នា (គួរតែ 0.00)',
   'Float received from {name}': 'ទទួលប្រាក់បម្រុងពី {name}',
   'Float handed to {name}': 'ប្រគល់ប្រាក់បម្រុងឲ្យ {name}',
-  'Float returned to {name}': 'សងប្រាក់បម្រុងវិញឲ្យ {name}'
+  'Float returned to {name}': 'សងប្រាក់បម្រុងវិញឲ្យ {name}',
+  // Receipts read by Gemini, and the app's checks
+  'Reading receipt with Gemini…': 'កំពុងអានវិក្កយបត្រដោយ Gemini…',
+  'Gemini not available — reading on the phone instead.': 'Gemini មិនអាចប្រើបាន — កំពុងអាននៅលើទូរស័ព្ទជំនួស។',
+  'Read by Gemini, then checked by the app.': 'អានដោយ Gemini ហើយពិនិត្យដោយកម្មវិធី។',
+  'Read on this phone.': 'អាននៅលើទូរស័ព្ទនេះ។',
+  'Checks passed: items add up to the total, date and currency look right.': 'ការពិនិត្យត្រឹមត្រូវ៖ មុខទំនិញបូកស្មើសរុប កាលបរិច្ឆេទ និងរូបិយប័ណ្ណត្រឹមត្រូវ។',
+  'This does not look like a receipt.': 'រូបនេះមើលទៅមិនមែនជាវិក្កយបត្រទេ។',
+  'No total found — please type the amount.': 'រកមិនឃើញសរុប — សូមវាយចំនួនទឹកប្រាក់។',
+  'Items add up to {sum}, but the total says {total} (difference {diff}). Check both.': 'មុខទំនិញបូកបាន {sum} ប៉ុន្តែសរុបសរសេរ {total} (ខុសគ្នា {diff})។ សូមពិនិត្យទាំងពីរ។',
+  'The date on the bill ({date}) is in the future — check it.': 'កាលបរិច្ឆេទលើវិក្កយបត្រ ({date}) នៅថ្ងៃអនាគត — សូមពិនិត្យ។',
+  'The bill is more than a year old ({date}) — check the date.': 'វិក្កយបត្រចាស់ជាងមួយឆ្នាំ ({date}) — សូមពិនិត្យកាលបរិច្ឆេទ។',
+  'The total looks small or has cents for riel — is it really in riel?': 'សរុបតូចពេក ឬមានសេនសម្រាប់រៀល — ពិតជារៀលមែនទេ?',
+  'The total is large for dollars — is it really in USD, not riel?': 'សរុបធំពេកសម្រាប់ដុល្លារ — ពិតជា USD មែនទេ មិនមែនរៀល?',
+  'Currency not shown — please choose USD or KHR.': 'មិនបង្ហាញរូបិយប័ណ្ណ — សូមជ្រើស USD ឬ KHR។',
+  'Reader note: {note}': 'កំណត់សម្គាល់ពីកម្មវិធីអាន៖ {note}',
+  // The "to buy" list
+  'To buy': 'ត្រូវទិញ',
+  'To buy ({n})': 'ត្រូវទិញ ({n})',
+  'To buy ({n}): {list}': 'ត្រូវទិញ ({n})៖ {list}',
+  'Add something to buy': 'បន្ថែមរបស់ត្រូវទិញ',
+  'What to buy? (e.g. rice, baby milk)': 'ទិញអ្វី? (ឧ. អង្ករ ទឹកដោះគោកូនតូច)',
+  'How much': 'ចំនួន',
+  'Add to the list': 'បន្ថែមក្នុងបញ្ជី',
+  'Nothing to buy. Add things when you think of them, at home.': 'គ្មានអ្វីត្រូវទិញទេ។ បន្ថែមរបស់ពេលនឹកឃើញ នៅផ្ទះ។',
+  'Mark bought': 'សម្គាល់ថាបានទិញ',
+  'Not bought yet': 'មិនទាន់ទិញ',
+  'added by {name}': 'បន្ថែមដោយ {name}',
+  'Bought ({n})': 'បានទិញ ({n})',
+  'Log spending for today’s items': 'កត់ចំណាយសម្រាប់របស់ទិញថ្ងៃនេះ',
+  'Clear bought': 'លុបរបស់បានទិញ',
+  'Remove {n} bought items from the list?': 'លុបរបស់បានទិញចំនួន {n} ចេញពីបញ្ជីឬ?',
+  'Market': 'ផ្សារ',
+  'Supermarket': 'ផ្សារទំនើប',
+  'Pharmacy': 'ឱសថស្ថាន',
+  'Hardware': 'ហាងគ្រឿងសំណង់'
 };
 
 // Used by the check script (scripts/check-i18n.mjs) to find missing lines.

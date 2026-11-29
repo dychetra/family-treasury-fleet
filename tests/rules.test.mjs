@@ -359,3 +359,19 @@ test('receipt photos: saved with the entry, seen only by who sees the entry', as
   await assertSucceeds(del.commit());
   await assertFails(deleteDoc(doc(d, H, 'receipts/r3'))); // not theirs
 });
+
+// ---------- the "to buy" list ----------
+test('to-buy list: everyone adds in their own name and ticks; only the adder or a manager deletes', async () => {
+  const d = driver(), k = coadmin();
+  await assertSucceeds(setDoc(doc(d, H, 'shopping/s1'), { item: 'Rice 5 kg', done: false, addedById: 'drv', addedBy: 'Drv', at: 1 }));
+  await assertFails(setDoc(doc(d, H, 'shopping/s2'), { item: 'Milk', done: false, addedById: 'owner', at: 1 }));   // not in someone else's name
+  await assertFails(setDoc(doc(d, H, 'shopping/s3'), { item: '', done: false, addedById: 'drv', at: 1 }));         // empty
+  await assertSucceeds(getDoc(doc(k, H, 'shopping/s1')));                                                         // the family sees it
+  await assertSucceeds(updateDoc(doc(k, H, 'shopping/s1'), { done: true, doneById: 'kam', doneBy: 'Kam' }));       // anyone ticks it off
+  await assertFails(updateDoc(doc(k, H, 'shopping/s1'), { addedById: 'kam' }));                                    // who added it is fixed
+  await assertFails(getDoc(doc(stranger(), H, 'shopping/s1')));
+  await assertSucceeds(setDoc(doc(k, H, 'shopping/s4'), { item: 'Soap', done: false, addedById: 'kam', at: 1 }));
+  await assertFails(deleteDoc(doc(d, H, 'shopping/s4')));                                                         // not the driver's
+  await assertSucceeds(deleteDoc(doc(d, H, 'shopping/s1')));                                                      // their own
+  await assertSucceeds(deleteDoc(doc(owner(), H, 'shopping/s4')));                                                // a manager
+});

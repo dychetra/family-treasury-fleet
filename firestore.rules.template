@@ -212,6 +212,25 @@ service cloud.firestore {
           || (isMember(h) && resource.data.createdById == request.auth.uid);
       }
 
+      // ---------- the family's "to buy" list ----------
+      // Everyone sees it and may add (in their own name) or tick things off.
+      // Nobody can change who added an item; the person who added it, or a
+      // manager, may delete it.
+      match /shopping/{id} {
+        function validItem(d) {
+          return d.item is string && d.item.size() > 0 && d.item.size() <= 80
+            && d.done is bool && d.addedById is string;
+        }
+        allow read: if isMember(h);
+        allow create: if isMember(h) && validItem(request.resource.data)
+          && request.resource.data.addedById == request.auth.uid
+          && request.resource.data.done == false;
+        allow update: if isMember(h) && validItem(request.resource.data)
+          && request.resource.data.addedById == resource.data.addedById;
+        allow delete: if isManager(h)
+          || (isMember(h) && resource.data.addedById == request.auth.uid);
+      }
+
       // ---------- family birthdays ----------
       // Everyone in the family sees them (for the calendar and reminders);
       // only the Admin or Co-Admin can add, change or remove one.

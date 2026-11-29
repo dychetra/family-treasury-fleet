@@ -15,7 +15,8 @@
     "test:receipt": "node --test tests/receipt.test.mjs",
     "test:balances": "node --test tests/balances.test.mjs",
     "test:dupes": "node --test tests/dupes.test.mjs",
-    "test:statement": "node --test tests/statement.test.mjs tests/budgetAlerts.test.mjs"
+    "test:statement": "node --test tests/statement.test.mjs tests/budgetAlerts.test.mjs",
+    "test:gemini": "node --test tests/receiptCheck.test.mjs relay/test.mjs"
   },
   "dependencies": {
     "@thyrith/momentkh": "^3.0.3",

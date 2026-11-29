@@ -61,6 +61,9 @@ jobs:
       - name: Statement and budget alert tests
         run: npm run test:statement
 
+      - name: Gemini relay and receipt check tests
+        run: npm run test:gemini
+
       - name: Backup lock tests
         working-directory: backup
         run: npm ci && npm test
