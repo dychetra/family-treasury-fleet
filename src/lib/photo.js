@@ -11,12 +11,14 @@
 // =====================================================================
 export const MAX_PHOTO_CHARS = 180000; // the data text of the photo (~130 KB of picture)
 
-export async function smallPhoto(file) {
+// Options (for the copy sent to Gemini, which needs more detail):
+// maxSide, maxChars and the qualities to try, best first.
+export async function smallPhoto(file, { maxSide = 1000, maxChars = MAX_PHOTO_CHARS, qualities = [0.7, 0.55, 0.4] } = {}) {
   // Right way up (from the camera's own record), where the browser can do it.
   let img;
   try { img = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
   catch { img = await createImageBitmap(file); }
-  let scale = Math.min(1, 1000 / Math.max(img.width, img.height));
+  let scale = Math.min(1, maxSide / Math.max(img.width, img.height));
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   for (let round = 0; round < 6; round++) {
@@ -25,9 +27,9 @@ export async function smallPhoto(file) {
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    for (const q of [0.7, 0.55, 0.4]) {
+    for (const q of qualities) {
       const url = canvas.toDataURL('image/jpeg', q);
-      if (url.length <= MAX_PHOTO_CHARS) return url;
+      if (url.length <= maxChars) return url;
     }
     scale *= 0.75; // still too big: make it smaller and try again
   }

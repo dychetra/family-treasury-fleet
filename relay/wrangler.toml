@@ -1,0 +1,10 @@
+# Cloudflare Worker settings for the receipt relay (see README.md).
+# The Gemini key is NOT here: it is added as a secret in Cloudflare.
+name = "family-receipts"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+FIREBASE_PROJECT = "family-1354-app-bb937"
+ALLOWED_ORIGINS = "https://1354.gechheng.shop,https://family-1354-app-bb937.web.app,https://family-1354-app-bb937.firebaseapp.com"
+GEMINI_MODEL = "gemini-3.6-flash"

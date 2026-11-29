@@ -15,7 +15,7 @@
 // Dates, money and old-data upgrade: lib/data.js. Receipt reading: lib/ocr.js.
 // =====================================================================
 import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
-import { Wallet, Car, Shield, TrendingUp, Home, Plane, Camera, CheckCircle2, AlertTriangle, Users, Settings, Building2, CloudOff, CalendarDays, BarChart3, Scale, ListChecks, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Wallet, Car, Shield, TrendingUp, Home, Plane, Camera, CheckCircle2, AlertTriangle, Users, Settings, Building2, CloudOff, CalendarDays, BarChart3, Scale, ListChecks, ChevronLeft, ChevronRight, ShoppingCart } from 'lucide-react';
 import { auth } from './lib/firebase.js';
 import { useAuthUser, useMembership, useHousehold, actions, onSyncError } from './lib/sync.js';
 import { tabsFor, thisMonth, todayLocal, fmtDate, fmtMonth, daysUntil, entryUSD } from './lib/data.js';
@@ -35,12 +35,13 @@ const HistoryTab = pick(loadHistory, 'HistoryTab');
 const ChangeHistory = pick(loadHistory, 'ChangeHistory');
 const FloatStatement = pick(loadHistory, 'FloatStatement');
 const CalendarTab = pick(() => import('./screens/Calendar.jsx'), 'CalendarTab');
+const ShoppingTab = pick(() => import('./screens/Shopping.jsx'), 'ShoppingTab');
 const NetWorthTab = pick(() => import('./screens/NetWorth.jsx'), 'NetWorthTab');
 const SettingsTab = pick(() => import('./screens/Settings.jsx'), 'SettingsTab');
 const UsersTab = pick(() => import('./screens/Users.jsx'), 'UsersTab');
 const VaultTab = pick(() => import('./screens/Vault.jsx'), 'VaultTab');
 import { Card, Centered, Notice, OpenAlert, Panel, TodayBadge, TAB_LABELS, signOut } from './ui/shared.jsx';
-import { BalanceCard, BudgetAlertStrip, PeopleBalances, ServiceGrid, RecentList, BottomBar, MoreScreen, Avatar } from './screens/Home.jsx';
+import { BalanceCard, BudgetAlertStrip, ToBuyStrip, PeopleBalances, ServiceGrid, RecentList, BottomBar, MoreScreen, Avatar } from './screens/Home.jsx';
 
 // Screens that show one chosen month (they get the ‹ month › switcher).
 const MONTH_TABS = ['spending', 'history', 'calendar', 'networth'];
@@ -147,7 +148,7 @@ function Main(props) {
   // A quick action from Home (expense / income / scan / transfer) opens the
   // entry form already set up for it. n changes on every tap.
   const [quick, setQuick] = useState(null);
-  const doQuick = (kind) => { setEditTx(null); setQuick({ kind, n: Date.now() }); setTab('spending'); };
+  const doQuick = (kind, note = '') => { setEditTx(null); setQuick({ kind, note, n: Date.now() }); setTab('spending'); };
   const types = isDriver ? ['expense', 'transfer'] : ['income', 'expense', 'transfer'];
   const recent = useMemo(() => [...visible]
     .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 5), [visible]);
@@ -220,6 +221,7 @@ function Main(props) {
   const nav = [
     { id: 'spending', label: 'Income & Spending', icon: Wallet },
     { id: 'history', label: 'History & Search', icon: BarChart3 },
+    { id: 'shopping', label: 'To buy', icon: ShoppingCart },
     { id: 'calendar', label: 'Calendar & Day Plan', icon: CalendarDays },
     { id: 'fleet', label: 'Fleet & Road Tax', icon: Car },
     { id: 'insurance', label: 'Insurance', icon: Shield },
@@ -305,6 +307,7 @@ function Main(props) {
         <div className="max-w-3xl mx-auto px-4 pt-4 space-y-4">
           <BalanceCard {...{ figures, isDriver, month, setMonth, displayCurrency, setDisplayCurrency, formatMoney, types, view, setView }} canSwitch={canManage} onQuick={doQuick} />
           {people && <PeopleBalances {...people} formatMoney={formatMoney} />}
+          <ToBuyStrip list={data.shopping} onOpen={() => setTab('shopping')} />
           {canManage && <BudgetAlertStrip alerts={alerts} formatMoney={formatMoney} onOpen={openBudgets} />}
           <ServiceGrid nav={nav} go={setTab} />
           {isAdmin ? (
@@ -424,6 +427,7 @@ function Main(props) {
           </div>
         )}
 
+        {tab === 'shopping' && <ShoppingTab data={data} currentUser={currentUser} canManage={canManage} onLogSpending={(note) => doQuick('expense', note)} />}
         {tab === 'calendar' && <CalendarTab month={month} data={data} currentUser={currentUser} canManage={canManage} />}
         {tab === 'vault' && <VaultTab {...props} />}
         {tab === 'users' && isAdmin && <UsersTab {...props} />}

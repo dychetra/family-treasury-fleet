@@ -27,7 +27,7 @@ export const PAY_METHODS = ['Cash', 'ABA', 'ACLEDA', 'Wing', 'Card'];
 
 // Tab names (English keys; t() shows them in the chosen language).
 export const TAB_LABELS = {
-  spending: 'Income & Spending', history: 'History & Search', calendar: 'Calendar & Day Plan', fleet: 'Fleet & Road Tax', insurance: 'Insurance', investments: 'Investments',
+  spending: 'Income & Spending', shopping: 'To buy', history: 'History & Search', calendar: 'Calendar & Day Plan', fleet: 'Fleet & Road Tax', insurance: 'Insurance', investments: 'Investments',
   networth: 'Net Worth', property: 'Property & Trips', vault: 'Documents', users: 'Users & Roles', settings: 'Settings & Backup'
 };
 
@@ -157,6 +157,9 @@ export function OpenAlert({ data, currentUser, onGo }) {
     if (n !== null) items.push({ tone: 'text-amber-300', go: 'insurance', text: '🛡️ ' + t(n < 0 ? 'Insurance for {name} ended on {date} — renew now.' : 'Insurance for {name} renews on {date}.',
       { name: p.asset, date: fmtDate(p.renewal) }) });
   }
+  // The "to buy" list: a reminder of what is waiting.
+  const toBuy = (data.shopping || []).filter((x) => !x.done);
+  if (toBuy.length) items.push({ tone: 'text-orange-300', go: 'shopping', text: '🛒 ' + t('To buy ({n}): {list}', { n: toBuy.length, list: toBuy.slice(0, 5).map((x) => x.item).join(', ') + (toBuy.length > 5 ? '…' : '') }) });
   // Monthly backup (Admin only) until this month's backup has been downloaded.
   if (currentUser.role === 'Admin' && !(data.lastBackup || '').startsWith(today.slice(0, 7))) {
     items.push({ tone: 'text-sky-300', go: 'settings', text: '💾 ' + t("Download this month's backup (Settings & Backup).") });

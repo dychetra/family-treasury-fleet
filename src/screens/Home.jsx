@@ -18,7 +18,7 @@ import { InstallButton, signOut } from '../ui/shared.jsx';
 
 // One colour per service tile (each item its own colour, as asked).
 const TILE_COLOURS = {
-  spending: 'bg-emerald-500/15 text-emerald-300', history: 'bg-sky-500/15 text-sky-300', calendar: 'bg-violet-500/15 text-violet-300',
+  spending: 'bg-emerald-500/15 text-emerald-300', history: 'bg-sky-500/15 text-sky-300', calendar: 'bg-violet-500/15 text-violet-300', shopping: 'bg-orange-500/15 text-orange-300',
   fleet: 'bg-amber-500/15 text-amber-300', insurance: 'bg-rose-500/15 text-rose-300', investments: 'bg-lime-500/15 text-lime-300',
   networth: 'bg-cyan-500/15 text-cyan-300', property: 'bg-orange-500/15 text-orange-300', vault: 'bg-fuchsia-500/15 text-fuchsia-300',
   users: 'bg-indigo-500/15 text-indigo-300', settings: 'bg-slate-500/20 text-slate-300'
@@ -143,6 +143,18 @@ export function PeopleBalances({ people, family, unassigned, formatMoney }) {
         </li>
       </ul>
     </section>
+  );
+}
+
+// ---------- reminder: what is waiting on the "to buy" list ----------
+export function ToBuyStrip({ list, onOpen }) {
+  const open = (list || []).filter((x) => !x.done);
+  if (!open.length) return null;
+  return (
+    <button type="button" onClick={onOpen} className="w-full text-left bg-orange-500/10 border border-orange-500/30 rounded-3xl px-4 py-3">
+      <p className="text-sm font-semibold text-orange-200">🛒 {t('To buy ({n})', { n: open.length })}</p>
+      <p className="text-xs text-orange-100/80 truncate">{open.slice(0, 6).map((x) => x.item).join(' · ')}</p>
+    </button>
   );
 }
 
