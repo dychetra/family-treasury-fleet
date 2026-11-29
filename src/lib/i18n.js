@@ -669,7 +669,20 @@ const KM = {
   '— not matched —': '— មិនបានផ្គូផ្គង —',
   'Importing…': 'កំពុងនាំចូល…',
   'Import': 'នាំចូល',
-  'Language': 'ភាសា'
+  'Language': 'ភាសា',
+  // Home screen (bank-style layout)
+  'Hello, {name}': 'សួស្តី {name}',
+  'Back': 'ថយក្រោយ',
+  'More': 'ច្រើនទៀត',
+  'Home': 'ទំព័រដើម',
+  'Ledger': 'បញ្ជី',
+  'Calendar': 'ប្រតិទិន',
+  'Drivers hold {amount}': 'អ្នកបើកបរកាន់ {amount}',
+  'Services': 'សេវាកម្ម',
+  'Recent entries': 'កំណត់ត្រាថ្មីៗ',
+  'See all': 'មើលទាំងអស់',
+  'No entries yet.': 'មិនទាន់មានកំណត់ត្រានៅឡើយ។',
+  'Tap to change': 'ចុចដើម្បីប្តូរ'
 };
 
 // Used by the check script (scripts/check-i18n.mjs) to find missing lines.
