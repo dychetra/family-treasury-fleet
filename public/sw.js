@@ -4,7 +4,7 @@
 // icons). Family data is NOT stored here — Firestore keeps its own offline
 // copy and syncs it. Change VERSION to force phones to refresh the files.
 // =====================================================================
-const VERSION = 'ftf-v3';
+const VERSION = 'ftf-v4';
 const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 
 // Install: save the basic app files AND the built script/style files the

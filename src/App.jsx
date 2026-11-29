@@ -15,10 +15,10 @@
 // Dates, money and old-data upgrade: lib/data.js. Receipt reading: lib/ocr.js.
 // =====================================================================
 import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
-import { Wallet, Car, Shield, TrendingUp, Home, Plane, Camera, CheckCircle2, AlertTriangle, LogOut, Users, Settings, Building2, CloudOff, CalendarDays, BarChart3, Scale, ListChecks } from 'lucide-react';
+import { Wallet, Car, Shield, TrendingUp, Home, Plane, Camera, CheckCircle2, AlertTriangle, Users, Settings, Building2, CloudOff, CalendarDays, BarChart3, Scale, ListChecks, ChevronLeft } from 'lucide-react';
 import { auth } from './lib/firebase.js';
 import { useAuthUser, useMembership, useHousehold, actions, onSyncError } from './lib/sync.js';
-import { tabsFor, thisMonth, fmtDate, fmtMonth, daysUntil, entryUSD } from './lib/data.js';
+import { tabsFor, thisMonth, fmtDate, daysUntil, entryUSD } from './lib/data.js';
 import { t, useLang } from './lib/i18n.js';
 import RecordList from './components/RecordList.jsx';
 import { useHidden, MASK, useLockMinutes, useIdleSignOut } from './lib/privacy.js';
@@ -37,7 +37,8 @@ const NetWorthTab = pick(() => import('./screens/NetWorth.jsx'), 'NetWorthTab');
 const SettingsTab = pick(() => import('./screens/Settings.jsx'), 'SettingsTab');
 const UsersTab = pick(() => import('./screens/Users.jsx'), 'UsersTab');
 const VaultTab = pick(() => import('./screens/Vault.jsx'), 'VaultTab');
-import { Card, Centered, InstallButton, LangSwitch, Notice, OpenAlert, Panel, PrivacyButtons, TodayBadge, signOut } from './ui/shared.jsx';
+import { Card, Centered, Notice, OpenAlert, Panel, TodayBadge, TAB_LABELS, signOut } from './ui/shared.jsx';
+import { BalanceCard, ServiceGrid, RecentList, BottomBar, MoreScreen, Avatar } from './screens/Home.jsx';
 
 export default function App() {
   // Step 1: who is signed in? Step 2: are they in the household?
@@ -60,7 +61,22 @@ function SignedIn({ member }) {
   const [notice, setNotice] = useState('');
   useEffect(() => onSyncError(setNotice), []);
 
-  const [tab, setTab] = useState('spending');
+  // 'home' and 'more' are open to everyone; the other tabs depend on the role.
+  const [tab, setTabState] = useState('home');
+  // Changing screen adds a step to the browser history, so the phone's
+  // Back button returns to the previous screen instead of leaving the app.
+  const setTab = (id) => {
+    if (id === tab) return;
+    window.history.pushState({ tab: id }, '');
+    setTabState(id);
+    window.scrollTo(0, 0);
+  };
+  useEffect(() => {
+    window.history.replaceState({ tab: 'home' }, '');
+    const back = (e) => setTabState(e.state?.tab || 'home');
+    window.addEventListener('popstate', back);
+    return () => window.removeEventListener('popstate', back);
+  }, []);
   const [displayCurrency, setDisplayCurrency] = useState('USD');
   const [month, setMonth] = useState(thisMonth());
   // Privacy on this phone: hide amounts, and sign out after X idle minutes.
@@ -75,7 +91,7 @@ function SignedIn({ member }) {
 
   // If the current tab isn't allowed for this role, fall back to the first allowed one.
   useEffect(() => {
-    if (!tabsFor(member).includes(tab)) setTab(tabsFor(member)[0]);
+    if (tab !== 'home' && tab !== 'more' && !tabsFor(member).includes(tab)) setTabState('home');
   }, [member, tab]);
 
   const formatMoney = (usd) => {
@@ -118,6 +134,13 @@ function Main(props) {
   const canEditTx = (x) => !isLocked(x.date) && (canManage
     || (x.enteredById === currentUser.id && x.memberId === currentUser.id && typeof x.createdAt === 'number' && Date.now() - x.createdAt < 86400000));
   const startEdit = (x) => { setMonth((x.date || '').slice(0, 7) || month); setEditTx(x); setTab('spending'); };
+  // A quick action from Home (expense / income / scan / transfer) opens the
+  // entry form already set up for it. n changes on every tap.
+  const [quick, setQuick] = useState(null);
+  const doQuick = (kind) => { setEditTx(null); setQuick({ kind, n: Date.now() }); setTab('spending'); };
+  const types = isDriver ? ['expense', 'transfer'] : ['income', 'expense', 'transfer'];
+  const recent = useMemo(() => [...visible]
+    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 5), [visible]);
 
   const usd = (t) => entryUSD(t, data.fxRate);
   const inMonth = (t) => (t.date || '').slice(0, 7) === month;
@@ -176,38 +199,31 @@ function Main(props) {
   ].filter((n) => tabsFor(currentUser).includes(n.id));
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 pb-16">
+    <div className="min-h-screen bg-slate-950 text-slate-100 pb-28">
       <OpenAlert data={data} currentUser={currentUser} onGo={setTab} />
-      {/* ---------- header ---------- */}
-      <header className="sticky top-0 z-30 bg-slate-900/90 backdrop-blur border-b border-slate-800">
-        <div className="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-bold">1354</div>
-            <div>
-              <h1 className="font-bold text-base sm:text-lg">{t('Family Treasury & Fleet')}</h1>
-              <p className="text-xs text-slate-400">{currentUser.name} · {t(currentUser.role)}{currentUser.vehiclePlate ? ' · ' + currentUser.vehiclePlate : ''}</p>
-              <TodayBadge onOpen={() => setTab('calendar')} birthdays={data.birthdays} />
+      {/* ---------- header: greeting on Home, back arrow + title elsewhere ---------- */}
+      <header className="sticky top-0 z-30 bg-slate-950/90 backdrop-blur border-b border-slate-900">
+        <div className={(tab === 'home' || tab === 'more' ? 'max-w-3xl' : 'max-w-6xl') + ' mx-auto px-4 py-3 flex items-center justify-between gap-3'}>
+          {tab === 'home' ? (
+            <div className="flex items-center gap-3 min-w-0">
+              <Avatar name={currentUser.name} />
+              <div className="min-w-0">
+                <p className="text-[11px] text-slate-400">{t('Family Treasury & Fleet')}</p>
+                <h1 className="font-semibold text-sm truncate">{t('Hello, {name}', { name: currentUser.name })}</h1>
+                <TodayBadge onOpen={() => setTab('calendar')} birthdays={data.birthdays} />
+              </div>
             </div>
-          </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)}
-              className="bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-xs" title={t('Month shown')} />
-            <div className="flex items-center bg-slate-800 rounded-lg p-1 border border-slate-700 text-xs">
-              {['USD', 'KHR'].map((c) => (
-                <button key={c} onClick={() => setDisplayCurrency(c)}
-                  className={'px-2.5 py-1 rounded-md font-medium ' + (displayCurrency === c ? 'bg-emerald-500 text-slate-950' : 'text-slate-300')}>
-                  {c}
-                </button>
-              ))}
+          ) : (
+            <div className="flex items-center gap-2 min-w-0">
+              <button type="button" onClick={() => window.history.back()} className="p-1.5 -ml-1.5 rounded-full bg-slate-900 border border-slate-800" title={t('Back')}>
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+              <h1 className="font-semibold text-base truncate">{tab === 'more' ? t('More') : t(TAB_LABELS[tab] || '')}</h1>
             </div>
-            <PrivacyButtons />
-            <InstallButton />
-            <LangSwitch />
-            <button onClick={signOut} className="flex items-center gap-1.5 text-xs bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg">
-              <LogOut className="w-3.5 h-3.5 text-rose-400" /> {t('Sign out')}
-            </button>
-          </div>
+          )}
+          <div className="h-9 w-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-bold text-[11px] shrink-0">1354</div>
         </div>
+      </header>
         {taxDueSoon.length > 0 && (
           <div className="bg-amber-500/15 border-t border-amber-500/30 px-4 py-2 text-xs text-amber-200">
             <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
@@ -225,7 +241,6 @@ function Main(props) {
             </div>
           </div>
         )}
-      </header>
 
       {offline && (
         <div className="bg-slate-800 border-b border-slate-700 px-4 py-1.5 text-xs text-slate-300 flex items-center justify-center gap-2">
@@ -238,38 +253,27 @@ function Main(props) {
         </div>
       )}
 
-      {/* ---------- summary cards for the chosen month ---------- */}
-      <section className="max-w-6xl mx-auto px-4 pt-5 grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card label={t(isDriver ? 'Money in — {month}' : 'Income — {month}', { month: fmtMonth(month) })} value={formatMoney(figures.monthIn)} tone="text-emerald-400"
-          sub={isDriver ? t('Floats received + other income') : data.monthlyIncomeUSD ? t('Expected {amount}/mo', { amount: formatMoney(data.monthlyIncomeUSD) }) : t('Set expected income in Settings')} />
-        <Card label={t('Spending — {month}', { month: fmtMonth(month) })} value={formatMoney(figures.monthOut)} tone="text-rose-400" sub={t('{n} expense entries', { n: figures.count })} />
-        <Card label={isDriver ? t('Float left (to month end)') : t('Cash balance (to month end)')} value={formatMoney(figures.balance)}
-          tone={figures.balance >= 0 ? 'text-sky-400' : 'text-amber-400'}
-          sub={isDriver ? t('Received minus spent and returned') : t('Opening + income − spending') + (figures.floatHeld ? t(' · drivers hold {amount}', { amount: formatMoney(figures.floatHeld) }) : '')} />
-        {isAdmin ? (
-          <Card label={t('Investments')} value={formatMoney(totalPortfolio)} sub={t('{n} holdings', { n: data.investments.length })} />
-        ) : isDriver ? (
-          <Card label={t('Assigned vehicle')} value={currentUser.vehiclePlate || '—'} sub={myCar ? myCar.model : t('Not in Fleet list')} />
-        ) : (
-          <Card label={t('Annual insurance')} value={formatMoney(annualInsurance)} sub={t('{amount}/mo to set aside', { amount: formatMoney(annualInsurance / 12) })} />
-        )}
-      </section>
-
-      {isAdmin && <SetupChecklist data={data} setTab={setTab} />}
-
-      {/* ---------- tabs ---------- */}
-      <nav className="max-w-6xl mx-auto px-4 mt-5 flex gap-2 overflow-x-auto pb-2">
-        {nav.map(({ id, label, icon: Icon }) => (
-          <button key={id} onClick={() => setTab(id)}
-            className={'flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium whitespace-nowrap border ' + (tab === id ? 'bg-emerald-500 text-slate-950 border-emerald-400' : 'bg-slate-900 text-slate-300 border-slate-800')}>
-            <Icon className="w-4 h-4" /> {t(label)}
-          </button>
-        ))}
-      </nav>
+      {/* ---------- Home: balance card, quick actions, services, latest entries ---------- */}
+      {tab === 'home' && (
+        <div className="max-w-3xl mx-auto px-4 pt-4 space-y-4">
+          <BalanceCard {...{ figures, isDriver, month, setMonth, displayCurrency, setDisplayCurrency, formatMoney, types }} onQuick={doQuick} />
+          <ServiceGrid nav={nav} go={setTab} />
+          {isAdmin ? (
+            <Card label={t('Investments')} value={formatMoney(totalPortfolio)} sub={t('{n} holdings', { n: data.investments.length })} />
+          ) : isDriver ? (
+            <Card label={t('Assigned vehicle')} value={currentUser.vehiclePlate || '—'} sub={myCar ? myCar.model : t('Not in Fleet list')} />
+          ) : (
+            <Card label={t('Annual insurance')} value={formatMoney(annualInsurance)} sub={t('{amount}/mo to set aside', { amount: formatMoney(annualInsurance / 12) })} />
+          )}
+          <RecentList rows={recent} data={data} isDriver={isDriver} formatMoney={formatMoney} go={setTab} />
+          {isAdmin && <SetupChecklist data={data} setTab={setTab} />}
+        </div>
+      )}
+      {tab === 'more' && <div className="px-4 pt-4"><MoreScreen nav={nav} go={setTab} currentUser={currentUser} /></div>}
 
       <main className="max-w-6xl mx-auto px-4 mt-4">
         <Suspense fallback={<p className="text-xs text-slate-500 py-6 text-center">{t('Loading…')}</p>}>
-        {tab === 'spending' && <SpendingTab {...props} visible={visible} inMonth={inMonth} editTx={editTx} setEditTx={setEditTx} canEditTx={canEditTx} isLocked={isLocked} />}
+        {tab === 'spending' && <SpendingTab {...props} quick={quick} visible={visible} inMonth={inMonth} editTx={editTx} setEditTx={setEditTx} canEditTx={canEditTx} isLocked={isLocked} />}
         {tab === 'spending' && canManage && <BudgetPanel {...props} visible={visible} inMonth={inMonth} />}
         {tab === 'spending' && canManage && <AccountsPanel data={data} month={month} currentUser={currentUser} isLocked={isLocked} />}
         {tab === 'spending' && canManage && <MonthClosePanel data={data} month={month} currentUser={currentUser} isAdmin={isAdmin} />}
@@ -377,6 +381,7 @@ function Main(props) {
         {tab === 'settings' && isAdmin && <SettingsTab {...props} />}
         </Suspense>
       </main>
+      <BottomBar tab={tab} go={setTab} onAdd={() => doQuick('expense')} />
     </div>
   );
 }
@@ -459,8 +464,8 @@ function SetupChecklist({ data, setTab }) {
   if (left === 0) return null;
   const toggle = () => { localStorage.setItem('family_1354_setup_hidden', hidden ? '0' : '1'); setHidden(!hidden); };
   return (
-    <section className="max-w-6xl mx-auto px-4 pt-4">
-      <div className="bg-slate-900 border border-emerald-500/30 rounded-2xl p-4 space-y-2">
+    <section>
+      <div className="bg-slate-900 border border-emerald-500/30 rounded-3xl p-4 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-semibold text-sm flex items-center gap-2"><ListChecks className="w-4 h-4 text-emerald-400" />
             {t('Getting started: {done} of {total} done', { done: items.length - left, total: items.length })}</h2>

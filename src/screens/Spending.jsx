@@ -21,7 +21,7 @@ import { DRIVER_EXPENSE_CATS, EXPENSE_CATS, INCOME_CATS, PAY_METHODS, TRANSFER_C
 // Three entry types: Income, Expense, and Transfer (a float given to a
 // family member, which moves money but is not income or spending).
 // =====================================================================
-export function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMoney, visible, inMonth, editTx, setEditTx, canEditTx, isLocked }) {
+export function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMoney, visible, inMonth, editTx, setEditTx, canEditTx, isLocked, quick }) {
   const types = isDriver ? ['expense', 'transfer'] : ['income', 'expense', 'transfer'];
   const [type, setType] = useState('expense');
   const [note, setNote] = useState('');
@@ -73,6 +73,16 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
     setCategory(ty === 'income' ? INCOME_CATS[0] : ty === 'expense' ? (isDriver ? DRIVER_EXPENSE_CATS : EXPENSE_CATS)[0] : TRANSFER_CAT);
   };
 
+  // A quick action from Home: pick the entry type (or open the camera for
+  // a receipt) and bring the form into view.
+  const fileRef = React.useRef(null);
+  useEffect(() => {
+    if (!quick) return;
+    if (quick.kind === 'scan') { switchType('expense'); fileRef.current?.click(); }
+    else if (types.includes(quick.kind)) switchType(quick.kind);
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quick?.n]);
   // Read a receipt photo. Only fills the amount when a "Total" line is found.
   const scan = async (e) => {
     const file = e.target.files?.[0];
@@ -159,7 +169,7 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
           </h2>
           <label className="cursor-pointer inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30">
             <ScanLine className="w-3.5 h-3.5" /> {ocr.busy ? t('Reading…') : t('Scan receipt')}
-            <input type="file" accept="image/*" onChange={scan} disabled={ocr.busy} className="hidden" />
+            <input ref={fileRef} type="file" accept="image/*" onChange={scan} disabled={ocr.busy} className="hidden" />
           </label>
         </div>
         {ocr.msg && <p className="text-[11px] text-sky-300 bg-sky-500/10 border border-sky-500/20 rounded-lg px-2.5 py-1.5">{ocr.msg}</p>}
