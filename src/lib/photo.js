@@ -11,7 +11,7 @@
 // =====================================================================
 export const MAX_PHOTO_CHARS = 180000; // the data text of the photo (~130 KB of picture)
 
-// Options (for the copy sent to Gemini, which needs more detail):
+// Options (for the copy sent to Claude, which needs more detail):
 // maxSide, maxChars and the qualities to try, best first.
 export async function smallPhoto(file, { maxSide = 1000, maxChars = MAX_PHOTO_CHARS, qualities = [0.7, 0.55, 0.4] } = {}) {
   // Right way up (from the camera's own record), where the browser can do it.

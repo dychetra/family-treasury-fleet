@@ -1,17 +1,17 @@
 // =====================================================================
-// receiptAI.js — reading a receipt with Gemini (through the family's
+// receiptAI.js — reading a receipt with Claude (through the family's
 // relay, see relay/worker.js), and CHECKING what comes back.
 //
-// Gemini reads Khmer and English and copes with poor photos far better
+// Claude reads Khmer and English and copes with poor photos far better
 // than the reader on the phone, but it can still misread. So the app
 // checks the answer before anyone relies on it:
 //   * do the items (plus tax, less discount) add up to the total?
 //   * is the date in the future, or more than a year old?
 //   * does the currency fit the amounts (riel has no cents; a $25,000
 //     coffee is probably riel)?
-//   * did Gemini say anything was unclear, or that it is not a receipt?
+//   * did Claude say anything was unclear, or that it is not a receipt?
 // Each problem is shown on the check card; nothing is hidden or fixed
-// silently. With no relay set up, no signal, or Gemini down, the app
+// silently. With no relay set up, no signal, or Claude down, the app
 // reads on the phone as before.
 // =====================================================================
 import { auth } from './firebase.js';
@@ -23,7 +23,7 @@ export const RELAY_URL = import.meta.env?.VITE_RECEIPT_RELAY_URL || '';
 
 // Send the photo to the relay. Throws if anything goes wrong (the app
 // then reads on the phone instead).
-export async function readWithGemini(file) {
+export async function readWithClaude(file) {
   if (!RELAY_URL) throw new Error('no relay');
   if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('offline');
   const url = await smallPhoto(file, { maxSide: 1600, maxChars: 1_500_000, qualities: [0.85, 0.7, 0.55] });

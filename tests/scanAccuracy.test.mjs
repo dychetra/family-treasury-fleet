@@ -18,16 +18,16 @@ test('corrections and missing fields are told apart', () => {
 test('monthly summary per reader', () => {
   const line = (source, month, fields, warned = 0) => ({ source, month, warned, fields: { amount: 'ok', currency: 'ok', date: 'ok', shop: 'ok', category: 'ok', paidWith: 'ok', ...fields } });
   const list = [
-    line('gemini', '2026-11', {}), line('gemini', '2026-11', { amount: 'changed' }, 1), line('gemini', '2026-11', { date: 'missing' }),
-    line('gemini', '2026-11', {}), line('phone', '2026-11', { amount: 'missing', shop: 'changed' }), line('gemini', '2026-09', { amount: 'changed' })
+    line('claude', '2026-11', {}), line('claude', '2026-11', { amount: 'changed' }, 1), line('claude', '2026-11', { date: 'missing' }),
+    line('claude', '2026-11', {}), line('phone', '2026-11', { amount: 'missing', shop: 'changed' }), line('claude', '2026-09', { amount: 'changed' })
   ];
   const s = summarise(list, ['2026-11', '2026-10']);
-  assert.equal(s.gemini.scans, 4);                     // September left out
-  assert.equal(s.gemini.fields.amount.ok, 3);
-  assert.equal(s.gemini.fields.amount.changed, 1);
-  assert.equal(s.gemini.fields.amount.rate, 0.75);    // total right first time in 3 of 4
-  assert.equal(s.gemini.fields.date.missing, 1);
-  assert.equal(s.gemini.warned, 1);
+  assert.equal(s.claude.scans, 4);                     // September left out
+  assert.equal(s.claude.fields.amount.ok, 3);
+  assert.equal(s.claude.fields.amount.changed, 1);
+  assert.equal(s.claude.fields.amount.rate, 0.75);    // total right first time in 3 of 4
+  assert.equal(s.claude.fields.date.missing, 1);
+  assert.equal(s.claude.warned, 1);
   assert.equal(s.phone.scans, 1);
   assert.equal(s.phone.fields.amount.rate, 0);
 });

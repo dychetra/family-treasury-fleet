@@ -305,7 +305,7 @@ export function HistoryTab({ data, isDriver, visible, month, formatMoney, canEdi
 
 // =====================================================================
 // Receipt-reading accuracy (Admin / Co-Admin): for the last 3 months, how
-// often the reader (Gemini, or the reader on the phone) was right first
+// often the reader (Claude, or the reader on the phone) was right first
 // time, field by field. "Right first time" = the person saved exactly what
 // was read; a field the reader could not find counts as not right.
 // See lib/scanAccuracy.js. Built from one short line per scanned entry.
@@ -317,7 +317,7 @@ export function ScanAccuracy({ data, month }) {
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
   });
   const by = summarise(data.scanChecks || [], months);
-  const readers = [['gemini', 'Gemini'], ['phone', 'Reader on the phone']].filter(([k]) => by[k]);
+  const readers = [['claude', 'Claude'], ['phone', 'Reader on the phone']].filter(([k]) => by[k]);
   const pct = (x) => Math.round(x * 100) + '%';
   return (
     <div className="mt-5 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">

@@ -1,10 +1,10 @@
 // =====================================================================
 // dev-server.mjs — runs the relay on this computer, FOR LOCAL TESTS ONLY.
-// It talks to the local test database and to a fake Gemini, and accepts
+// It talks to the local test database and to a fake Claude, and accepts
 // the local test sign-in (AUTH_EMULATOR=1). Never used online.
 //   node relay/dev-server.mjs        (listens on http://127.0.0.1:5398)
-// GEMINI_BASE may point at a fake Gemini; with GEMINI_API_KEY set and no
-// GEMINI_BASE it would call the real Gemini.
+// ANTHROPIC_BASE points at a fake Claude (a local address only); with a
+// real ANTHROPIC_API_KEY and no ANTHROPIC_BASE it would call the real Claude API.
 // =====================================================================
 import { createServer } from 'node:http';
 import { handle } from './worker.js';
@@ -12,8 +12,8 @@ import { handle } from './worker.js';
 const env = {
   FIREBASE_PROJECT: process.env.FIREBASE_PROJECT || 'family-1354-app-bb937',
   ALLOWED_ORIGINS: 'http://localhost:5199,http://127.0.0.1:5199',
-  GEMINI_API_KEY: process.env.GEMINI_API_KEY || 'local-test',
-  GEMINI_BASE: process.env.GEMINI_BASE || 'http://127.0.0.1:5399',
+  ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY || 'local-test',
+  ANTHROPIC_BASE: process.env.ANTHROPIC_BASE || 'http://127.0.0.1:5399',
   FIRESTORE_BASE: 'http://127.0.0.1:8080',
   AUTH_EMULATOR: '1'
 };

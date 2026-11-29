@@ -149,8 +149,8 @@ test('Fingerprint lock: locks, wrong finger stays locked, right finger opens', a
   await expect(page.locator('header h1')).toHaveText('More');
 });
 
-test('Receipt scan with Gemini: form filled, a correction is recorded, accuracy card shows it', async ({ page }) => {
-  // stand-in for the relay + Gemini (no network): a made-up café bill
+test('Receipt scan with Claude: form filled, a correction is recorded, accuracy card shows it', async ({ page }) => {
+  // stand-in for the relay + Claude (no network): a made-up café bill
   await page.route('http://relay.test/**', (route) => route.fulfill({
     status: 200, contentType: 'application/json',
     headers: { 'access-control-allow-origin': '*' },
@@ -168,7 +168,7 @@ test('Receipt scan with Gemini: form filled, a correction is recorded, accuracy 
     const dt = new DataTransfer(); dt.items.add(new File([blob], 'r.jpg', { type: 'image/jpeg' })); input.files = dt.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
   });
-  await expect(page.getByText('Read by Gemini, then checked by the app.')).toBeVisible({ timeout: 20000 });
+  await expect(page.getByText('Read by Claude, then checked by the app.')).toBeVisible({ timeout: 20000 });
   await expect(page.getByText(/Checks passed/)).toBeVisible();
   await expect(page.getByPlaceholder('Description (e.g. EV charge)')).toHaveValue('E2E CAFE');
   // the person corrects the total, then saves
@@ -182,12 +182,12 @@ test('Receipt scan with Gemini: form filled, a correction is recorded, accuracy 
     const f = list[0].fields;
     const out = Object.fromEntries(Object.entries(f.fields.mapValue.fields).map(([k, v]) => [k, v.stringValue]));
     return f.source.stringValue + ' ' + JSON.stringify(out) + (Object.keys(f).some((k) => /amount|note/i.test(k)) ? ' HAS-AMOUNTS' : '');
-  }, { timeout: 15000 }).toBe('gemini {"amount":"changed","currency":"ok","date":"ok","shop":"ok","category":"ok","paidWith":"ok"}');
+  }, { timeout: 15000 }).toBe('claude {"amount":"changed","currency":"ok","date":"ok","shop":"ok","category":"ok","paidWith":"ok"}');
   // ...and the History card shows it
   await nav(page, 'Home');
   await page.locator('section').getByRole('button', { name: 'History & Search', exact: true }).click();
   await expect(page.getByText('Receipt reading accuracy')).toBeVisible();
-  await expect(page.getByText('Gemini · 1 scan', { exact: true })).toBeVisible();
+  await expect(page.getByText('Claude · 1 scan', { exact: true })).toBeVisible();
 });
 
 test('Problem log: an error on the Driver\'s phone reaches the Admin', async ({ page, browser }) => {

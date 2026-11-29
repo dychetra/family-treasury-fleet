@@ -1,0 +1,17 @@
+{
+  "name": "family-receipts-relay",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Cloudflare Worker: reads receipt photos with Claude for the family app; morning Telegram message",
+  "scripts": {
+    "test": "node --test test.mjs digest.test.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}
