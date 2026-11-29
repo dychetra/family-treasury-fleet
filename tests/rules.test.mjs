@@ -27,6 +27,26 @@ const anon = () => env.unauthenticatedContext().firestore();
 
 const tx = (extra) => ({ type: 'expense', amount: 10, currency: 'USD', date: '2026-11-28', fxRate: 4050, note: 't', ...extra });
 
+// Saving an entry the way the app does: the entry and its change-history
+// record in ONE batch, the entry carrying the record's id (changeId).
+const NAMES = { owner: 'Owner', kam: 'Kam', drv: 'Drv' };
+const ctxOf = (uid) => (uid === 'owner' ? owner() : uid === 'kam' ? coadmin() : driver());
+let seq = 0;
+function txBatch(uid, id, action, apply) {
+  const db = ctxOf(uid);
+  const b = writeBatch(db);
+  const changeId = action === 'delete' ? 'del-' + id : 'c' + (++seq) + '-' + id;
+  apply(b, db, changeId);
+  b.set(doc(db, H, 'changes/' + changeId), { at: 1, atMs: 1, byId: uid, by: NAMES[uid], action, docId: id, before: null, after: null });
+  return b;
+}
+const addTx = (uid, id, data, more) => txBatch(uid, id, 'add', (b, db, c) => {
+  b.set(doc(db, H, 'transactions/' + id), { member: NAMES[data.memberId] ?? '', createdAt: Date.now(), ...data, changeId: c });
+  if (more) more(b, db);
+}).commit();
+const editTx = (uid, id, patch) => txBatch(uid, id, 'edit', (b, db, c) => b.update(doc(db, H, 'transactions/' + id), { ...patch, changeId: c })).commit();
+const delTx = (uid, id, more) => txBatch(uid, id, 'delete', (b, db) => { b.delete(doc(db, H, 'transactions/' + id)); if (more) more(b, db); }).commit();
+
 before(async () => {
   env = await initializeTestEnvironment({
     projectId: 'demo-family-rules',
@@ -109,8 +129,9 @@ test('admin: approve a member; cannot remove the owner or change ownerUid', asyn
 
 test('server refuses an entry with zero amount or a bad currency', async () => {
   const db = owner();
-  await assertFails(setDoc(doc(db, H, 'transactions/z'), tx({ amount: 0, memberId: 'owner', enteredById: 'owner' })));
-  await assertFails(setDoc(doc(db, H, 'transactions/z'), tx({ currency: 'EUR', memberId: 'owner', enteredById: 'owner' })));
+  void db;
+  await assertFails(addTx('owner', 'z', tx({ amount: 0, memberId: 'owner', enteredById: 'owner' })));
+  await assertFails(addTx('owner', 'z', tx({ currency: 'EUR', memberId: 'owner', enteredById: 'owner' })));
 });
 
 // ---------- Co-Admin ----------
@@ -226,22 +247,22 @@ test('editing: managers correct any entry; a driver only their own, within 24 ho
   const now = Date.now();
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
-    await setDoc(doc(db, H, 'transactions/d-new'), tx({ memberId: 'drv', enteredById: 'drv', createdAt: now - 3600000 }));
-    await setDoc(doc(db, H, 'transactions/d-old'), tx({ memberId: 'drv', enteredById: 'drv', createdAt: now - 2 * 86400000 }));
+    await setDoc(doc(db, H, 'transactions/d-new'), tx({ memberId: 'drv', member: 'Drv', enteredById: 'drv', createdAt: now - 3600000 }));
+    await setDoc(doc(db, H, 'transactions/d-old'), tx({ memberId: 'drv', member: 'Drv', enteredById: 'drv', createdAt: now - 2 * 86400000 }));
   });
   // managers
-  await assertSucceeds(updateDoc(doc(coadmin(), H, 'transactions/t-owner'), { amount: 12, accountId: 'a1' }));
-  await assertSucceeds(updateDoc(doc(owner(), H, 'transactions/d-old'), { amount: 11 }));
+  await assertSucceeds(editTx('kam', 't-owner', { amount: 12, accountId: 'a1' }));
+  await assertSucceeds(editTx('owner', 'd-old', { amount: 11 }));
   // driver: own, recent entry
-  await assertSucceeds(updateDoc(doc(driver(), H, 'transactions/d-new'), { amount: 15, note: 'fixed' }));
+  await assertSucceeds(editTx('drv', 'd-new', { amount: 15, note: 'fixed' }));
   // ...but not into income, not to someone else, not with a new createdAt
-  await assertFails(updateDoc(doc(driver(), H, 'transactions/d-new'), { type: 'income' }));
-  await assertFails(updateDoc(doc(driver(), H, 'transactions/d-new'), { memberId: 'owner' }));
-  await assertFails(updateDoc(doc(driver(), H, 'transactions/d-new'), { createdAt: now }));
-  await assertFails(updateDoc(doc(driver(), H, 'transactions/d-new'), { amount: 0 }));
+  await assertFails(editTx('drv', 'd-new', { type: 'income' }));
+  await assertFails(editTx('drv', 'd-new', { memberId: 'owner' }));
+  await assertFails(editTx('drv', 'd-new', { createdAt: now }));
+  await assertFails(editTx('drv', 'd-new', { amount: 0 }));
   // driver: too old, or not theirs
-  await assertFails(updateDoc(doc(driver(), H, 'transactions/d-old'), { amount: 15 }));
-  await assertFails(updateDoc(doc(driver(), H, 'transactions/t-float'), { amount: 999 }));
+  await assertFails(editTx('drv', 'd-old', { amount: 15 }));
+  await assertFails(editTx('drv', 't-float', { amount: 999 }));
 });
 
 // ---------- closed (locked) months ----------
@@ -256,25 +277,25 @@ test('locked month: nobody can add, change or delete its entries; Admin alone lo
   await assertFails(updateDoc(doc(coadmin(), H), { 'lockedMonths.2026-10': { by: 'Kam' } }));
   await assertSucceeds(updateDoc(doc(owner(), H), { 'lockedMonths.2026-10': { by: 'Owner', at: now } }));
   // October is now closed for everyone, Admin included.
-  await assertFails(setDoc(doc(owner(), H, 'transactions/new-oct'), tx({ date: '2026-10-31', memberId: 'owner', enteredById: 'owner' })));
-  await assertFails(updateDoc(doc(owner(), H, 'transactions/oct'), { amount: 99 }));
-  await assertFails(deleteDoc(doc(coadmin(), H, 'transactions/oct')));
-  await assertFails(updateDoc(doc(driver(), H, 'transactions/d-oct'), { amount: 15 }));
-  await assertFails(deleteDoc(doc(driver(), H, 'transactions/d-oct')));
+  await assertFails(addTx('owner', 'new-oct', tx({ date: '2026-10-31', memberId: 'owner', enteredById: 'owner' })));
+  await assertFails(editTx('owner', 'oct', { amount: 99 }));
+  await assertFails(delTx('kam', 'oct'));
+  await assertFails(editTx('drv', 'd-oct', { amount: 15 }));
+  await assertFails(delTx('drv', 'd-oct'));
   // ...and an open-month entry cannot be moved INTO the closed month.
-  await assertFails(updateDoc(doc(owner(), H, 'transactions/t-owner'), { date: '2026-10-10' }));
+  await assertFails(editTx('owner', 't-owner', { date: '2026-10-10' }));
   // November is still open.
-  await assertSucceeds(updateDoc(doc(owner(), H, 'transactions/t-owner'), { amount: 11 }));
-  await assertSucceeds(setDoc(doc(owner(), H, 'transactions/new-nov'), tx({ date: '2026-11-02', memberId: 'owner', enteredById: 'owner' })));
+  await assertSucceeds(editTx('owner', 't-owner', { amount: 11 }));
+  await assertSucceeds(addTx('owner', 'new-nov', tx({ date: '2026-11-02', memberId: 'owner', enteredById: 'owner' })));
   // Reopening October allows changes again.
   const { deleteField } = await import('firebase/firestore');
   await assertSucceeds(updateDoc(doc(owner(), H), { 'lockedMonths.2026-10': deleteField() }));
-  await assertSucceeds(updateDoc(doc(owner(), H, 'transactions/oct'), { amount: 99 }));
+  await assertSucceeds(editTx('owner', 'oct', { amount: 99 }));
 });
 
 // ---------- change history ----------
 test('change history: add-only, in your own name; only managers read it', async () => {
-  const change = (by, extra) => ({ byId: by, by: by, action: 'edit', docId: 't1', at: 1, ...extra });
+  const change = (by, extra) => ({ byId: by, by: NAMES[by], action: 'edit', docId: 't1', at: 1, ...extra });
   await assertSucceeds(setDoc(doc(driver(), H, 'changes/c1'), change('drv')));
   await assertSucceeds(setDoc(doc(coadmin(), H, 'changes/c2'), change('kam', { action: 'delete' })));
   await assertFails(setDoc(doc(driver(), H, 'changes/c3'), change('owner'))); // not in someone else's name
@@ -312,15 +333,16 @@ test('driver: sees only own entries and own car', async () => {
 
 test('driver: can log own expense/float only; cannot log income or for others', async () => {
   const db = driver();
-  await assertSucceeds(setDoc(doc(db, H, 'transactions/d1'), tx({ memberId: 'drv', enteredById: 'drv' })));
-  await assertSucceeds(setDoc(doc(db, H, 'transactions/d2'), tx({ type: 'transfer', memberId: 'drv', enteredById: 'drv' })));
-  await assertFails(setDoc(doc(db, H, 'transactions/d3'), tx({ type: 'income', memberId: 'drv', enteredById: 'drv' })));
-  await assertFails(setDoc(doc(db, H, 'transactions/d4'), tx({ memberId: 'owner', enteredById: 'drv' })));
-  await assertFails(setDoc(doc(db, H, 'transactions/d5'), tx({ memberId: 'drv', enteredById: 'owner' })));
+  await assertSucceeds(addTx('drv', 'd1', tx({ memberId: 'drv', enteredById: 'drv' })));
+  await assertSucceeds(addTx('drv', 'd2', tx({ type: 'transfer', memberId: 'drv', enteredById: 'drv' })));
+  await assertFails(addTx('drv', 'd3', tx({ type: 'income', memberId: 'drv', enteredById: 'drv' })));
+  await assertFails(addTx('drv', 'd4', tx({ memberId: 'owner', enteredById: 'drv' })));
+  await assertFails(addTx('drv', 'd5', tx({ memberId: 'drv', enteredById: 'owner' })));
   // can delete what they typed, not the float the Admin gave them
-  await assertSucceeds(deleteDoc(doc(db, H, 'transactions/d1')));
-  await assertFails(deleteDoc(doc(db, H, 'transactions/t-float')));
-  await assertFails(updateDoc(doc(db, H, 'transactions/t-float'), { amount: 999 }));
+  await assertSucceeds(delTx('drv', 'd1'));
+  await assertFails(delTx('drv', 't-float'));
+  await assertFails(editTx('drv', 't-float', { amount: 999 }));
+  void db;
 });
 
 test('driver: cannot mark road tax paid, cannot self-verify documents', async () => {
@@ -337,10 +359,8 @@ const JPEG = 'data:image/jpeg;base64,' + 'A'.repeat(1000);
 test('receipt photos: saved with the entry, seen only by who sees the entry', async () => {
   // a driver saves an expense and its photo together, in one batch
   const d = driver();
-  const b = writeBatch(d);
-  b.set(doc(d, H, 'transactions/r1'), tx({ memberId: 'drv', enteredById: 'drv', hasReceipt: true }));
-  b.set(doc(d, H, 'receipts/r1'), { photo: JPEG, memberId: 'drv', at: 1 });
-  await assertSucceeds(b.commit());
+  await assertSucceeds(addTx('drv', 'r1', tx({ memberId: 'drv', enteredById: 'drv', hasReceipt: true }),
+    (b, db) => b.set(doc(db, H, 'receipts/r1'), { photo: JPEG, memberId: 'drv', at: 1 })));
   await assertSucceeds(getDoc(doc(d, H, 'receipts/r1')));
   await assertSucceeds(getDoc(doc(coadmin(), H, 'receipts/r1')));   // managers see it
   // a driver cannot put a photo under someone else's name, or read others'
@@ -353,10 +373,7 @@ test('receipt photos: saved with the entry, seen only by who sees the entry', as
   await assertFails(setDoc(doc(d, H, 'receipts/r5'), { photo: JPEG + 'A'.repeat(200000), memberId: 'drv', at: 1 }));
   await assertFails(setDoc(doc(d, H, 'receipts/r6'), { photo: JPEG, memberId: 'drv', at: 1, extra: 'x' }));
   // deleting the entry deletes its photo too
-  const del = writeBatch(d);
-  del.delete(doc(d, H, 'transactions/r1'));
-  del.delete(doc(d, H, 'receipts/r1'));
-  await assertSucceeds(del.commit());
+  await assertSucceeds(delTx('drv', 'r1', (b, db) => b.delete(doc(db, H, 'receipts/r1'))));
   await assertFails(deleteDoc(doc(d, H, 'receipts/r3'))); // not theirs
 });
 
@@ -396,4 +413,88 @@ test('to-buy photos and savings goals', async () => {
   await assertFails(getDoc(doc(d, H, 'goals/g1')));
   await assertFails(setDoc(doc(d, H, 'goals/g2'), goal));
   await assertFails(setDoc(doc(k, H, 'goals/g3'), { ...goal, targetUSD: -5 }));
+});
+
+
+// =====================================================================
+// Security review findings (round 20) — each test failed before the fix.
+// =====================================================================
+test('review 1: private figures — drivers cannot read them; net worth is Admin only', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, H, 'private/settings'), { openingBalanceUSD: 1000, budgets: { Health: 100 }, openingByMember: { owner: 5 } });
+    await setDoc(doc(db, H, 'private/netWorth'), { months: { '2026-10': { net: 1 } } });
+  });
+  await assertFails(getDoc(doc(driver(), H, 'private/settings')));
+  await assertFails(getDoc(doc(driver(), H, 'private/netWorth')));
+  await assertSucceeds(getDoc(doc(coadmin(), H, 'private/settings')));
+  await assertFails(getDoc(doc(coadmin(), H, 'private/netWorth')));
+  await assertSucceeds(getDoc(doc(owner(), H, 'private/netWorth')));
+  await assertFails(setDoc(doc(coadmin(), H, 'private/settings'), { budgets: {} }));
+  await assertSucceeds(setDoc(doc(owner(), H, 'private/settings'), { budgets: {} }, { merge: true }));
+  await assertFails(getDoc(doc(stranger(), H, 'private/settings')));
+});
+
+test('review 2: a driver cannot date an entry in the future to keep editing it', async () => {
+  await assertFails(addTx('drv', 'fut', tx({ memberId: 'drv', enteredById: 'drv', createdAt: Date.now() + 86400000 })));
+  await assertSucceeds(addTx('drv', 'ok', tx({ memberId: 'drv', enteredById: 'drv' })));
+});
+
+test('review 3: a driver cannot touch family accounts, fake a return, or use another name', async () => {
+  const mine = (extra) => tx({ memberId: 'drv', enteredById: 'drv', ...extra });
+  await assertFails(addTx('drv', 'x1', mine({ type: 'transfer', toAccountId: 'acc1' })));
+  await assertFails(addTx('drv', 'x2', mine({ accountId: 'acc1' })));
+  await assertFails(addTx('drv', 'x3', mine({ type: 'transfer', floatReturn: true })));
+  await assertFails(addTx('drv', 'x4', mine({ member: 'Owner' })));
+  await assertFails(addTx('drv', 'x5', mine({ somethingElse: 'x' })));
+  await assertSucceeds(addTx('drv', 'x6', mine({ accountId: '', toAccountId: '', paidWith: 'Cash' })));
+  await assertFails(editTx('drv', 'x6', { toAccountId: 'acc1' }));
+});
+
+test('review 4: every entry change must come with its own change record, in the real name', async () => {
+  // a manager writing an entry with no change record
+  await assertFails(updateDoc(doc(owner(), H, 'transactions/t-owner'), { amount: 99 }));
+  await assertFails(setDoc(doc(owner(), H, 'transactions/n1'), { ...tx({ memberId: 'owner', enteredById: 'owner' }), changeId: 'nope' }));
+  await assertFails(deleteDoc(doc(owner(), H, 'transactions/t-owner')));
+  // reusing an old record instead of writing a new one
+  await assertSucceeds(editTx('owner', 't-owner', { amount: 20 }));
+  const { getDoc: g } = await import('firebase/firestore');
+  const used = (await g(doc(owner(), H, 'transactions/t-owner'))).data().changeId;
+  await assertFails(updateDoc(doc(owner(), H, 'transactions/t-owner'), { amount: 21, changeId: used }));
+  // records in someone else's name, or with extra fields
+  await assertFails(setDoc(doc(driver(), H, 'changes/f1'), { byId: 'drv', by: 'Owner', action: 'edit', docId: 't1', at: 1 }));
+  await assertFails(setDoc(doc(driver(), H, 'changes/f2'), { byId: 'drv', by: 'Drv', action: 'edit', docId: 't1', at: 1, junk: 'x'.repeat(5000) }));
+});
+
+test('review 5: a join request cannot claim a verified email that is not', async () => {
+  const unverified = env.authenticatedContext('new1', { email: 'relative@family.test', email_verified: false }).firestore();
+  await assertFails(setDoc(doc(unverified, H, 'joinRequests/new1'), { name: 'Relative', email: 'relative@family.test', emailVerified: true, createdAt: 1 }));
+  await assertSucceeds(setDoc(doc(unverified, H, 'joinRequests/new1'), { name: 'Relative', email: 'relative@family.test', emailVerified: false, createdAt: 1 }));
+});
+
+test('review 6: a driver cannot overwrite someone else\'s receipt photo', async () => {
+  const JPG = 'data:image/jpeg;base64,' + 'C'.repeat(200);
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), H, 'receipts/other'), { photo: JPG, memberId: 'owner', at: 1 }));
+  await assertFails(setDoc(doc(driver(), H, 'receipts/other'), { photo: JPG, memberId: 'drv', at: 2 }));
+});
+
+test('review 8: no Admin can demote the owner', async () => {
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), H, 'members/kam'), { name: 'Kam', role: 'Admin', vehiclePlate: '' }));
+  await assertFails(updateDoc(doc(coadmin(), H, 'members/owner'), { role: 'Co-Admin' }));
+  await assertSucceeds(updateDoc(doc(coadmin(), H, 'members/owner'), { vehiclePlate: '2AB-1111' }));
+});
+
+test('review 9: the to-buy list — others may tick an item off but not rewrite it', async () => {
+  await assertSucceeds(setDoc(doc(owner(), H, 'shopping/s9'), { item: 'Rice', done: false, addedById: 'owner', at: 1 }));
+  await assertFails(updateDoc(doc(driver(), H, 'shopping/s9'), { item: 'Something else' }));
+  await assertSucceeds(updateDoc(doc(driver(), H, 'shopping/s9'), { done: true, doneById: 'drv', doneBy: 'Drv', doneAt: 1 }));
+});
+
+test('review (suspicion): a driver with no car assigned sees no car', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, H, 'members/drv'), { name: 'Drv', role: 'Driver', vehiclePlate: '' });
+    await setDoc(doc(db, H, 'vehicles/blank'), { plate: '' });
+  });
+  await assertFails(getDocs(query(collection(driver(), H, 'vehicles'), where('plate', '==', ''))));
 });

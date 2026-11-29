@@ -50,3 +50,12 @@ It reads the data with a **read-only** key (role *Cloud Datastore Viewer*, the s
 4. **Worker → Settings → Triggers → Cron Triggers** → add `0 0 * * *` (00:00 UTC = 07:00 in Phnom Penh).
 
 Reading uses about 1 database read per record per day — well inside the free allowance for a family.
+
+## Who sees what in the Telegram message (security review, Nov 2026)
+
+- `DIGEST_AUDIENCE` = `family` (default): only what every family member can already see in the app — the to-buy list, today's plans, birthdays, road tax and inspection dates.
+- `DIGEST_AUDIENCE` = `managers`: also recurring payments, insurance renewals, ID / passport expiries and budgets. Use it **only** if the Telegram group contains just the Admin and Co-Admin.
+
+## Limiting Gemini cost
+
+The relay refuses more than 10 scans a minute from one person, but Cloudflare may run several copies of the relay, so this is a soft limit. Also set a **daily quota** on the Gemini key in Google Cloud (APIs & Services → Generative Language API → Quotas) — e.g. 200 requests per day — so a mistake or a misused account can never run up a large bill.

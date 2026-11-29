@@ -29,8 +29,20 @@ service cloud.firestore {
       allow get: if isMember(h) || isOwnerEmail();
       allow list: if false;
       allow create: if isOwnerEmail() && request.resource.data.ownerUid == request.auth.uid;
-      allow update: if isAdmin(h) && request.resource.data.ownerUid == resource.data.ownerUid;
+      allow update: if isAdmin(h) && request.resource.data.ownerUid == resource.data.ownerUid
+        // money figures belong in private/settings, never on this shared record
+        && !request.resource.data.keys().hasAny(['openingBalanceUSD', 'monthlyIncomeUSD', 'openingByMember', 'budgets']);
       allow delete: if false;
+
+      // ---------- private figures (security review, Nov 2026) ----------
+      // settings: opening cash, expected income, each person's opening
+      //           cash, budgets — Admin and Co-Admin read; Admin writes.
+      // netWorth: the net-worth snapshot of each closed month — Admin only
+      //           (it includes investments and loans).
+      match /private/{name} {
+        allow read: if (name == 'netWorth' && isAdmin(h)) || (name != 'netWorth' && isManager(h));
+        allow write: if isAdmin(h);
+      }
 
       // ---------- people ----------
       match /members/{uid} {
@@ -42,7 +54,9 @@ service cloud.firestore {
           // first run: the owner makes themself Admin in the same batch that creates the household
           || (signedIn() && uid == request.auth.uid && request.resource.data.role == 'Admin'
               && getAfter(/databases/$(db)/documents/households/$(h)).data.ownerUid == request.auth.uid));
-        allow update: if isAdmin(h) && validRole(request.resource.data.role);
+        allow update: if isAdmin(h) && validRole(request.resource.data.role)
+          // the owner always stays Admin (security review)
+          && (uid != get(/databases/$(db)/documents/households/$(h)).data.ownerUid || request.resource.data.role == 'Admin');
         // The owner can never be removed, so the household always has its Admin.
         allow delete: if isAdmin(h) && uid != get(/databases/$(db)/documents/households/$(h)).data.ownerUid;
       }
@@ -55,7 +69,8 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['name', 'email', 'emailVerified', 'createdAt'])
           && request.resource.data.name is string && request.resource.data.name.size() > 0
           && request.resource.data.name.size() <= 60
-          && request.resource.data.email == request.auth.token.email;
+          && request.resource.data.email == request.auth.token.email
+          && request.resource.data.emailVerified == (request.auth.token.email_verified == true);
         allow delete: if isAdmin(h) || (signedIn() && uid == request.auth.uid);
       }
 
@@ -74,19 +89,49 @@ service cloud.firestore {
           return date is string && date.size() >= 7
             && date[0:7] in get(/databases/$(db)/documents/households/$(h)).data.get('lockedMonths', {});
         }
+        // Every add / edit must come with its own NEW change-history record
+        // (written in the same batch, by the same person, about this entry);
+        // a delete with the record 'del-<entry id>'. So no change can skip
+        // the history (security review).
+        function changePath(c) { return /databases/$(db)/documents/households/$(h)/changes/$(c); }
+        function logged(id) {
+          let c = request.resource.data.get('changeId', '');
+          return c is string && c.size() > 0 && existsAfter(changePath(c))
+            && getAfter(changePath(c)).data.docId == id
+            && getAfter(changePath(c)).data.byId == request.auth.uid;
+        }
+        function loggedDelete(id) {
+          return existsAfter(changePath('del-' + id))
+            && getAfter(changePath('del-' + id)).data.docId == id
+            && getAfter(changePath('del-' + id)).data.byId == request.auth.uid;
+        }
+        // What a driver's entry may hold: no family bank accounts, no float
+        // "returns", their own name only, and only these fields.
+        function driverEntry(d) {
+          return d.keys().hasOnly(['type', 'date', 'note', 'amount', 'currency', 'category', 'accountId', 'toAccountId',
+              'paidWith', 'fxRate', 'memberId', 'member', 'enteredById', 'enteredBy', 'createdAt', 'updatedAt',
+              'hasReceipt', 'editedById', 'editedBy', 'editedAt', 'changeId'])
+            && d.get('accountId', '') == '' && d.get('toAccountId', '') == ''
+            && d.get('member', '') == me(h).name;
+        }
         // Managers see everything; a driver sees only entries in their name.
         allow read: if isManager(h) || (isMember(h) && resource.data.memberId == request.auth.uid);
-        allow create: if validTx(request.resource.data) && !locked(request.resource.data.date) && (
+        allow create: if validTx(request.resource.data) && !locked(request.resource.data.date) && logged(id) && (
           isManager(h)
           || (isMember(h)
               && request.resource.data.memberId == request.auth.uid
               && request.resource.data.enteredById == request.auth.uid
-              && request.resource.data.type in ['expense', 'transfer']));
+              && request.resource.data.type in ['expense', 'transfer']
+              && driverEntry(request.resource.data)
+              // when it was typed: never in the future (it starts the 24-hour edit window)
+              && request.resource.data.createdAt is number
+              && request.resource.data.createdAt <= request.time.toMillis() + 120000));
         // Managers may correct any entry. A driver may correct an entry they
         // typed in their own name, within 24 hours, without changing whose
         // it is, its type, or when it was first entered.
         allow update: if validTx(request.resource.data)
-          && !locked(request.resource.data.date) && !locked(resource.data.get('date', '')) && (
+          && !locked(request.resource.data.date) && !locked(resource.data.get('date', ''))
+          && logged(id) && request.resource.data.changeId != resource.data.get('changeId', '') && (
           isManager(h)
           || (isMember(h)
               && resource.data.enteredById == request.auth.uid
@@ -97,9 +142,10 @@ service cloud.firestore {
               && request.resource.data.type in ['expense', 'transfer']
               && resource.data.createdAt is number
               && request.resource.data.createdAt == resource.data.createdAt
+              && driverEntry(request.resource.data)
               && request.time.toMillis() - resource.data.createdAt < 86400000));
         // A driver may delete only what they entered themself.
-        allow delete: if !locked(resource.data.get('date', '')) && (isManager(h)
+        allow delete: if !locked(resource.data.get('date', '')) && loggedDelete(id) && (isManager(h)
           || (isMember(h) && resource.data.enteredById == request.auth.uid));
       }
 
@@ -115,8 +161,11 @@ service cloud.firestore {
             && d.memberId is string;
         }
         allow read: if isManager(h) || (isMember(h) && resource.data.memberId == request.auth.uid);
-        allow create, update: if validReceipt(request.resource.data)
+        allow create: if validReceipt(request.resource.data)
           && (isManager(h) || (isMember(h) && request.resource.data.memberId == request.auth.uid));
+        allow update: if validReceipt(request.resource.data)
+          && (isManager(h) || (isMember(h) && resource.data.memberId == request.auth.uid
+              && request.resource.data.memberId == request.auth.uid));
         allow delete: if isManager(h) || (isMember(h) && resource.data.memberId == request.auth.uid);
       }
 
@@ -124,17 +173,27 @@ service cloud.firestore {
       // Each add / edit / delete of an entry (and each month lock / unlock)
       // writes one record here, always in the name of whoever did it.
       match /changes/{id} {
+        // before / after: only the short summary of an entry, nothing else.
+        function briefOk(x) {
+          return x == null || (x is map && x.keys().hasOnly(['date', 'type', 'amount', 'currency', 'category', 'note',
+            'member', 'accountId', 'toAccountId', 'paidWith']));
+        }
         allow read: if isManager(h);
         allow create: if isMember(h)
+          && request.resource.data.keys().hasOnly(['at', 'atMs', 'byId', 'by', 'action', 'docId', 'before', 'after'])
           && request.resource.data.byId == request.auth.uid
-          && request.resource.data.action in ['add', 'edit', 'delete', 'lock', 'unlock'];
+          && request.resource.data.by == me(h).name
+          && request.resource.data.action in ['add', 'edit', 'delete', 'lock', 'unlock']
+          && request.resource.data.docId is string && request.resource.data.docId.size() <= 100
+          && briefOk(request.resource.data.get('before', null))
+          && briefOk(request.resource.data.get('after', null));
         allow update, delete: if false;
       }
 
       // ---------- vehicles: a driver sees only their assigned car ----------
       match /vehicles/{id} {
         allow read: if isManager(h)
-          || (isMember(h) && resource.data.plate == me(h).vehiclePlate);
+          || (isMember(h) && me(h).vehiclePlate != '' && resource.data.plate == me(h).vehiclePlate);
         allow write: if isManager(h);
       }
 
@@ -250,7 +309,9 @@ service cloud.firestore {
           && request.resource.data.addedById == request.auth.uid
           && request.resource.data.done == false;
         allow update: if isMember(h) && validItem(request.resource.data)
-          && request.resource.data.addedById == resource.data.addedById;
+          && request.resource.data.addedById == resource.data.addedById
+          && (isManager(h) || resource.data.addedById == request.auth.uid
+              || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done', 'doneById', 'doneBy', 'doneAt', 'updatedAt']));
         allow delete: if isManager(h)
           || (isMember(h) && resource.data.addedById == request.auth.uid);
       }

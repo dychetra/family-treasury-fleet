@@ -31,8 +31,8 @@ const data = {
   ]
 };
 
-test('English message: every section, amounts left out by default', () => {
-  const m = buildDigest(data, today, { lang: 'en' });
+test('managers group: every section, amounts left out by default', () => {
+  const m = buildDigest(data, today, { lang: 'en', managers: true });
   assert.match(m, /Family update for 29-Nov-2026/);
   assert.match(m, /To buy \(2\)\n• Rice \(5 kg\)\n• Soap/);
   assert.doesNotMatch(m, /Milk/);                                   // already bought
@@ -52,7 +52,7 @@ test('English message: every section, amounts left out by default', () => {
 });
 
 test('with amounts on, and in Khmer', () => {
-  const m = buildDigest(data, today, { lang: 'en', amounts: true });
+  const m = buildDigest(data, today, { lang: 'en', amounts: true, managers: true });
   assert.match(m, /Fuel & EV Charging: over by \$45\.00/);
   assert.match(m, /Groceries & Dining: 95% \(\$380\.00 of \$400\.00\)/);
   assert.match(m, /Internet — day 30 · \$25\.00/);
@@ -108,4 +108,15 @@ test('full run: key exchange checked, data read, message sent to the family chat
   assert.match(sent[0].text, /Family update for 29-Nov-2026/);
   assert.match(sent[0].text, /Rice \(5 kg\)/);
   assert.equal(await morningMessage({ ...env, TELEGRAM_BOT_TOKEN: '' }, fetchFn), 'not set up');
+});
+
+test('family group (default): only what every member already sees in the app', () => {
+  const m = buildDigest(data, today, { lang: 'en' });
+  assert.match(m, /Rice \(5 kg\)/);                         // to-buy list
+  assert.match(m, /09:00 Pay school/);                      // plans
+  assert.match(m, /Grandma — birthday tomorrow/);
+  assert.match(m, /Road tax TEST-1A/);
+  assert.doesNotMatch(m, /Internet|Electricity/);          // recurring payments: managers only
+  assert.doesNotMatch(m, /Passport|Insurance/);             // IDs and insurance: managers only
+  assert.doesNotMatch(m, /Budgets|over budget|% used/);     // budgets: managers only
 });

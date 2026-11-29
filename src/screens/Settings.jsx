@@ -17,7 +17,7 @@ import { Notice, input } from '../ui/shared.jsx';
 // =====================================================================
 export const OLD_KEYS = [STORAGE_KEY, 'family_1354_state_v4', 'family_1354_pin_lockout'];
 
-export function SettingsTab({ data, formatMoney }) {
+export function SettingsTab({ data, formatMoney, currentUser }) {
   const [fx, setFx] = useState(String(data.fxRate));
   const [opening, setOpening] = useState(String(data.openingBalanceUSD));
   const [base, setBase] = useState(String(data.monthlyIncomeUSD));
@@ -80,6 +80,7 @@ export function SettingsTab({ data, formatMoney }) {
     if (!window.confirm(t('Copy {n} records into the shared household? Importing the same data again overwrites, it does not duplicate.', { n }))) return;
     setBusy(true);
     try {
+      actions.setImporter(currentUser); // the change records name who imported
       const r = await actions.importAll(incoming, memberMap);
       setMsg(t('Imported {n} records.', { n: r.written }) + (r.skipped.length ? t(' Skipped {n} entries with no amount or date: {list}', { n: r.skipped.length, list: r.skipped.join('; ') }) : ''));
       setIncoming(null);
