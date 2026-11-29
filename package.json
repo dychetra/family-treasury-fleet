@@ -15,7 +15,7 @@
     "test:receipt": "node --test tests/receipt.test.mjs",
     "test:balances": "node --test tests/balances.test.mjs",
     "test:dupes": "node --test tests/dupes.test.mjs",
-    "test:statement": "node --test tests/statement.test.mjs tests/budgetAlerts.test.mjs",
+    "test:statement": "node --test tests/statement.test.mjs tests/budgetAlerts.test.mjs tests/scanAccuracy.test.mjs",
     "test:gemini": "node --test tests/receiptCheck.test.mjs relay/test.mjs relay/digest.test.mjs tests/goals.test.mjs",
     "test:e2e": "node scripts/e2e.mjs"
   },

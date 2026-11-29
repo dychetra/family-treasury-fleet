@@ -149,6 +149,47 @@ test('Fingerprint lock: locks, wrong finger stays locked, right finger opens', a
   await expect(page.locator('header h1')).toHaveText('More');
 });
 
+test('Receipt scan with Gemini: form filled, a correction is recorded, accuracy card shows it', async ({ page }) => {
+  // stand-in for the relay + Gemini (no network): a made-up café bill
+  await page.route('http://relay.test/**', (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    headers: { 'access-control-allow-origin': '*' },
+    body: JSON.stringify({ receipt: { isReceipt: true, shop: 'E2E CAFE', date: today(), currency: 'USD', total: 4.7, paidWith: 'ABA',
+      category: 'Groceries & Dining', items: [{ name: 'Latte', amount: 2.8 }, { name: 'Croissant', amount: 1.9 }] } })
+  }));
+  await signIn(page, 'owner');
+  await nav(page, 'Ledger');
+  // a photo for the gallery button (any small picture will do)
+  await page.evaluate(async () => {
+    const c = document.createElement('canvas'); c.width = 300; c.height = 400;
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 300, 400); x.fillStyle = '#000'; x.fillText('E2E CAFE', 20, 40);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9));
+    const input = document.querySelectorAll('form input[type=file]')[1];
+    const dt = new DataTransfer(); dt.items.add(new File([blob], 'r.jpg', { type: 'image/jpeg' })); input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(page.getByText('Read by Gemini, then checked by the app.')).toBeVisible({ timeout: 20000 });
+  await expect(page.getByText(/Checks passed/)).toBeVisible();
+  await expect(page.getByPlaceholder('Description (e.g. EV charge)')).toHaveValue('E2E CAFE');
+  // the person corrects the total, then saves
+  await page.getByPlaceholder('Amount').fill('5.2');
+  await page.locator('form').getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('E2E CAFE').first()).toBeVisible();
+  // the accuracy line: total corrected, everything else right first time; no amounts stored
+  await expect.poll(async () => {
+    const list = (await get('households/main/scanChecks?pageSize=20')).documents || [];
+    if (!list.length) return 'none';
+    const f = list[0].fields;
+    const out = Object.fromEntries(Object.entries(f.fields.mapValue.fields).map(([k, v]) => [k, v.stringValue]));
+    return f.source.stringValue + ' ' + JSON.stringify(out) + (Object.keys(f).some((k) => /amount|note/i.test(k)) ? ' HAS-AMOUNTS' : '');
+  }, { timeout: 15000 }).toBe('gemini {"amount":"changed","currency":"ok","date":"ok","shop":"ok","category":"ok","paidWith":"ok"}');
+  // ...and the History card shows it
+  await nav(page, 'Home');
+  await page.locator('section').getByRole('button', { name: 'History & Search', exact: true }).click();
+  await expect(page.getByText('Receipt reading accuracy')).toBeVisible();
+  await expect(page.getByText('Gemini · 1 scan', { exact: true })).toBeVisible();
+});
+
 test('Khmer: the app switches language', async ({ page }) => {
   await signIn(page, 'owner');
   await nav(page, 'More');

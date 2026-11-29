@@ -108,7 +108,7 @@ export function useMembership(user) {
 const EMPTY = {
   fxRate: DEFAULT_FX, openingBalanceUSD: 0, openingByMember: {}, monthlyIncomeUSD: 0, ownerUid: '', budgets: {}, lastBackup: '',
   users: [], transactions: [], vehicles: [], insurances: [], investments: [],
-  properties: [], trips: [], vaultItems: [], joinRequests: [], plans: [], birthdays: [], idDocs: [], recurring: [], accounts: [], loans: [], changes: [], shopping: [], goals: [], lockedMonths: {}
+  properties: [], trips: [], vaultItems: [], joinRequests: [], plans: [], birthdays: [], idDocs: [], recurring: [], accounts: [], loans: [], changes: [], shopping: [], goals: [], scanChecks: [], lockedMonths: {}
 };
 
 // Subscribes ONLY to what this role may read. Asking for more would be
@@ -186,6 +186,7 @@ export function useHousehold(member) {
     if (isManager) for (const k of ['insurances', 'properties', 'trips', 'recurring', 'accounts']) listen(k, col(k), put(k));
     // the latest 300 changes (who added / edited / deleted what)
     if (isManager) listen('savings goals', col('goals'), put('goals'));
+    if (isManager) listen('scan accuracy', col('scanChecks'), put('scanChecks'));
     if (isManager) listen('change history', query(col('changes'), orderBy('atMs', 'desc'), limit(300)), put('changes'));
     if (isAdmin) {
       listen('investments', col('investments'), put('investments'));
@@ -260,12 +261,15 @@ export const actions = {
   // photo (optional): a small receipt photo (data text from lib/photo.js),
   // saved in its own list under the entry's id, in the same batch — so the
   // entry and its photo are saved together or not at all.
-  saveTx(row, user, before = null, photo = null) {
+  // scanLine (optional): how the receipt reader did on this entry
+  // (lib/scanAccuracy.js) — outcomes only, saved under the entry's id.
+  saveTx(row, user, before = null, photo = null, scanLine = null) {
     const b = writeBatch(db);
     const ref = row.id ? docIn('transactions', row.id) : doc(col('transactions'));
     const changeId = logChange(b, user, before ? 'edit' : 'add', ref.id, before, row);
     b.set(ref, { ...clean(row), ...(photo ? { hasReceipt: true } : {}), changeId, updatedAt: serverTimestamp() });
     if (photo) b.set(docIn('receipts', ref.id), { photo, memberId: row.memberId, at: Date.now() });
+    if (scanLine) b.set(docIn('scanChecks', ref.id), { ...scanLine, byId: user.id, at: Date.now() });
     fire(b.commit());
   },
   // The receipt photo of one entry (loaded only when someone asks to see it).

@@ -36,6 +36,7 @@ const pick = (load, name) => lazy(() => load().then((m) => ({ default: m[name] }
 const loadHistory = () => import('./screens/History.jsx');
 const HistoryTab = pick(loadHistory, 'HistoryTab');
 const ChangeHistory = pick(loadHistory, 'ChangeHistory');
+const ScanAccuracy = pick(loadHistory, 'ScanAccuracy');
 const FloatStatement = pick(loadHistory, 'FloatStatement');
 const CalendarTab = pick(() => import('./screens/Calendar.jsx'), 'CalendarTab');
 const ShoppingTab = pick(() => import('./screens/Shopping.jsx'), 'ShoppingTab');
@@ -341,6 +342,7 @@ function Main(props) {
         {tab === 'spending' && canManage && <RecurringPanel data={data} currentUser={currentUser} />}
         {tab === 'history' && <HistoryTab data={data} isDriver={isDriver} visible={visible} month={month} formatMoney={formatMoney} canEditTx={canEditTx} startEdit={startEdit} />}
         {tab === 'history' && <FloatStatement data={data} currentUser={currentUser} isDriver={isDriver} month={month} formatMoney={formatMoney} isLocked={isLocked} />}
+        {tab === 'history' && canManage && <ScanAccuracy data={data} month={month} />}
         {tab === 'history' && canManage && <ChangeHistory data={data} />}
         {tab === 'networth' && isAdmin && <NetWorthTab data={data} month={month} formatMoney={formatMoney} />}
 

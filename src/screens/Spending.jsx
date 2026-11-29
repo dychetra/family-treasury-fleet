@@ -11,6 +11,7 @@ import { readReceipt, categoryFor } from '../lib/ocr.js';
 import { RELAY_URL, readWithGemini, checkReceipt } from '../lib/receiptAI.js';
 import { smallPhoto } from '../lib/photo.js';
 import { findDuplicate } from '../lib/dupes.js';
+import { compareScan } from '../lib/scanAccuracy.js';
 import { t } from '../lib/i18n.js';
 import RecordList from '../components/RecordList.jsx';
 import { isHidden, MASK } from '../lib/privacy.js';
@@ -265,6 +266,11 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
         date: fmtDate(dup.date), name: dup.enteredBy || dup.member || '?' }))) return;
     }
     const photo = scanned?.keep && scanned.small ? scanned.small : null;
+    // How the reader did: what it filled in vs what is being saved (new entries only).
+    const scanLine = scanned && !editTx ? {
+      source: scanned.source === 'gemini' ? 'gemini' : 'phone', month: todayLocal().slice(0, 7), warned: (scanned.checks || []).length,
+      fields: compareScan(scanned, { amount: num, currency, date, note: note.trim(), category, paidWith: paidWithName() })
+    } : null;
     if (payWith) localStorage.setItem('family_1354_pay_with', payWith);
     if (payWith === 'other' && payOther.trim()) localStorage.setItem('family_1354_pay_other', payOther.trim());
     if (editTx) {
@@ -283,7 +289,7 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
       actions.saveTx({
         ...fields, fxRate: data.fxRate, memberId: member.id, member: member.name,
         enteredById: currentUser.id, enteredBy: currentUser.name, createdAt: Date.now()
-      }, currentUser, null, photo);
+      }, currentUser, null, photo, scanLine);
     }
     resetForm();
   };
