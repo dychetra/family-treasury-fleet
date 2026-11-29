@@ -875,7 +875,14 @@ const KM = {
   '"Not uploaded yet" beside an entry means it is still waiting.': '"មិនទាន់បានបញ្ជូន" នៅក្បែរកំណត់ត្រា មានន័យថាវានៅរង់ចាំ។',
   'Something wrong?': 'មានបញ្ហា?',
   'If the app shows an error, the Admin is told automatically.': 'បើកម្មវិធីបង្ហាញកំហុស អ្នកគ្រប់គ្រងនឹងដឹងដោយស្វ័យប្រវត្តិ។',
-  'Close the app fully and open it again — that loads the newest version.': 'បិទកម្មវិធីទាំងស្រុង ហើយបើកម្តងទៀត — វានឹងផ្ទុកកំណែថ្មីបំផុត។'
+  'Close the app fully and open it again — that loads the newest version.': 'បិទកម្មវិធីទាំងស្រុង ហើយបើកម្តងទៀត — វានឹងផ្ទុកកំណែថ្មីបំផុត។',
+  // Buy again
+  'Buy again': 'ទិញម្តងទៀត',
+  'Pin as favourite': 'ខ្ទាស់ជាចំណូលចិត្ត',
+  'Unpin': 'ឈប់ខ្ទាស់',
+  'bought {n}×': 'បានទិញ {n} ដង',
+  'On the list': 'មាននៅក្នុងបញ្ជីហើយ',
+  'Suggestions': 'ការណែនាំ'
 };
 
 // Used by the check script (scripts/check-i18n.mjs) to find missing lines.

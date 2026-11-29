@@ -525,3 +525,17 @@ test('problem log: added in your own name and real name, message only; only the 
   await assertSucceeds(deleteDoc(doc(owner(), H, 'problems/p1')));
   await assertFails(setDoc(doc(stranger(), H, 'problems/p6'), p('bad', 'Bad')));
 });
+
+test('usual items (Buy again): shared; counted in your own name; names and amounts only, no prices', async () => {
+  const { increment } = await import('firebase/firestore');
+  const fav = (byId, extra) => ({ item: 'Rice', qty: '5 kg', shop: 'Market', count: 1, lastAt: 1, byId, ...extra });
+  await assertSucceeds(setDoc(doc(driver(), H, 'favorites/rice'), fav('drv')));
+  await assertSucceeds(setDoc(doc(coadmin(), H, 'favorites/rice'), { ...fav('kam'), count: increment(1) }, { merge: true }));  // counted again by someone else
+  await assertSucceeds(updateDoc(doc(driver(), H, 'favorites/rice'), { pinned: true }));
+  await assertFails(setDoc(doc(driver(), H, 'favorites/oil'), fav('owner')));                 // not in someone else's name
+  await assertFails(setDoc(doc(driver(), H, 'favorites/oil2'), fav('drv', { price: 3.5 })));  // no prices
+  await assertFails(setDoc(doc(driver(), H, 'favorites/oil3'), fav('drv', { item: '' })));
+  await assertSucceeds(getDoc(doc(owner(), H, 'favorites/rice')));
+  await assertFails(getDoc(doc(stranger(), H, 'favorites/rice')));
+  await assertSucceeds(deleteDoc(doc(driver(), H, 'favorites/rice')));
+});
