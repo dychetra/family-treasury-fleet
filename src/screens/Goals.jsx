@@ -61,7 +61,7 @@ export function GoalsTab({ data, currentUser, formatMoney }) {
     <div className="max-w-2xl mx-auto space-y-4">
       <form onSubmit={create} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
         <h2 className="font-semibold text-base flex items-center gap-2"><Target className="w-4 h-4 text-pink-300" /> {t('New savings goal')}</h2>
-        <input className={input} placeholder={t('What for? (e.g. School fees 2027)')} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+        <input className={input} placeholder={t('What for? (e.g. Holiday 2027, new car)')} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
         <div className="grid grid-cols-2 gap-2">
           <input className={input + ' min-w-0'} type="number" step="any" min="0" placeholder={t('Target (USD)')} value={draft.target} onChange={(e) => setDraft({ ...draft, target: e.target.value })} />
           <input className={input + ' min-w-0'} type="date" min={today} value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} title={t('By when')} />

@@ -56,7 +56,7 @@ export const money2 = (v, cur) => (isHidden() ? MASK : cur === 'KHR'
   : (v < 0 ? '-$' : '$') + Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
 // =====================================================================
-// Monthly recurring entries (school fees, electricity, internet, loans).
+// Monthly recurring entries (electricity, water, internet, phone, loans).
 // Set up once; each month they show as "due" from their day of the month
 // and are added to the ledger only when someone taps Post — never on their
 // own, so the amount can be checked first. Admin and Co-Admin only.

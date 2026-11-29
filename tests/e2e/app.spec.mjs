@@ -81,7 +81,7 @@ test('Admin: month switcher reaches next month and next year (the round-13 bug)'
 test('Admin asks the Driver to buy something; it appears on the Driver\'s screen', async ({ page, browser }) => {
   await signIn(page, 'owner');
   await page.locator('section').getByRole('button', { name: 'To buy', exact: true }).click();
-  await page.getByPlaceholder('What to buy? (e.g. rice, baby milk)').fill('E2E engine oil');
+  await page.getByPlaceholder('What to buy? (e.g. rice, cooking oil)').fill('E2E engine oil');
   await page.locator('main form select').selectOption({ label: 'For: Test Driver' });
   await page.getByRole('button', { name: 'Add to the list' }).click();
   await expect(page.locator('li', { hasText: 'E2E engine oil' })).toBeVisible(); // the list entry (it is also under Buy again)
@@ -224,7 +224,7 @@ test('How to use: the guide opens from More, in English and Khmer', async ({ pag
 test('Buy again: usual items, one-tap add, suggestions while typing, ★ pin', async ({ page }) => {
   await signIn(page, 'kam');
   await page.locator('section').getByRole('button', { name: 'To buy', exact: true }).click();
-  const box = page.getByPlaceholder('What to buy? (e.g. rice, baby milk)');
+  const box = page.getByPlaceholder('What to buy? (e.g. rice, cooking oil)');
   // first time: add it by hand
   await box.fill('E2E jasmine rice');
   await page.getByPlaceholder('How much').fill('5 kg');

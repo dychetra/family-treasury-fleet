@@ -1,5 +1,5 @@
 // =====================================================================
-// goals.js — savings goals ("School fees Aug 2027: $3,000").
+// goals.js — savings goals ("Holiday Aug 2027: $3,000").
 //
 // A goal is a target in USD by a date. Money put aside is added to the
 // goal as an entry (date, amount, who). It is a record of what has been
