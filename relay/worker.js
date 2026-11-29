@@ -26,6 +26,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { buildDigest } from './digest.js';
 import { accessToken, readHousehold } from './firestore.js';
+import { notifyShopping } from './notify.js';
 
 const MAX_IMAGE_CHARS = 2_000_000;   // ~1.5 MB photo
 const PER_MINUTE = 10;               // scans per person per minute
@@ -167,8 +168,11 @@ export async function handle(request, env, fetchFn = fetch) {
     : {};
   if (request.method === 'OPTIONS') return new Response(null, { status: allowed.includes(origin) ? 204 : 403, headers: cors });
   if (!allowed.includes(origin)) return json({ error: 'not allowed' }, 403, cors);
-  if (request.method !== 'POST' || new URL(request.url).pathname !== '/read-receipt') return json({ error: 'not found' }, 404, cors);
-  if (!env.ANTHROPIC_API_KEY) return json({ error: 'relay not set up' }, 503, cors);
+  // Two addresses: /read-receipt (Claude reads a photo) and /notify (a phone
+  // notification to the person a to-buy item is for — see notify.js).
+  const path = new URL(request.url).pathname;
+  if (request.method !== 'POST' || !['/read-receipt', '/notify'].includes(path)) return json({ error: 'not found' }, 404, cors);
+  if (path === '/read-receipt' && !env.ANTHROPIC_API_KEY) return json({ error: 'relay not set up' }, 503, cors);
 
   // 1-2. who is asking
   const token = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
@@ -177,9 +181,19 @@ export async function handle(request, env, fetchFn = fetch) {
   if (!(await isMember(uid, token, env, fetchFn))) return json({ error: 'not a household member' }, 403, cors);
   if (tooMany(uid, Date.now())) return json({ error: 'too many scans, wait a minute' }, 429, cors);
 
-  // 3. the photo
   let body;
   try { body = await request.json(); } catch { return json({ error: 'bad request' }, 400, cors); }
+
+  if (path === '/notify') {
+    if (body.kind !== 'shopping') return json({ error: 'bad request' }, 400, cors);
+    const out = await notifyShopping({ id: body.id, uid, idToken: token, env, fetchFn }).catch((e) => {
+      console.log('notify error', String(e?.message || e).slice(0, 200));
+      return { status: 502, body: { error: 'could not notify' } };
+    });
+    return json(out.body, out.status, cors);
+  }
+
+  // 3. the photo
   const image = String(body.image || '');
   const mime = body.mime === 'image/png' ? 'image/png' : 'image/jpeg';
   if (!image || image.length > MAX_IMAGE_CHARS || !/^[A-Za-z0-9+/=]+$/.test(image)) return json({ error: 'photo missing or too big' }, 413, cors);

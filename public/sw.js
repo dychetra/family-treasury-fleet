@@ -4,7 +4,7 @@
 // icons). Family data is NOT stored here — Firestore keeps its own offline
 // copy and syncs it. Change VERSION to force phones to refresh the files.
 // =====================================================================
-const VERSION = 'ftf-v4';
+const VERSION = 'ftf-v5';
 const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 
 // Install: save the basic app files AND the built script/style files the
@@ -72,4 +72,36 @@ self.addEventListener('fetch', (event) => {
 
   // Everything else (icons, manifest): network first, saved copy as backup.
   event.respondWith(fetch(req).catch(() => caches.match(req)));
+});
+
+// ---------- phone notifications (see src/lib/push.js) ----------
+// Google delivers a small message here, even when the app is closed. We show
+// it as a phone notification. It carries only the title, the text and which
+// screen to open — no amounts.
+self.addEventListener('push', (event) => {
+  let p = {};
+  try { p = event.data ? event.data.json() : {}; } catch { p = { data: { body: event.data && event.data.text() } }; }
+  const d = p.data || {};
+  const n = p.notification || {};
+  const title = d.title || n.title || 'Family app';
+  event.waitUntil(self.registration.showNotification(title, {
+    body: d.body || n.body || '',
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    tag: d.tag || undefined,          // the same item notifies once, not twice
+    data: { go: d.go || 'home' }
+  }));
+});
+
+// Tapping the notification opens the app (or brings it to the front) on
+// the right screen, e.g. the to-buy list.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = '/?go=' + encodeURIComponent((event.notification.data && event.notification.data.go) || 'home');
+  event.waitUntil((async () => {
+    const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const mine = open.find((c) => new URL(c.url).origin === self.location.origin);
+    if (mine) { await mine.focus(); mine.postMessage({ go: (event.notification.data && event.notification.data.go) || 'home' }); return; }
+    await self.clients.openWindow(url);
+  })());
 });

@@ -1,0 +1,100 @@
+// =====================================================================
+// push.js — phone notifications ("someone asked you to buy something").
+//
+// How it works:
+//  1. On each phone, the person taps "Turn on notifications" once. The phone
+//     asks their permission, then Google (Firebase Cloud Messaging) gives
+//     this phone an address for notifications (a "device token").
+//  2. That address is saved in the database under the person's id
+//     (households/main/pushDevices/<uid>), at most 5 phones per person.
+//  3. When someone adds a to-buy item "For" a person, their phone asks the
+//     relay to notify that person. The relay checks the item really exists
+//     and was added by the sender, then sends the notification to the
+//     person's saved phones. Nothing else is in the message.
+//  4. The app's service worker (public/sw.js) shows it, even when the app
+//     is closed. On iPhone this needs the app added to the Home Screen.
+//
+// Needs VITE_FIREBASE_VAPID_KEY (the public "web push" key from the Firebase
+// console — public by design) and the relay (VITE_RECEIPT_RELAY_URL).
+// =====================================================================
+import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { app, auth, db, HOUSEHOLD_ID } from './firebase.js';
+import { getLang } from './i18n.js';
+import { RELAY_URL } from './receiptAI.js';
+import { mergeDevice, removeDevice } from './pushDevices.js';
+export { MAX_DEVICES } from './pushDevices.js';
+
+const VAPID_KEY = import.meta.env?.VITE_FIREBASE_VAPID_KEY || '';
+const SAVED = 'family_1354_push_token'; // this phone's address, to skip needless saves
+
+// What this phone can do: 'ready' | 'on' | 'blocked' | 'homescreen' (iPhone:
+// add to Home Screen first) | 'unsupported' | 'not-set-up' (no key / relay).
+export function pushState(w = globalThis) {
+  if (!VAPID_KEY || !RELAY_URL) return 'not-set-up';
+  const nav = w.navigator || {};
+  const iOS = /iPhone|iPad|iPod/.test(nav.userAgent || '');
+  const standalone = nav.standalone === true || w.matchMedia?.('(display-mode: standalone)')?.matches;
+  if (!('serviceWorker' in nav) || !('PushManager' in w) || !('Notification' in w)) return iOS && !standalone ? 'homescreen' : 'unsupported';
+  if (w.Notification.permission === 'denied') return 'blocked';
+  if (w.Notification.permission === 'granted' && w.localStorage?.getItem(SAVED)) return 'on';
+  return 'ready';
+}
+
+// ---------- on the phone ----------
+const devicesRef = (uid) => doc(db, 'households', HOUSEHOLD_ID, 'pushDevices', uid);
+
+async function currentToken() {
+  const { getMessaging, getToken, isSupported } = await import('firebase/messaging');
+  if (!(await isSupported())) throw new Error('This phone cannot receive notifications from a web app.');
+  const reg = await navigator.serviceWorker.ready; // our own sw.js shows the notifications
+  return getToken(getMessaging(app), { vapidKey: VAPID_KEY, serviceWorkerRegistration: reg });
+}
+
+async function saveToken(uid, token) {
+  const snap = await getDoc(devicesRef(uid));
+  const devices = mergeDevice(snap.exists() ? snap.data().devices : [], token, getLang(), Date.now());
+  await setDoc(devicesRef(uid), { devices, updatedAt: serverTimestamp() });
+  localStorage.setItem(SAVED, token);
+}
+
+// The "Turn on" button. Must run from a tap (iPhone only asks then).
+export async function enablePush(uid) {
+  const permission = await Notification.requestPermission();
+  if (permission !== 'granted') throw new Error(permission === 'denied' ? 'blocked' : 'not allowed');
+  await saveToken(uid, await currentToken());
+}
+
+// When the app opens: Google sometimes changes a phone's address; save the new one.
+export async function refreshPush(uid) {
+  if (pushState() !== 'on') return;
+  const token = await currentToken();
+  if (token && token !== localStorage.getItem(SAVED)) await saveToken(uid, token);
+}
+
+// The "Turn off" button: this phone stops receiving them.
+export async function disablePush(uid) {
+  const token = localStorage.getItem(SAVED);
+  localStorage.removeItem(SAVED);
+  if (!token) return;
+  const snap = await getDoc(devicesRef(uid));
+  await setDoc(devicesRef(uid), { devices: removeDevice(snap.exists() ? snap.data().devices : [], token), updatedAt: serverTimestamp() });
+  try { const { getMessaging, deleteToken } = await import('firebase/messaging'); await deleteToken(getMessaging(app)); } catch { /* already gone */ }
+}
+
+// After a to-buy item "For" someone is saved: ask the relay to notify them.
+// Best effort — if it fails, the person still sees it in the app as before.
+export async function notifyAssigned(itemId) {
+  if (!RELAY_URL || !itemId) return false;
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) return false;
+    const res = await fetch(RELAY_URL.replace(/\/$/, '') + '/notify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+      body: JSON.stringify({ kind: 'shopping', id: itemId })
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}

@@ -539,3 +539,19 @@ test('usual items (Buy again): shared; counted in your own name; names and amoun
   await assertFails(getDoc(doc(stranger(), H, 'favorites/rice')));
   await assertSucceeds(deleteDoc(doc(driver(), H, 'favorites/rice')));
 });
+
+test('phones that get notifications: only your own list, at most 5; family can read it', async () => {
+  const d = driver(), k = coadmin(), o = owner();
+  const phones = [{ token: 'phone-1', lang: 'km', at: 1 }];
+  await assertSucceeds(setDoc(doc(d, H, 'pushDevices/drv'), { devices: phones }));               // your own
+  await assertFails(setDoc(doc(d, H, 'pushDevices/kam'), { devices: phones }));                  // not someone else's
+  await assertFails(setDoc(doc(o, H, 'pushDevices/drv'), { devices: [] }));                      // not even the Admin
+  await assertFails(setDoc(doc(d, H, 'pushDevices/drv'), { devices: phones, note: 'x' }));        // nothing extra
+  await assertFails(setDoc(doc(d, H, 'pushDevices/drv'), { devices: Array.from({ length: 6 }, (_, i) => ({ token: 't' + i })) })); // at most 5
+  await assertFails(setDoc(doc(d, H, 'pushDevices/drv'), { devices: 'phone-1' }));               // a list only
+  await assertSucceeds(getDoc(doc(k, H, 'pushDevices/drv')));                                    // the family reads it (to notify)
+  await assertFails(getDoc(doc(stranger(), H, 'pushDevices/drv')));
+  await assertSucceeds(setDoc(doc(k, H, 'pushDevices/kam'), { devices: phones }));
+  await assertFails(deleteDoc(doc(d, H, 'pushDevices/kam')));                                    // not someone else's
+  await assertSucceeds(deleteDoc(doc(d, H, 'pushDevices/drv')));                                 // turn all off
+});

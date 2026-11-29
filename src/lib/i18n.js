@@ -883,7 +883,16 @@ const KM = {
   'Unpin': 'ឈប់ខ្ទាស់',
   'bought {n}×': 'បានទិញ {n} ដង',
   'On the list': 'មាននៅក្នុងបញ្ជីហើយ',
-  'Suggestions': 'ការណែនាំ'
+  'Suggestions': 'ការណែនាំ',
+  // Phone notifications (to-buy items asked of you)
+  'Get a phone notification when someone asks you to buy something.': 'ទទួលការជូនដំណឹងលើទូរស័ព្ទ នៅពេលមានគេសុំឲ្យអ្នកទិញអ្វីមួយ។',
+  'Turn on': 'បើក',
+  'Turn off': 'បិទ',
+  'Please wait…': 'សូមរង់ចាំ…',
+  'Notifications are on for this phone.': 'ការជូនដំណឹងបានបើកសម្រាប់ទូរស័ព្ទនេះ។',
+  'To get a notification when someone asks you to buy something: tap Share → Add to Home Screen, then open the app from the Home Screen.': 'ដើម្បីទទួលការជូនដំណឹង នៅពេលមានគេសុំឲ្យអ្នកទិញអ្វីមួយ៖ ចុច Share → Add to Home Screen រួចបើកកម្មវិធីពីអេក្រង់ដើម។',
+  "Notifications are blocked for this app. Allow them in the phone's settings to be told when someone asks you to buy something.": 'ការជូនដំណឹងត្រូវបានបិទសម្រាប់កម្មវិធីនេះ។ សូមអនុញ្ញាតក្នុងការកំណត់ទូរស័ព្ទ ដើម្បីដឹងនៅពេលមានគេសុំឲ្យអ្នកទិញអ្វីមួយ។',
+  'Could not turn on notifications: {msg}': 'មិនអាចបើកការជូនដំណឹងបានទេ៖ {msg}'
 };
 
 // Used by the check script (scripts/check-i18n.mjs) to find missing lines.

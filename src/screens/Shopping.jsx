@@ -6,7 +6,8 @@
 // shop. Everyone shares one list and sees changes live.
 // Asking someone else: choose "For" a family member — the item then
 // appears at the top of THEIR list, on their Home screen and in their
-// reminder when the app opens. A photo can be added (the exact brand or
+// reminder when the app opens, and as a phone notification if they turned
+// those on (lib/push.js). A photo can be added (the exact brand or
 // size); it is kept small and loaded only when someone taps to see it.
 // After shopping, "Log spending" opens the entry form with the bought
 // items already written in the description.
@@ -17,6 +18,8 @@ import { actions } from '../lib/sync.js';
 import { t } from '../lib/i18n.js';
 import { smallPhoto } from '../lib/photo.js';
 import { rankFavorites, suggest } from '../lib/favorites.js';
+import { NotifyStrip } from '../ui/NotifyStrip.jsx';
+import { notifyAssigned } from '../lib/push.js';
 import { input } from '../ui/shared.jsx';
 
 // Where things are bought. Kept in English in the database; shown in the chosen language.
@@ -81,7 +84,7 @@ export function ShoppingTab({ data, currentUser, canManage, onLogSpending }) {
       item: name.slice(0, 80), qty: qty.trim().slice(0, 30), shop, done: false,
       forMemberId: forWho ? forWho.id : '', forName: forWho ? forWho.name : '',
       addedById: currentUser.id, addedBy: currentUser.name, at: Date.now()
-    }, photo);
+    }, photo).then((id) => { if (id && forWho) notifyAssigned(id); }); // a phone notification to that person
     setItem(''); setQty(''); setPhoto(null);
   };
   const tick = (x) => actions.patchRecord('shopping', x.id, x.done
@@ -118,6 +121,7 @@ export function ShoppingTab({ data, currentUser, canManage, onLogSpending }) {
   return (
     <div className="max-w-2xl mx-auto space-y-4">
       {viewing && <PhotoViewer x={viewing} onClose={() => setViewing(null)} />}
+      <NotifyStrip currentUser={currentUser} />
       {usual.length > 0 && (
         <section className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
           <h2 className="font-semibold text-sm flex items-center gap-2 mb-2"><RotateCcw className="w-4 h-4 text-yellow-300" /> {t('Buy again')}</h2>

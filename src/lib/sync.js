@@ -368,7 +368,11 @@ export const actions = {
     // Buy again: count it among the family's usual items (same batch).
     const key = favKey(row.item);
     if (key) b.set(docIn('favorites', key), { item: row.item, qty: row.qty || '', shop: row.shop || 'Other', count: increment(1), lastAt: Date.now(), byId: row.addedById }, { merge: true });
-    fire(b.commit());
+    // Returns the new item's id once the server has it (used to notify the
+    // person it is for); a refusal is still shown by fire() as before.
+    const saved = b.commit();
+    fire(saved);
+    return saved.then(() => ref.id, () => null);
   },
   // ★ pin or unpin a usual item; or take it off the Buy again row.
   pinFavorite(f, pinned) { fire(updateDoc(docIn('favorites', favKey(f.item)), { pinned })); },

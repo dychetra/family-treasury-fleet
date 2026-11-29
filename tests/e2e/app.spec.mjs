@@ -80,11 +80,21 @@ test('Admin: month switcher reaches next month and next year (the round-13 bug)'
 
 test('Admin asks the Driver to buy something; it appears on the Driver\'s screen', async ({ page, browser }) => {
   await signIn(page, 'owner');
+  // stand-in for the relay's /notify: record what the app asks it to send
+  const notified = [];
+  await page.route('http://relay.test/notify', (route) => {
+    notified.push(JSON.parse(route.request().postData() || '{}'));
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"sent":0,"devices":0}' });
+  });
   await page.locator('section').getByRole('button', { name: 'To buy', exact: true }).click();
   await page.getByPlaceholder('What to buy? (e.g. rice, cooking oil)').fill('E2E engine oil');
   await page.locator('main form select').selectOption({ label: 'For: Test Driver' });
   await page.getByRole('button', { name: 'Add to the list' }).click();
   await expect(page.locator('li', { hasText: 'E2E engine oil' })).toBeVisible(); // the list entry (it is also under Buy again)
+  // once saved, the app asks the relay to notify the Driver (only the item's id is sent)
+  await expect.poll(() => notified.length).toBe(1);
+  expect(notified[0].kind).toBe('shopping');
+  expect(Object.keys(notified[0]).sort()).toEqual(['id', 'kind']);
 
   const drv = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
   await testPage(drv);

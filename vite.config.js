@@ -20,7 +20,9 @@ export default defineConfig({
         // app update phones re-download only the app's own (small) code.
         advancedChunks: {
           groups: [
-            { name: 'firebase', test: /node_modules[\\/](@firebase|firebase)[\\/]/ },
+            // Firebase, except phone notifications (messaging), which load only
+            // when someone uses them (lib/push.js imports them on demand).
+            { name: 'firebase', test: /node_modules[\\/](@firebase[\\/](?!messaging|installations)|firebase[\\/](?!messaging))/ },
             { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ }
           ]
         }

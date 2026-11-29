@@ -29,6 +29,7 @@ import { AuthScreen, CreateHousehold, JoinScreen, SignOutLink } from './screens/
 import { GoalBar, GoalsTab } from './screens/Goals.jsx';
 import { LockScreen } from './ui/Lock.jsx';
 import { useFingerprint, lockNow } from './lib/fingerprint.js';
+import { refreshPush } from './lib/push.js';
 import { AccountsPanel, BudgetPanel, MonthClosePanel, RecurringPanel, SpendingTab } from './screens/Spending.jsx';
 // Tabs that are opened less often are loaded only when first opened, so
 // the app starts faster. (Income & Spending, the first screen, loads at once.)
@@ -102,11 +103,19 @@ function SignedIn({ member }) {
     window.scrollTo(0, 0);
   };
   useEffect(() => {
-    window.history.replaceState({ tab: 'home' }, '');
+    // Opened from a phone notification (?go=shopping): start on that screen.
+    const go = new URLSearchParams(window.location.search).get('go');
+    window.history.replaceState({ tab: 'home' }, '', go ? '/' : undefined);
+    if (go) { window.history.pushState({ tab: go }, ''); setTabState(go); }
     const back = (e) => setTabState(e.state?.tab || 'home');
     window.addEventListener('popstate', back);
-    return () => window.removeEventListener('popstate', back);
+    // Notification tapped while the app was already open: switch screen.
+    const fromNote = (e) => { if (e.data?.go) { window.history.pushState({ tab: e.data.go }, ''); setTabState(e.data.go); } };
+    navigator.serviceWorker?.addEventListener('message', fromNote);
+    return () => { window.removeEventListener('popstate', back); navigator.serviceWorker?.removeEventListener('message', fromNote); };
   }, []);
+  // Google sometimes changes a phone's notification address: keep it saved.
+  useEffect(() => { if (member?.id) refreshPush(member.id).catch(() => {}); }, [member?.id]);
   const [displayCurrency, setDisplayCurrency] = useState('USD');
   const [month, setMonth] = useState(thisMonth());
   // Privacy on this phone: hide amounts, and sign out after X idle minutes.
