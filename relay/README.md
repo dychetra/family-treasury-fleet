@@ -33,3 +33,20 @@ Never set `AUTH_EMULATOR`, `GEMINI_BASE` or `FIRESTORE_BASE` online — they exi
 | `wrangler.toml` | Settings, for deploying from a computer with `npx wrangler deploy` instead of pasting |
 | `test.mjs` | Tests: forged / expired sign-ins, strangers, other websites, big photos, Gemini down (`node --test relay/test.mjs`) |
 | `dev-server.mjs` | Runs the relay on this computer against the local test database, for testing only |
+
+## Morning message on Telegram (optional)
+
+Every day at 07:00 (Phnom Penh) the same Worker sends the family Telegram group a short message: the to-buy list (and who each item is for), today's plans and birthdays, payments and renewals coming up, and budgets at 80 % or more. Amounts are left out unless `DIGEST_AMOUNTS` is `1`.
+
+It reads the data with a **read-only** key (role *Cloud Datastore Viewer*, the same kind as the nightly backup) and changes nothing.
+
+1. **Bot.** In Telegram, message **@BotFather** → `/newbot` → give it a name. It replies with a **bot token** — keep it private.
+2. **Group.** Add the bot to the family group. Send any message in the group, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and copy the group's `chat.id` (a negative number).
+3. **Worker → Settings → Variables and Secrets**, add:
+   - `TELEGRAM_BOT_TOKEN` — **Secret** — the bot token
+   - `FIREBASE_SERVICE_ACCOUNT` — **Secret** — the whole read-only key file content
+   - `TELEGRAM_CHAT_ID` — the group's id
+   - `DIGEST_LANG` — `km` (Khmer) or `en`; `DIGEST_AMOUNTS` — `0` or `1`
+4. **Worker → Settings → Triggers → Cron Triggers** → add `0 0 * * *` (00:00 UTC = 07:00 in Phnom Penh).
+
+Reading uses about 1 database read per record per day — well inside the free allowance for a family.

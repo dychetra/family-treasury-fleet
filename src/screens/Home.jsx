@@ -15,10 +15,12 @@ import { t, setLang, getLang } from '../lib/i18n.js';
 import { fmtDate, fmtMonth, entryUSD } from '../lib/data.js';
 import { useHidden, setHidden, MASK, useLockMinutes, setLockMinutes, LOCK_CHOICES } from '../lib/privacy.js';
 import { InstallButton, signOut } from '../ui/shared.jsx';
+import { FingerprintSetting } from '../ui/Lock.jsx';
+import { useFingerprint } from '../lib/fingerprint.js';
 
 // One colour per service tile (each item its own colour, as asked).
 const TILE_COLOURS = {
-  spending: 'bg-emerald-500/15 text-emerald-300', history: 'bg-sky-500/15 text-sky-300', calendar: 'bg-violet-500/15 text-violet-300', shopping: 'bg-orange-500/15 text-orange-300',
+  spending: 'bg-emerald-500/15 text-emerald-300', history: 'bg-sky-500/15 text-sky-300', calendar: 'bg-violet-500/15 text-violet-300', shopping: 'bg-yellow-500/15 text-yellow-300', goals: 'bg-pink-500/15 text-pink-300',
   fleet: 'bg-amber-500/15 text-amber-300', insurance: 'bg-rose-500/15 text-rose-300', investments: 'bg-lime-500/15 text-lime-300',
   networth: 'bg-cyan-500/15 text-cyan-300', property: 'bg-orange-500/15 text-orange-300', vault: 'bg-fuchsia-500/15 text-fuchsia-300',
   users: 'bg-indigo-500/15 text-indigo-300', settings: 'bg-slate-500/20 text-slate-300'
@@ -147,13 +149,27 @@ export function PeopleBalances({ people, family, unassigned, formatMoney }) {
 }
 
 // ---------- reminder: what is waiting on the "to buy" list ----------
-export function ToBuyStrip({ list, onOpen }) {
-  const open = (list || []).filter((x) => !x.done);
-  if (!open.length) return null;
+export function ToBuyStrip({ list, onOpen, meId }) {
+  const all = (list || []).filter((x) => !x.done);
+  if (!all.length) return null;
+  const mine = all.filter((x) => x.forMemberId === meId);
+  const open = [...mine, ...all.filter((x) => x.forMemberId !== meId)];
   return (
-    <button type="button" onClick={onOpen} className="w-full text-left bg-orange-500/10 border border-orange-500/30 rounded-3xl px-4 py-3">
-      <p className="text-sm font-semibold text-orange-200">🛒 {t('To buy ({n})', { n: open.length })}</p>
-      <p className="text-xs text-orange-100/80 truncate">{open.slice(0, 6).map((x) => x.item).join(' · ')}</p>
+    <button type="button" onClick={onOpen} className="w-full text-left bg-yellow-500/10 border border-yellow-500/30 rounded-3xl px-4 py-3">
+      <p className="text-sm font-semibold text-yellow-200">🛒 {t('To buy ({n})', { n: open.length })}{mine.length ? ' · ' + t('{n} for you', { n: mine.length }) : ''}</p>
+      <p className="text-xs text-yellow-100/80 truncate">{open.slice(0, 6).map((x) => x.item).join(' · ')}</p>
+    </button>
+  );
+}
+
+// ---------- savings goals on Home (Admin / Co-Admin), the 3 nearest ----------
+export function GoalsStrip({ goals, formatMoney, today, onOpen, GoalBar }) {
+  const list = [...(goals || [])].sort((a, b) => (a.targetDate || '').localeCompare(b.targetDate || '')).slice(0, 3);
+  if (!list.length) return null;
+  return (
+    <button type="button" onClick={onOpen} className="w-full text-left bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
+      <p className="text-sm font-semibold">{t('Savings goals')}</p>
+      {list.map((g) => <GoalBar key={g.id} g={g} formatMoney={formatMoney} today={today} />)}
     </button>
   );
 }
@@ -242,6 +258,7 @@ export function BottomBar({ tab, go, onAdd }) {
 export function MoreScreen({ nav, go, currentUser }) {
   const hidden = useHidden();
   const lockMin = useLockMinutes();
+  const fp = useFingerprint();
   const nextLock = LOCK_CHOICES[(LOCK_CHOICES.indexOf(lockMin) + 1) % LOCK_CHOICES.length];
   const lang = getLang();
   const row = 'w-full flex items-center gap-3 px-4 py-3 text-sm text-left';
@@ -275,9 +292,12 @@ export function MoreScreen({ nav, go, currentUser }) {
         </button>
         <button type="button" onClick={() => setLockMinutes(nextLock)} className={row}>
           <Lock className={'w-4 h-4 ' + (lockMin ? 'text-emerald-400' : 'text-slate-500')} />
-          <span className="flex-1">{lockMin ? t('Auto sign-out: {n} min', { n: lockMin }) : t('Auto sign-out: off')}</span>
+          <span className="flex-1">{fp.enabled
+            ? (lockMin ? t('Auto lock: {n} min', { n: lockMin }) : t('Auto lock: off'))
+            : (lockMin ? t('Auto sign-out: {n} min', { n: lockMin }) : t('Auto sign-out: off'))}</span>
           <span className="text-[11px] text-slate-500">{t('Tap to change')}</span>
         </button>
+        <FingerprintSetting user={currentUser} lockMin={lockMin} rowClass={row} />
         <div className="px-4 py-3"><InstallButton /></div>
         <button type="button" onClick={signOut} className={row + ' text-rose-300'}>
           <LogOut className="w-4 h-4" /><span className="flex-1">{t('Sign out')}</span>

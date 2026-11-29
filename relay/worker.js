@@ -22,6 +22,9 @@
 // AUTH_EMULATOR=1 (accepts the local test sign-in; never set it online).
 // =====================================================================
 
+import { buildDigest } from './digest.js';
+import { accessToken, readHousehold } from './firestore.js';
+
 const MAX_IMAGE_CHARS = 2_000_000;   // ~1.5 MB photo
 const PER_MINUTE = 10;               // scans per person per minute
 const JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
@@ -163,4 +166,26 @@ export async function handle(request, env, fetchFn = fetch) {
   }
 }
 
-export default { fetch: (request, env) => handle(request, env) };
+// ---------- the morning message (Telegram), run by Cloudflare's daily timer ----------
+// Needs (Settings → Variables): TELEGRAM_BOT_TOKEN and FIREBASE_SERVICE_ACCOUNT
+// as secrets, TELEGRAM_CHAT_ID (the family group), optional DIGEST_LANG
+// ('km' or 'en', default km) and DIGEST_AMOUNTS ('1' to include amounts).
+// Today's date is Phnom Penh time (UTC+7).
+export async function morningMessage(env, fetchFn = fetch, now = Date.now()) {
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID || !env.FIREBASE_SERVICE_ACCOUNT) return 'not set up';
+  const today = new Date(now + 7 * 3600000).toISOString().slice(0, 10);
+  const token = await accessToken(JSON.parse(env.FIREBASE_SERVICE_ACCOUNT), fetchFn, now);
+  const data = await readHousehold(env.FIREBASE_PROJECT, token, fetchFn, env.FIRESTORE_BASE);
+  const text = buildDigest(data, today, { amounts: env.DIGEST_AMOUNTS === '1', lang: env.DIGEST_LANG || 'km' });
+  const res = await fetchFn(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text, disable_web_page_preview: true })
+  });
+  if (!res.ok) throw new Error('telegram ' + res.status);
+  return 'sent';
+}
+
+export default {
+  fetch: (request, env) => handle(request, env),
+  scheduled: (event, env, ctx) => ctx.waitUntil(morningMessage(env))
+};

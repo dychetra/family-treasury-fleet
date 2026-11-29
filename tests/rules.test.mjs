@@ -375,3 +375,25 @@ test('to-buy list: everyone adds in their own name and ticks; only the adder or 
   await assertSucceeds(deleteDoc(doc(d, H, 'shopping/s1')));                                                      // their own
   await assertSucceeds(deleteDoc(doc(owner(), H, 'shopping/s4')));                                                // a manager
 });
+
+test('to-buy photos and savings goals', async () => {
+  const d = driver(), k = coadmin(), o = owner();
+  const JPG = 'data:image/jpeg;base64,' + 'B'.repeat(500);
+  // an item FOR the driver, with its photo, added by the Co-Admin in one batch
+  const b = writeBatch(k);
+  b.set(doc(k, H, 'shopping/p1'), { item: 'Milk', done: false, addedById: 'kam', forMemberId: 'drv', forName: 'Drv', hasPhoto: true, at: 1 });
+  b.set(doc(k, H, 'shoppingPhotos/p1'), { photo: JPG, addedById: 'kam', at: 1 });
+  await assertSucceeds(b.commit());
+  await assertSucceeds(getDoc(doc(d, H, 'shoppingPhotos/p1')));                                   // the driver sees the photo
+  await assertFails(setDoc(doc(d, H, 'shoppingPhotos/p2'), { photo: JPG, addedById: 'kam', at: 1 })); // not in someone else's name
+  await assertFails(setDoc(doc(d, H, 'shoppingPhotos/p3'), { photo: 'data:text/html;base64,AAAA', addedById: 'drv', at: 1 }));
+  await assertFails(deleteDoc(doc(d, H, 'shoppingPhotos/p1')));                                   // not theirs
+  await assertFails(getDoc(doc(stranger(), H, 'shoppingPhotos/p1')));
+  // savings goals: Admin and Co-Admin only
+  const goal = { name: 'School fees', targetUSD: 3000, targetDate: '2027-08-31', entries: [] };
+  await assertSucceeds(setDoc(doc(k, H, 'goals/g1'), goal));
+  await assertSucceeds(updateDoc(doc(o, H, 'goals/g1'), { entries: [{ amountUSD: 100, date: '2026-11-29' }] }));
+  await assertFails(getDoc(doc(d, H, 'goals/g1')));
+  await assertFails(setDoc(doc(d, H, 'goals/g2'), goal));
+  await assertFails(setDoc(doc(k, H, 'goals/g3'), { ...goal, targetUSD: -5 }));
+});

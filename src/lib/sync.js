@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
   collection, doc, onSnapshot, query, where, getDoc, setDoc, updateDoc, deleteDoc,
-  writeBatch, serverTimestamp, deleteField, orderBy, limit
+  writeBatch, serverTimestamp, deleteField, orderBy, limit, arrayUnion
 } from 'firebase/firestore';
 import { auth, db, HOUSEHOLD_ID } from './firebase.js';
 import { DEFAULT_FX } from './data.js';
@@ -99,7 +99,7 @@ export function useMembership(user) {
 const EMPTY = {
   fxRate: DEFAULT_FX, openingBalanceUSD: 0, openingByMember: {}, monthlyIncomeUSD: 0, ownerUid: '', budgets: {}, lastBackup: '',
   users: [], transactions: [], vehicles: [], insurances: [], investments: [],
-  properties: [], trips: [], vaultItems: [], joinRequests: [], plans: [], birthdays: [], idDocs: [], recurring: [], accounts: [], loans: [], changes: [], shopping: [], lockedMonths: {}
+  properties: [], trips: [], vaultItems: [], joinRequests: [], plans: [], birthdays: [], idDocs: [], recurring: [], accounts: [], loans: [], changes: [], shopping: [], goals: [], lockedMonths: {}
 };
 
 // Subscribes ONLY to what this role may read. Asking for more would be
@@ -158,6 +158,7 @@ export function useHousehold(member) {
     else if (member.vehiclePlate) listen('vehicle', query(col('vehicles'), where('plate', '==', member.vehiclePlate)), put('vehicles'));
     if (isManager) for (const k of ['insurances', 'properties', 'trips', 'recurring', 'accounts']) listen(k, col(k), put(k));
     // the latest 300 changes (who added / edited / deleted what)
+    if (isManager) listen('savings goals', col('goals'), put('goals'));
     if (isManager) listen('change history', query(col('changes'), orderBy('atMs', 'desc'), limit(300)), put('changes'));
     if (isAdmin) {
       listen('investments', col('investments'), put('investments'));
@@ -240,6 +241,30 @@ export const actions = {
   },
   patchRecord(listName, id, patch) {
     fire(updateDoc(docIn(listName, id), { ...patch, updatedAt: serverTimestamp() }));
+  },
+  // A to-buy item, with its photo (optional) saved in its own list under
+  // the same id — loaded only when someone taps to see it.
+  addShopping(row, photo = null) {
+    const b = writeBatch(db);
+    const ref = doc(col('shopping'));
+    b.set(ref, { ...clean(row), ...(photo ? { hasPhoto: true } : {}), updatedAt: serverTimestamp() });
+    if (photo) b.set(docIn('shoppingPhotos', ref.id), { photo, addedById: row.addedById, at: Date.now() });
+    fire(b.commit());
+  },
+  deleteShopping(x) {
+    const b = writeBatch(db);
+    b.delete(docIn('shopping', x.id));
+    if (x.hasPhoto) b.delete(docIn('shoppingPhotos', x.id));
+    fire(b.commit());
+  },
+  async getShoppingPhoto(id) {
+    const snap = await getDoc(docIn('shoppingPhotos', id));
+    return snap.exists() ? snap.data().photo : null;
+  },
+  // Money put aside for a savings goal: added to the goal's list in one
+  // step (arrayUnion), so two phones adding at once both count.
+  addGoalEntry(goalId, entry) {
+    fire(updateDoc(docIn('goals', goalId), { entries: arrayUnion(entry), updatedAt: serverTimestamp() }));
   },
   deleteRecord(listName, id) {
     fire(deleteDoc(docIn(listName, id)));
