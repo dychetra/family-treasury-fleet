@@ -21,6 +21,19 @@
 import { entryUSD } from './data.js';
 import { isFloatGiven, isFloatReturn } from './floats.js';
 
+// How one entry changes one person's cash: +1 (in), -1 (out) or 0, and
+// why. This single rule is used by the Home card AND the Excel statement,
+// so the two can never disagree.
+export function moveFor(x, personId) {
+  const mine = x.memberId === personId;
+  const byMe = x.enteredById === personId && !mine; // I handed it to someone else
+  if (x.type === 'income' && mine) return { dir: 1, kind: 'income' };
+  if (x.type === 'expense' && mine) return { dir: -1, kind: 'spending' };
+  if (isFloatGiven(x)) return mine ? { dir: 1, kind: 'received' } : byMe ? { dir: -1, kind: 'handed' } : { dir: 0 };
+  if (isFloatReturn(x)) return mine ? { dir: -1, kind: 'returned' } : byMe ? { dir: 1, kind: 'got back' } : { dir: 0 };
+  return { dir: 0 };
+}
+
 // One person's money moves up to (and including) a date, plus the
 // movements inside one month (for the "in" and "out" on the card).
 export function personBalance(transactions, personId, opening, upTo, month, fx) {
@@ -28,15 +41,9 @@ export function personBalance(transactions, personId, opening, upTo, month, fx) 
   for (const x of transactions) {
     const d = x.date || '';
     if (d > upTo) continue;
-    const v = entryUSD(x, fx);
-    const mine = x.memberId === personId;
-    const byMe = x.enteredById === personId && !mine; // I handed it to someone else
-    let change = 0;
-    if (x.type === 'income' && mine) change = v;
-    else if (x.type === 'expense' && mine) change = -v;
-    else if (isFloatGiven(x)) change = mine ? v : byMe ? -v : 0;
-    else if (isFloatReturn(x)) change = mine ? -v : byMe ? v : 0;
-    if (!change) continue;
+    const { dir } = moveFor(x, personId);
+    if (!dir) continue;
+    const change = dir * entryUSD(x, fx);
     balance += change;
     if (d.slice(0, 7) === month) { if (change > 0) monthIn += change; else monthOut -= change; }
   }

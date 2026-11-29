@@ -10,7 +10,7 @@
 // or colours are copied.
 // =====================================================================
 import React from 'react';
-import { Eye, EyeOff, ArrowDownCircle, ArrowUpCircle, ArrowRightLeft, ScanLine, Home as HomeIcon, Wallet, CalendarDays, Plus, Menu, ChevronRight, LogOut, Lock, Languages } from 'lucide-react';
+import { Eye, EyeOff, ArrowDownCircle, ArrowUpCircle, ArrowRightLeft, ScanLine, Home as HomeIcon, Wallet, CalendarDays, Plus, Menu, ChevronRight, LogOut, Lock, Languages, AlertTriangle } from 'lucide-react';
 import { t, setLang, getLang } from '../lib/i18n.js';
 import { fmtDate, fmtMonth, entryUSD } from '../lib/data.js';
 import { useHidden, setHidden, MASK, useLockMinutes, setLockMinutes, LOCK_CHOICES } from '../lib/privacy.js';
@@ -93,6 +93,26 @@ export function BalanceCard({ figures, isDriver, month, setMonth, displayCurrenc
         ))}
       </div>
     </section>
+  );
+}
+
+// ---------- budgets that need attention (Admin / Co-Admin) ----------
+// One line per category at 80 % of its budget or more; tap to open the
+// budget panel. Nothing shows when every budget is comfortable.
+export function BudgetAlertStrip({ alerts, formatMoney, onOpen }) {
+  if (!alerts.length) return null;
+  return (
+    <button type="button" onClick={onOpen} className="w-full text-left bg-amber-500/10 border border-amber-500/30 rounded-3xl p-4 space-y-1.5">
+      <p className="text-sm font-semibold text-amber-200 flex items-center gap-2"><AlertTriangle className="w-4 h-4 text-amber-400" /> {t('Budgets to watch')}</p>
+      {alerts.map((a) => (
+        <p key={a.cat} className={'text-xs ' + (a.over > 0 ? 'text-rose-300' : 'text-amber-100')}>
+          {a.over > 0
+            ? t('{cat}: over by {amount}', { cat: t(a.cat), amount: formatMoney(a.over) })
+            : t('{cat}: {pct}% of budget', { cat: t(a.cat), pct: Math.floor(a.pct * 100) })}
+          <span className="text-slate-400">{' · '}{a.daysLeft > 1 ? t('{n} days left', { n: a.daysLeft }) : a.daysLeft === 1 ? t('1 day left') : t('month ended')}</span>
+        </p>
+      ))}
+    </button>
   );
 }
 

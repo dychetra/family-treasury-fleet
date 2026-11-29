@@ -15,15 +15,16 @@
 // Dates, money and old-data upgrade: lib/data.js. Receipt reading: lib/ocr.js.
 // =====================================================================
 import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
-import { Wallet, Car, Shield, TrendingUp, Home, Plane, Camera, CheckCircle2, AlertTriangle, Users, Settings, Building2, CloudOff, CalendarDays, BarChart3, Scale, ListChecks, ChevronLeft } from 'lucide-react';
+import { Wallet, Car, Shield, TrendingUp, Home, Plane, Camera, CheckCircle2, AlertTriangle, Users, Settings, Building2, CloudOff, CalendarDays, BarChart3, Scale, ListChecks, ChevronLeft, ChevronRight } from 'lucide-react';
 import { auth } from './lib/firebase.js';
 import { useAuthUser, useMembership, useHousehold, actions, onSyncError } from './lib/sync.js';
-import { tabsFor, thisMonth, fmtDate, daysUntil, entryUSD } from './lib/data.js';
+import { tabsFor, thisMonth, todayLocal, fmtDate, fmtMonth, daysUntil, entryUSD } from './lib/data.js';
 import { t, useLang } from './lib/i18n.js';
 import RecordList from './components/RecordList.jsx';
 import { useHidden, MASK, useLockMinutes, useIdleSignOut } from './lib/privacy.js';
 import { isFloatGiven, isFloatReturn } from './lib/floats.js';
 import { personBalance, familyBalance, balancesByPerson } from './lib/balances.js';
+import { budgetAlerts } from './lib/budgetAlerts.js';
 import { AuthScreen, CreateHousehold, JoinScreen, SignOutLink } from './screens/Auth.jsx';
 import { AccountsPanel, BudgetPanel, MonthClosePanel, RecurringPanel, SpendingTab } from './screens/Spending.jsx';
 // Tabs that are opened less often are loaded only when first opened, so
@@ -39,7 +40,15 @@ const SettingsTab = pick(() => import('./screens/Settings.jsx'), 'SettingsTab');
 const UsersTab = pick(() => import('./screens/Users.jsx'), 'UsersTab');
 const VaultTab = pick(() => import('./screens/Vault.jsx'), 'VaultTab');
 import { Card, Centered, Notice, OpenAlert, Panel, TodayBadge, TAB_LABELS, signOut } from './ui/shared.jsx';
-import { BalanceCard, PeopleBalances, ServiceGrid, RecentList, BottomBar, MoreScreen, Avatar } from './screens/Home.jsx';
+import { BalanceCard, BudgetAlertStrip, PeopleBalances, ServiceGrid, RecentList, BottomBar, MoreScreen, Avatar } from './screens/Home.jsx';
+
+// Screens that show one chosen month (they get the ‹ month › switcher).
+const MONTH_TABS = ['spending', 'history', 'calendar', 'networth'];
+// '2026-11' moved by n months: shiftMonth('2026-12', 1) = '2027-01'.
+const shiftMonth = (ym, n) => {
+  const d = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + n, 1);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+};
 
 export default function App() {
   // Step 1: who is signed in? Step 2: are they in the household?
@@ -180,6 +189,21 @@ function Main(props) {
     return { monthIn, monthOut, net: monthIn - monthOut, balance, floatHeld, count: m.filter((t) => t.type === 'expense').length };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, month, showFamily, currentUser.id, data.openingBalanceUSD, data.openingByMember, data.fxRate, data.users]);
+  // Budgets at 80 % or more this month (Admin / Co-Admin only; drivers have no budgets).
+  const alerts = useMemo(() => (canManage ? budgetAlerts(visible, data.budgets, month, data.fxRate, todayLocal()) : []),
+    [canManage, visible, data.budgets, month, data.fxRate]);
+  // Open the Income & Spending screen and bring the budget panel into view.
+  // (the panel appears a moment after the screen opens, so try a few times)
+  const openBudgets = () => {
+    setTab('spending');
+    let tries = 0;
+    const scroll = () => {
+      const el = document.getElementById('budget-panel');
+      if (el) el.scrollIntoView({ block: 'start' });
+      else if (tries++ < 30) setTimeout(scroll, 100);
+    };
+    setTimeout(scroll, 150);
+  };
   // Family view: everyone's balance, so the Admin can see who holds what.
   const people = useMemo(() => (showFamily ? balancesByPerson(data, month + '-31', month) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -230,7 +254,21 @@ function Main(props) {
               <h1 className="font-semibold text-base truncate">{tab === 'more' ? t('More') : t(TAB_LABELS[tab] || '')}</h1>
             </div>
           )}
-          <div className="h-9 w-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-bold text-[11px] shrink-0">1354</div>
+          {MONTH_TABS.includes(tab) ? (
+            // Screens that show one month get their own month switcher: ‹ Nov 2026 ›.
+            // (Tap the name to jump to any month, past or future.)
+            <div className="flex items-center gap-1 shrink-0 bg-slate-900 border border-slate-800 rounded-full px-1 py-0.5 text-xs">
+              <button type="button" onClick={() => setMonth(shiftMonth(month, -1))} className="p-1" title={t('Previous month')}><ChevronLeft className="w-4 h-4" /></button>
+              <label className="relative cursor-pointer font-semibold whitespace-nowrap">
+                {fmtMonth(month)}
+                <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)}
+                  className="absolute inset-0 opacity-0 cursor-pointer" title={t('Month shown')} />
+              </label>
+              <button type="button" onClick={() => setMonth(shiftMonth(month, 1))} className="p-1" title={t('Next month')}><ChevronRight className="w-4 h-4" /></button>
+            </div>
+          ) : (
+            <div className="h-9 w-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-bold text-[11px] shrink-0">1354</div>
+          )}
         </div>
       </header>
         {taxDueSoon.length > 0 && (
@@ -267,6 +305,7 @@ function Main(props) {
         <div className="max-w-3xl mx-auto px-4 pt-4 space-y-4">
           <BalanceCard {...{ figures, isDriver, month, setMonth, displayCurrency, setDisplayCurrency, formatMoney, types, view, setView }} canSwitch={canManage} onQuick={doQuick} />
           {people && <PeopleBalances {...people} formatMoney={formatMoney} />}
+          {canManage && <BudgetAlertStrip alerts={alerts} formatMoney={formatMoney} onOpen={openBudgets} />}
           <ServiceGrid nav={nav} go={setTab} />
           {isAdmin ? (
             <Card label={t('Investments')} value={formatMoney(totalPortfolio)} sub={t('{n} holdings', { n: data.investments.length })} />
