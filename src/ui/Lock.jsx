@@ -63,6 +63,7 @@ export function FingerprintSetting({ user, lockMin, rowClass }) {
         <span className="flex-1">{t('Fingerprint / Face ID unlock')}</span>
         <span className="text-xs text-slate-400">{fp.enabled ? t('On') : t('Off')}</span>
       </button>
+      {fp.enabled && <p className="px-4 pb-2 text-[11px] text-slate-500">{t('A screen lock on this phone: it covers the app when idle. On a phone others use, switch it off so the app signs out instead.')}</p>}
       {msg && <p className="px-4 pb-2 text-[11px] text-amber-300">{msg}</p>}
     </div>
   );

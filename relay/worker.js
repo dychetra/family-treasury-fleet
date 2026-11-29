@@ -175,8 +175,13 @@ export async function morningMessage(env, fetchFn = fetch, now = Date.now()) {
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID || !env.FIREBASE_SERVICE_ACCOUNT) return 'not set up';
   const today = new Date(now + 7 * 3600000).toISOString().slice(0, 10);
   const token = await accessToken(JSON.parse(env.FIREBASE_SERVICE_ACCOUNT), fetchFn, now);
-  const data = await readHousehold(env.FIREBASE_PROJECT, token, fetchFn, env.FIRESTORE_BASE);
-  const text = buildDigest(data, today, { amounts: env.DIGEST_AMOUNTS === '1', lang: env.DIGEST_LANG || 'km' });
+  // The key is only ever sent to Google's database, or to this computer in a local test.
+  const base = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(env.FIRESTORE_BASE || '') ? env.FIRESTORE_BASE : undefined;
+  const data = await readHousehold(env.FIREBASE_PROJECT, token, fetchFn, base);
+  // DIGEST_AUDIENCE: 'family' (default) = only what every member can already see
+  // in the app; 'managers' = also payments, IDs, insurance and budgets — use it
+  // only when the Telegram group is Admin / Co-Admin only.
+  const text = buildDigest(data, today, { amounts: env.DIGEST_AMOUNTS === '1', lang: env.DIGEST_LANG || 'km', managers: env.DIGEST_AUDIENCE === 'managers' });
   const res = await fetchFn(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text, disable_web_page_preview: true })

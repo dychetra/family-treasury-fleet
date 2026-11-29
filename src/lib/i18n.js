@@ -809,6 +809,7 @@ const KM = {
   'Auto lock: off': 'ចាក់សោស្វ័យប្រវត្តិ៖ បិទ',
   'On': 'បើក',
   'Off': 'បិទ',
+  'A screen lock on this phone: it covers the app when idle. On a phone others use, switch it off so the app signs out instead.': 'ជាសោអេក្រង់លើទូរស័ព្ទនេះ៖ វាគ្របកម្មវិធីពេលមិនប្រើ។ លើទូរស័ព្ទដែលអ្នកផ្សេងប្រើ សូមបិទវា ដើម្បីឲ្យកម្មវិធីចាកចេញជំនួសវិញ។',
   // To-buy items for a family member, with a photo
   'Who should buy it?': 'អ្នកណាត្រូវទិញ?',
   'For: anyone': 'សម្រាប់៖ អ្នកណាក៏បាន',

@@ -1,18 +1,18 @@
 // =====================================================================
 // fingerprint.js — unlock the app with the phone's fingerprint or face.
 //
-// How it works: the phone's own security chip (WebAuthn, the same system
-// banks and Google use for passkeys) is asked to create a key for this app
-// on this phone, which only the owner's fingerprint / face can use. To
-// unlock, the app asks the phone to use that key; the phone checks the
-// fingerprint itself. The fingerprint never leaves the phone and the app
-// never sees it.
+// How it works: the browser asks the phone (WebAuthn) to make a key for
+// this app on this phone that only the owner's fingerprint / face can use.
+// To unlock, the app asks the phone to use that key; the phone checks the
+// fingerprint itself. The fingerprint never leaves the phone.
 //
-// What it is: a LOCK on this phone, like a banking app's quick unlock.
-// After the chosen idle time the app locks instead of signing out; the
-// family's data stays protected by the sign-in and the database rules as
-// before. "Use password instead" signs out, so the full sign-in is always
-// the way back in.
+// What it is — and is not: a SCREEN LOCK on this phone. It covers the app
+// after the idle time; the sign-in stays active underneath, and the check
+// is done on the phone only (no server). Someone with the phone unlocked
+// and technical tools could get past it. The family's data itself is
+// protected by the sign-in and the database rules, as before. For full
+// protection on a shared phone, use auto sign-out instead (switch the lock
+// off). "Use password instead" signs out.
 // Remembered per phone (localStorage); set up again on a new phone.
 // =====================================================================
 import { useEffect, useState } from 'react';

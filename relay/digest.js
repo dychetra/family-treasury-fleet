@@ -37,7 +37,11 @@ const addDays = (iso, n) => new Date(Date.parse(iso) + n * 86400000).toISOString
 const usd = (x, fx) => (x.currency === 'KHR' ? (Number(x.amount) || 0) / (Number(x.fxRate) || fx || 4000) : Number(x.amount) || 0);
 const money = (n) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export function buildDigest(d, today, { amounts = false, lang = 'km' } = {}) {
+// managers: false (default) = only what every family member can already see
+// in the app (to-buy list, plans, birthdays, road tax / inspection); true adds
+// recurring payments, insurance, ID documents and budgets — for an
+// Admin / Co-Admin-only Telegram group (security review, Nov 2026).
+export function buildDigest(d, today, { amounts = false, lang = 'km', managers = false } = {}) {
   const w = WORDS[lang] || WORDS.en;
   const month = today.slice(0, 7);
   const out = [fill(w.hello, { date: dmy(today) })];
@@ -59,7 +63,7 @@ export function buildDigest(d, today, { amounts = false, lang = 'km' } = {}) {
   const soon = [];
   const lastDay = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
   const todayDay = Number(today.slice(8, 10));
-  for (const r of d.recurring || []) {
+  for (const r of managers ? d.recurring || [] : []) {
     if (r.active === 'no') continue;
     const day = Math.min(Math.max(Math.round(Number(r.day)) || 1, 1), lastDay);
     const posted = (d.transactions || []).some((x) => x.recurringId === r.id && (x.date || '').slice(0, 7) === month);
@@ -70,15 +74,15 @@ export function buildDigest(d, today, { amounts = false, lang = 'km' } = {}) {
     if (!v.taxPaid && within(v.taxDue, 14)) soon.push(fill(w.tax, { plate: v.plate, date: dmy(v.taxDue) }));
     if (within(v.inspectionDue, 14)) soon.push(fill(w.insp, { plate: v.plate, date: dmy(v.inspectionDue) }));
   }
-  for (const p of d.insurances || []) if (p.status !== 'Lapsed' && p.status !== 'Cancelled' && within(p.renewal, 14)) soon.push(fill(w.ins, { name: p.asset, date: dmy(p.renewal) }));
-  for (const x of d.idDocs || []) if (within(x.expiryDate, 30)) soon.push(fill(w.id, { type: x.docType, name: x.personName, date: dmy(x.expiryDate) }));
+  for (const p of managers ? d.insurances || [] : []) if (p.status !== 'Lapsed' && p.status !== 'Cancelled' && within(p.renewal, 14)) soon.push(fill(w.ins, { name: p.asset, date: dmy(p.renewal) }));
+  for (const x of managers ? d.idDocs || [] : []) if (within(x.expiryDate, 30)) soon.push(fill(w.id, { type: x.docType, name: x.personName, date: dmy(x.expiryDate) }));
   if (soon.length) out.push('', w.soon, ...soon.map((s) => '• ' + s));
 
   // 💰 budgets at 80 % or more (same figures as the app: every member's spending, USD)
   const fx = Number(d.household?.fxRate) || 4000;
   const actual = {};
   for (const x of d.transactions || []) if (x.type === 'expense' && (x.date || '').slice(0, 7) === month) actual[x.category] = (actual[x.category] || 0) + usd(x, fx);
-  const flags = Object.entries(d.household?.budgets || {})
+  const flags = Object.entries(managers ? d.household?.budgets || {} : {})
     .map(([cat, b]) => ({ cat, budget: Number(b) || 0, spent: actual[cat] || 0 }))
     .filter((r) => r.budget > 0 && r.spent >= 0.8 * r.budget)
     .sort((a, b) => b.spent / b.budget - a.spent / a.budget);

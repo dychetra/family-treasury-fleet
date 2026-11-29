@@ -19,6 +19,15 @@ import { DEFAULT_FX } from './data.js';
 const hh = () => doc(db, 'households', HOUSEHOLD_ID);
 const col = (name) => collection(db, 'households', HOUSEHOLD_ID, name);
 const docIn = (name, id) => doc(db, 'households', HOUSEHOLD_ID, name, id);
+// Private figures (security review, Nov 2026): drivers can read the shared
+// household record, so money figures live here instead —
+//   private/settings  opening cash, expected income, each person's opening
+//                     cash, budgets (Admin and Co-Admin read; Admin writes)
+//   private/netWorth  the net-worth snapshot of each closed month (Admin only)
+const privSettings = () => docIn('private', 'settings');
+const privNetWorth = () => docIn('private', 'netWorth');
+const PRIVATE_KEYS = ['openingBalanceUSD', 'monthlyIncomeUSD', 'openingByMember', 'budgets'];
+const isPrivateKey = (k) => PRIVATE_KEYS.some((p) => k === p || k.startsWith(p + '.'));
 
 // Turn a Firestore snapshot into a plain list; `_pending` = saved on this
 // phone but not yet uploaded (e.g. no signal).
@@ -127,29 +136,47 @@ export function useHousehold(member) {
       subs.push(unsub);
     };
 
+    // The shared household record, plus (for managers) the private figures.
+    // Figures still on the shared record (data saved before Nov 2026) are
+    // used until the Admin's phone moves them across (moveOldPrivate).
+    const raw = { hh: {}, priv: {}, nw: {} };
+    const obj = (x) => (x && typeof x === 'object' ? x : {});
+    const refresh = () => setData((d) => {
+      const s = raw.hh, pick = (k) => (raw.priv[k] !== undefined ? raw.priv[k] : s[k]);
+      const locked = {};
+      for (const [m, v] of Object.entries(obj(s.lockedMonths))) {
+        // net-worth snapshot: from private/netWorth (Admin), or the old place
+        const snap = obj(raw.nw.months)[m] || obj(v).netWorth;
+        locked[m] = snap ? { ...v, netWorth: snap } : { ...v };
+      }
+      return {
+        ...d,
+        ownerUid: s.ownerUid,
+        fxRate: Number(s.fxRate) || DEFAULT_FX,
+        openingBalanceUSD: Number(pick('openingBalanceUSD')) || 0,
+        // each person's own opening cash: { memberId: USD }
+        openingByMember: obj(pick('openingByMember')),
+        monthlyIncomeUSD: Number(pick('monthlyIncomeUSD')) || 0,
+        budgets: obj(pick('budgets')),
+        // date of the last backup download (YYYY-MM-DD), for the monthly reminder
+        lastBackup: typeof s.lastBackup === 'string' ? s.lastBackup : '',
+        // closed months: { 'YYYY-MM': { by, at, netWorth } }
+        lockedMonths: locked,
+        // getting-started items the Admin marked "not needed": { loans: true, ... }
+        setupSkipped: obj(s.setupSkipped)
+      };
+    });
     listen('settings', hh(), (snap) => {
       setOffline(snap.metadata.fromCache);
       if (snap.exists()) {
-        const s = snap.data();
-        setData((d) => ({
-          ...d,
-          ownerUid: s.ownerUid,
-          fxRate: Number(s.fxRate) || DEFAULT_FX,
-          openingBalanceUSD: Number(s.openingBalanceUSD) || 0,
-          // each person's own opening cash: { memberId: USD }
-          openingByMember: s.openingByMember && typeof s.openingByMember === 'object' ? s.openingByMember : {},
-          monthlyIncomeUSD: Number(s.monthlyIncomeUSD) || 0,
-          budgets: s.budgets && typeof s.budgets === 'object' ? s.budgets : {},
-          // date of the last backup download (YYYY-MM-DD), for the monthly reminder
-          lastBackup: typeof s.lastBackup === 'string' ? s.lastBackup : '',
-          // closed months: { 'YYYY-MM': { by, at, netWorth } }
-          lockedMonths: s.lockedMonths && typeof s.lockedMonths === 'object' ? s.lockedMonths : {},
-          // getting-started items the Admin marked "not needed": { loans: true, ... }
-          setupSkipped: s.setupSkipped && typeof s.setupSkipped === 'object' ? s.setupSkipped : {}
-        }));
+        raw.hh = snap.data();
+        refresh();
+        if (isAdmin && !snap.metadata.fromCache && !snap.metadata.hasPendingWrites) moveOldPrivate(raw.hh);
       }
       setLoaded(true);
     }, { includeMetadataChanges: true });
+    if (isManager) listen('private settings', privSettings(), (snap) => { raw.priv = snap.exists() ? snap.data() : {}; refresh(); });
+    if (isAdmin) listen('net-worth snapshots', privNetWorth(), (snap) => { raw.nw = snap.exists() ? snap.data() : {}; refresh(); });
 
     listen('members', col('members'), put('users'));
     listen('entries', isManager ? col('transactions') : query(col('transactions'), where('memberId', '==', member.id)),
@@ -183,11 +210,50 @@ const TX_KEYS = ['date', 'type', 'amount', 'currency', 'category', 'note', 'memb
 const brief = (x) => (x ? Object.fromEntries(TX_KEYS.filter((k) => x[k] !== undefined && x[k] !== '').map((k) => [k, x[k]])) : null);
 // One change-history record, written in the same batch as the change itself,
 // so either both are saved or neither is.
-const logChange = (b, user, action, docId, before, after) =>
-  b.set(doc(col('changes')), {
+// Returns the record's id: the entry carries it (changeId), and the server
+// refuses any entry change that does not come with its own new record.
+// A delete uses the record id 'del-<entry id>'.
+const logChange = (b, user, action, docId, before, after) => {
+  const ref = action === 'delete' ? docIn('changes', 'del-' + docId) : doc(col('changes'));
+  b.set(ref, {
     at: serverTimestamp(), atMs: Date.now(), byId: user.id, by: user.name, action, docId,
     before: brief(before), after: brief(after)
   });
+  return ref.id;
+};
+
+// Move private figures saved before Nov 2026 off the shared household
+// record (Admin's phone, once): into private/settings and private/netWorth.
+let moving = false;
+async function moveOldPrivate(h) {
+  const old = PRIVATE_KEYS.filter((k) => h[k] !== undefined);
+  const snaps = Object.entries(h.lockedMonths || {}).filter(([, v]) => v && v.netWorth);
+  if (moving || (!old.length && !snaps.length)) return;
+  moving = true;
+  try {
+    const b = writeBatch(db);
+    const clear = {};
+    if (old.length) {
+      // only figures not already in the private record (never overwrite a newer one)
+      const have = (await getDoc(privSettings())).data() || {};
+      const move = Object.fromEntries(old.filter((k) => have[k] === undefined).map((k) => [k, h[k]]));
+      b.set(privSettings(), move, { merge: true });
+      for (const k of old) clear[k] = deleteField();
+    }
+    if (snaps.length) {
+      b.set(privNetWorth(), { months: Object.fromEntries(snaps.map(([m, v]) => [m, v.netWorth])) }, { merge: true });
+      for (const [m, v] of snaps) { const { netWorth, ...rest } = v; void netWorth; clear['lockedMonths.' + m] = rest; }
+    }
+    b.update(hh(), clear);
+    await b.commit();
+  } catch (e) {
+    reportError('Could not move the private figures: ' + explain(e));
+  } finally {
+    moving = false;
+  }
+}
+
+let currentImporter = null;
 
 export const actions = {
   // ---------- entries, always with a change-history record ----------
@@ -197,9 +263,9 @@ export const actions = {
   saveTx(row, user, before = null, photo = null) {
     const b = writeBatch(db);
     const ref = row.id ? docIn('transactions', row.id) : doc(col('transactions'));
-    b.set(ref, { ...clean(row), ...(photo ? { hasReceipt: true } : {}), updatedAt: serverTimestamp() });
+    const changeId = logChange(b, user, before ? 'edit' : 'add', ref.id, before, row);
+    b.set(ref, { ...clean(row), ...(photo ? { hasReceipt: true } : {}), changeId, updatedAt: serverTimestamp() });
     if (photo) b.set(docIn('receipts', ref.id), { photo, memberId: row.memberId, at: Date.now() });
-    logChange(b, user, before ? 'edit' : 'add', ref.id, before, row);
     fire(b.commit());
   },
   // The receipt photo of one entry (loaded only when someone asks to see it).
@@ -209,8 +275,8 @@ export const actions = {
   },
   patchTx(tx, patch, user) {
     const b = writeBatch(db);
-    b.update(docIn('transactions', tx.id), { ...patch, updatedAt: serverTimestamp() });
-    logChange(b, user, 'edit', tx.id, tx, { ...tx, ...patch });
+    const changeId = logChange(b, user, 'edit', tx.id, tx, { ...tx, ...patch });
+    b.update(docIn('transactions', tx.id), { ...patch, changeId, updatedAt: serverTimestamp() });
     fire(b.commit());
   },
   deleteTx(tx, user) {
@@ -223,13 +289,16 @@ export const actions = {
   // ---------- month close (Admin) ----------
   lockMonth(month, user, netWorth) {
     const b = writeBatch(db);
-    b.update(hh(), { ['lockedMonths.' + month]: { by: user.name, byId: user.id, at: Date.now(), netWorth } });
+    b.update(hh(), { ['lockedMonths.' + month]: { by: user.name, byId: user.id, at: Date.now() } });
+    b.set(privNetWorth(), { months: { [month]: netWorth } }, { merge: true });
     b.set(doc(col('changes')), { at: serverTimestamp(), atMs: Date.now(), byId: user.id, by: user.name, action: 'lock', docId: month, before: null, after: null });
     fire(b.commit());
   },
   unlockMonth(month, user) {
     const b = writeBatch(db);
     b.update(hh(), { ['lockedMonths.' + month]: deleteField() });
+    b.set(privNetWorth(), {}, { merge: true });
+    b.update(privNetWorth(), { ['months.' + month]: deleteField() });
     b.set(doc(col('changes')), { at: serverTimestamp(), atMs: Date.now(), byId: user.id, by: user.name, action: 'unlock', docId: month, before: null, after: null });
     fire(b.commit());
   },
@@ -269,15 +338,25 @@ export const actions = {
   deleteRecord(listName, id) {
     fire(deleteDoc(docIn(listName, id)));
   },
+  // Shared settings go on the household record; money figures (budgets,
+  // opening cash, expected income) go to private/settings.
   updateSettings(patch) {
-    fire(updateDoc(hh(), patch));
+    const priv = Object.fromEntries(Object.entries(patch).filter(([k]) => isPrivateKey(k)));
+    const shared = Object.fromEntries(Object.entries(patch).filter(([k]) => !isPrivateKey(k)));
+    const b = writeBatch(db);
+    if (Object.keys(priv).length) {
+      b.set(privSettings(), {}, { merge: true }); // make sure it exists
+      b.update(privSettings(), priv);             // exact replace, dotted keys allowed
+    }
+    if (Object.keys(shared).length) b.update(hh(), shared);
+    fire(b.commit());
   },
 
   // First run: the owner creates the household and becomes its Admin,
   // both in one batch so the rules can check them together.
   async createHousehold(user, name) {
     const b = writeBatch(db);
-    b.set(hh(), { ownerUid: user.uid, fxRate: DEFAULT_FX, openingBalanceUSD: 0, monthlyIncomeUSD: 0, createdAt: serverTimestamp() });
+    b.set(hh(), { ownerUid: user.uid, fxRate: DEFAULT_FX, createdAt: serverTimestamp() });
     b.set(docIn('members', user.uid), { name, email: user.email || '', role: 'Admin', vehiclePlate: '', title: 'Household Admin' });
     await b.commit();
   },
@@ -302,6 +381,8 @@ export const actions = {
 
   // Copy data from the old phone-only version (or a backup file) into
   // Firestore. memberMap turns old local user ids into real members.
+  // who is importing (for the change records): set by the Settings screen
+  setImporter(user) { currentImporter = user; },
   async importAll(state, memberMap) {
     const writes = [];
     const skipped = [];
@@ -324,16 +405,21 @@ export const actions = {
         }
         if (name === 'vaultItems') r.uploadedById = memberMap[Object.keys(memberMap).find((k) => memberMap[k]?.name === r.uploadedBy)]?.id || null;
         // Keep the old id so importing twice overwrites instead of duplicating.
-        writes.push([docIn(name, 'imp-' + String(row.id).replace(/[^\w-]/g, '_')), r]);
+        writes.push([name, docIn(name, 'imp-' + String(row.id).replace(/[^\w-]/g, '_')), r]);
       }
     }
-    // Firestore batches hold up to 500 writes; use 400 to be safe.
-    for (let i = 0; i < writes.length; i += 400) {
+    // Firestore batches hold up to 500 writes; 200 records (+ 200 change
+    // records for entries) per batch is safe.
+    const me = currentImporter;
+    for (let i = 0; i < writes.length; i += 200) {
       const b = writeBatch(db);
-      writes.slice(i, i + 400).forEach(([ref, r]) => b.set(ref, r));
+      for (const [name, ref, r] of writes.slice(i, i + 200)) {
+        if (name === 'transactions') r.changeId = logChange(b, me, 'add', ref.id, null, r);
+        b.set(ref, r);
+      }
       await b.commit();
     }
-    await updateDoc(hh(), {
+    actions.updateSettings({
       fxRate: state.fxRate || DEFAULT_FX,
       openingBalanceUSD: state.openingBalanceUSD || 0,
       monthlyIncomeUSD: state.monthlyIncomeUSD || 0

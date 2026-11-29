@@ -7,6 +7,8 @@
 #   4. Receipt reading: totals are found in typical receipt text.
 #   5. Database permission tests: who may read / write what (the privacy
 #      rules) still behave exactly as intended, on a local fake database.
+#   6. Screen tests: a real browser signs in as Admin, Co-Admin and Driver
+#      and walks through the main screens, against a local fake database.
 # Nothing here touches the live database, and no secrets are needed.
 # =====================================================================
 name: Checks
@@ -23,7 +25,7 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -70,3 +72,19 @@ jobs:
 
       - name: Database permission tests
         run: npx --yes firebase-tools@latest emulators:exec --only firestore --project demo-family-rules "node --test tests/rules.test.mjs"
+
+      - name: Screen tests (real browser, local fake database)
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+        env:
+          FIREBASE_CMD: npx --yes firebase-tools@latest
+          CI: true
+
+      - name: Keep the screen-test record if anything failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screen-test-results
+          path: test-results/
+          retention-days: 7

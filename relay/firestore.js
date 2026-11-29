@@ -67,6 +67,8 @@ export async function readHousehold(project, token, fetchFn = fetch, base = 'htt
     return out;
   };
   const household = fields((await get(root)).fields);
+  // budgets now live in private/settings (Nov 2026); older data on the household record
+  try { const priv = fields((await get(root + '/private/settings')).fields); if (priv.budgets) household.budgets = priv.budgets; } catch { /* not there yet */ }
   const names = ['shopping', 'plans', 'birthdays', 'recurring', 'vehicles', 'insurances', 'idDocs', 'transactions'];
   const lists = await Promise.all(names.map(list));
   return { household, ...Object.fromEntries(names.map((n, i) => [n, lists[i]])) };

@@ -31,3 +31,7 @@ firestore.rules
 
 # tesseract reading-model cache (made when tests run in Node)
 *.traineddata
+
+# screen-test output
+test-results/
+playwright-report/
