@@ -12,10 +12,11 @@
 // items already written in the description.
 // =====================================================================
 import React, { useEffect, useState } from 'react';
-import { ShoppingCart, Plus, Trash2, Check, Camera, X, Image as ImageIcon } from 'lucide-react';
+import { ShoppingCart, Plus, Trash2, Check, Camera, X, Image as ImageIcon, Star, RotateCcw } from 'lucide-react';
 import { actions } from '../lib/sync.js';
 import { t } from '../lib/i18n.js';
 import { smallPhoto } from '../lib/photo.js';
+import { rankFavorites, suggest } from '../lib/favorites.js';
 import { input } from '../ui/shared.jsx';
 
 // Where things are bought. Kept in English in the database; shown in the chosen language.
@@ -54,6 +55,15 @@ export function ShoppingTab({ data, currentUser, canManage, onLogSpending }) {
   const open = list.filter((x) => !x.done).sort((a, b) => (a.at || 0) - (b.at || 0));
   const bought = list.filter((x) => x.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
   const forMe = open.filter((x) => x.forMemberId === currentUser.id);
+  // Buy again: the family's usual items (lib/favorites.js), and matches while typing.
+  const usual = rankFavorites(data.favorites, open);
+  const matches = suggest(data.favorites, item);
+  // One tap puts a usual item back on the list, with its usual amount and shop.
+  const quickAdd = (f) => actions.addShopping({
+    item: f.item, qty: f.qty || '', shop: f.shop || 'Other', done: false, forMemberId: '', forName: '',
+    addedById: currentUser.id, addedBy: currentUser.name, at: Date.now()
+  });
+  const pick = (f) => { setItem(f.item); setQty(f.qty || ''); if (f.shop) setShop(f.shop); };
   const rest = open.filter((x) => x.forMemberId !== currentUser.id);
 
   const takePhoto = async (e) => {
@@ -108,13 +118,48 @@ export function ShoppingTab({ data, currentUser, canManage, onLogSpending }) {
   return (
     <div className="max-w-2xl mx-auto space-y-4">
       {viewing && <PhotoViewer x={viewing} onClose={() => setViewing(null)} />}
+      {usual.length > 0 && (
+        <section className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+          <h2 className="font-semibold text-sm flex items-center gap-2 mb-2"><RotateCcw className="w-4 h-4 text-yellow-300" /> {t('Buy again')}</h2>
+          {/* a row you can swipe; ★ = pinned favourite (always first) */}
+          <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 snap-x">
+            {usual.map((f) => (
+              <div key={f.id} className="snap-start shrink-0 w-32 bg-slate-950 border border-slate-800 rounded-xl p-2.5 flex flex-col gap-1.5">
+                <div className="flex items-start justify-between gap-1">
+                  <p className="text-sm font-medium leading-tight break-words">{f.item}</p>
+                  <button type="button" onClick={() => actions.pinFavorite(f, !f.pinned)} className="shrink-0 -mt-0.5" title={f.pinned ? t('Unpin') : t('Pin as favourite')}>
+                    <Star className={'w-4 h-4 ' + (f.pinned ? 'text-yellow-300 fill-yellow-300' : 'text-slate-600')} />
+                  </button>
+                </div>
+                <p className="text-[11px] text-slate-500 leading-tight">{[f.qty, t(f.shop || 'Other')].filter(Boolean).join(' · ')}</p>
+                <p className="text-[10px] text-slate-600">{t('bought {n}×', { n: f.count || 0 })}</p>
+                {f.onList
+                  ? <span className="mt-auto text-[11px] text-emerald-300 text-center py-1">✓ {t('On the list')}</span>
+                  : <button type="button" onClick={() => quickAdd(f)} className="mt-auto bg-yellow-400 text-slate-950 text-xs font-semibold rounded-lg py-1.5 flex items-center justify-center gap-1"><Plus className="w-3.5 h-3.5" /> {t('Add')}</button>}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       <form onSubmit={add} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
         <h2 className="font-semibold text-base flex items-center gap-2"><ShoppingCart className="w-4 h-4 text-yellow-300" /> {t('Add something to buy')}</h2>
         <div className="flex gap-2">
           {/* min-w-0: let the boxes shrink to the phone's width */}
-          <input className={input + ' min-w-0 flex-1'} placeholder={t('What to buy? (e.g. rice, baby milk)')} value={item} onChange={(e) => setItem(e.target.value)} />
+          <input className={input + ' min-w-0 flex-1'} placeholder={t('What to buy? (e.g. rice, baby milk)')} value={item} onChange={(e) => setItem(e.target.value)} autoComplete="off" />
           <input className={input + ' min-w-0 !w-24 shrink-0'} placeholder={t('How much')} value={qty} onChange={(e) => setQty(e.target.value)} />
         </div>
+        {matches.length > 0 && (
+          <ul className="bg-slate-950 border border-slate-800 rounded-xl divide-y divide-slate-800 overflow-hidden" aria-label={t('Suggestions')}>
+            {matches.map((f) => (
+              <li key={f.id}>
+                <button type="button" onClick={() => pick(f)} className="w-full text-left px-3 py-2 text-sm flex justify-between gap-2">
+                  <span className="truncate">{f.pinned ? '★ ' : ''}{f.item}</span>
+                  <span className="text-[11px] text-slate-500 shrink-0">{[f.qty, t(f.shop || 'Other')].filter(Boolean).join(' · ')}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         <div className="flex flex-wrap gap-1.5">
           {SHOPS.map((s) => (
             <button key={s} type="button" onClick={() => setShop(s)}

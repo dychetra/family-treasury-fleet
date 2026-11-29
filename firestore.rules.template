@@ -267,6 +267,23 @@ service cloud.firestore {
         allow delete: if isAdmin(h);
       }
 
+      // ---------- usual items ("Buy again"), one per item name ----------
+      // The family shares them; anyone may count, pin or remove one. Only
+      // the item's name, usual amount and shop, and how often — no prices.
+      match /favorites/{id} {
+        function validFav(d) {
+          return d.keys().hasOnly(['item', 'qty', 'shop', 'count', 'lastAt', 'byId', 'pinned'])
+            && d.item is string && d.item.size() > 0 && d.item.size() <= 80
+            && d.get('qty', '') is string && d.get('qty', '').size() <= 30
+            && d.count is number && d.count >= 0 && d.count < 100000
+            && d.get('pinned', false) is bool;
+        }
+        allow read, delete: if isMember(h);
+        allow create: if isMember(h) && validFav(request.resource.data) && request.resource.data.byId == request.auth.uid;
+        allow update: if isMember(h) && validFav(request.resource.data)
+          && (request.resource.data.byId == request.auth.uid || request.resource.data.byId == resource.data.byId);
+      }
+
       // ---------- photos of to-buy items (same id as the item) ----------
       match /shoppingPhotos/{id} {
         allow read: if isMember(h);

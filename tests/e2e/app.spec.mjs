@@ -84,7 +84,7 @@ test('Admin asks the Driver to buy something; it appears on the Driver\'s screen
   await page.getByPlaceholder('What to buy? (e.g. rice, baby milk)').fill('E2E engine oil');
   await page.locator('main form select').selectOption({ label: 'For: Test Driver' });
   await page.getByRole('button', { name: 'Add to the list' }).click();
-  await expect(page.getByText('E2E engine oil')).toBeVisible();
+  await expect(page.locator('li', { hasText: 'E2E engine oil' })).toBeVisible(); // the list entry (it is also under Buy again)
 
   const drv = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
   await testPage(drv);
@@ -219,6 +219,35 @@ test('How to use: the guide opens from More, in English and Khmer', async ({ pag
   await page.evaluate(async () => (await import('/src/lib/i18n.js')).setLang('km'));
   await expect(page.getByText('ស្កេនវិក្កយបត្រ', { exact: true }).first()).toBeVisible();
   await expect(page.locator('header h1')).toHaveText('របៀបប្រើ');
+});
+
+test('Buy again: usual items, one-tap add, suggestions while typing, ★ pin', async ({ page }) => {
+  await signIn(page, 'kam');
+  await page.locator('section').getByRole('button', { name: 'To buy', exact: true }).click();
+  const box = page.getByPlaceholder('What to buy? (e.g. rice, baby milk)');
+  // first time: add it by hand
+  await box.fill('E2E jasmine rice');
+  await page.getByPlaceholder('How much').fill('5 kg');
+  await page.getByRole('button', { name: 'Add to the list' }).click();
+  const card = () => page.locator('section', { hasText: 'Buy again' }).locator('div.snap-start', { hasText: 'E2E jasmine rice' });
+  await expect(card()).toContainText('On the list');
+  // bought: tick it off, and Buy again offers it back
+  await page.locator('li', { hasText: 'E2E jasmine rice' }).getByTitle('Mark bought').click();
+  await expect(card().getByRole('button', { name: 'Add' })).toBeVisible();
+  // one tap puts it back on the list, with its amount; now counted twice
+  await card().getByRole('button', { name: 'Add' }).click();
+  await expect(card()).toContainText('On the list');
+  await expect(card()).toContainText('bought 2×');
+  await expect(page.locator('li', { hasText: 'E2E jasmine rice' }).filter({ hasText: '5 kg' }).first()).toBeVisible();
+  // suggestions while typing
+  await box.fill('e2e jas');
+  await page.getByRole('list', { name: 'Suggestions' }).getByRole('button', { name: /E2E jasmine rice/ }).click();
+  await expect(box).toHaveValue('E2E jasmine rice');
+  await expect(page.getByPlaceholder('How much')).toHaveValue('5 kg');
+  // ★ pin: the item moves to the front of the row
+  await card().getByTitle('Pin as favourite').click();
+  await expect(page.locator('section', { hasText: 'Buy again' }).locator('div.snap-start').first()).toContainText('E2E jasmine rice');
+  await expect(card().getByTitle('Unpin')).toBeVisible();
 });
 
 test('Khmer: the app switches language', async ({ page }) => {

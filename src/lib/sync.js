@@ -11,10 +11,11 @@ import { useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
   collection, doc, onSnapshot, query, where, getDoc, setDoc, updateDoc, deleteDoc,
-  writeBatch, serverTimestamp, deleteField, orderBy, limit, arrayUnion
+  writeBatch, serverTimestamp, deleteField, orderBy, limit, arrayUnion, increment
 } from 'firebase/firestore';
 import { auth, db, HOUSEHOLD_ID } from './firebase.js';
 import { DEFAULT_FX } from './data.js';
+import { favKey } from './favorites.js';
 
 const hh = () => doc(db, 'households', HOUSEHOLD_ID);
 const col = (name) => collection(db, 'households', HOUSEHOLD_ID, name);
@@ -137,7 +138,7 @@ export function useMembership(user) {
 const EMPTY = {
   fxRate: DEFAULT_FX, openingBalanceUSD: 0, openingByMember: {}, monthlyIncomeUSD: 0, ownerUid: '', budgets: {}, lastBackup: '',
   users: [], transactions: [], vehicles: [], insurances: [], investments: [],
-  properties: [], trips: [], vaultItems: [], joinRequests: [], plans: [], birthdays: [], idDocs: [], recurring: [], accounts: [], loans: [], changes: [], shopping: [], goals: [], scanChecks: [], problems: [], lockedMonths: {}
+  properties: [], trips: [], vaultItems: [], joinRequests: [], plans: [], birthdays: [], idDocs: [], recurring: [], accounts: [], loans: [], changes: [], shopping: [], goals: [], scanChecks: [], problems: [], favorites: [], lockedMonths: {}
 };
 
 // Subscribes ONLY to what this role may read. Asking for more would be
@@ -227,6 +228,7 @@ export function useHousehold(member) {
     listen('day plans', col('plans'), put('plans'), { includeMetadataChanges: true });
     listen('birthdays', col('birthdays'), put('birthdays'));
     listen('to-buy list', col('shopping'), put('shopping'), { includeMetadataChanges: true });
+    listen('usual items', col('favorites'), put('favorites'));
     listen('ID documents', isManager ? col('idDocs') : query(col('idDocs'), where('memberId', '==', member.id)), put('idDocs'));
 
     return () => { stopped = true; timers.forEach(clearTimeout); subs.forEach((u) => u()); setData(EMPTY); setLoaded(false); };
@@ -352,8 +354,14 @@ export const actions = {
     const ref = doc(col('shopping'));
     b.set(ref, { ...clean(row), ...(photo ? { hasPhoto: true } : {}), updatedAt: serverTimestamp() });
     if (photo) b.set(docIn('shoppingPhotos', ref.id), { photo, addedById: row.addedById, at: Date.now() });
+    // Buy again: count it among the family's usual items (same batch).
+    const key = favKey(row.item);
+    if (key) b.set(docIn('favorites', key), { item: row.item, qty: row.qty || '', shop: row.shop || 'Other', count: increment(1), lastAt: Date.now(), byId: row.addedById }, { merge: true });
     fire(b.commit());
   },
+  // ★ pin or unpin a usual item; or take it off the Buy again row.
+  pinFavorite(f, pinned) { fire(updateDoc(docIn('favorites', favKey(f.item)), { pinned })); },
+  removeFavorite(f) { fire(deleteDoc(docIn('favorites', favKey(f.item)))); },
   deleteShopping(x) {
     const b = writeBatch(db);
     b.delete(docIn('shopping', x.id));
