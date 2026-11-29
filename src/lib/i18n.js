@@ -704,7 +704,12 @@ const KM = {
   'Check the form below before saving.': 'សូមពិនិត្យទម្រង់ខាងក្រោមមុនរក្សាទុក។',
   'Choose a photo already taken': 'ជ្រើសរូបថតដែលបានថតរួច',
   'not on the bill — today used': 'មិនមានក្នុងវិក្កយបត្រ — ប្រើថ្ងៃនេះ',
-  'not on the bill — kept: {name}': 'មិនមានក្នុងវិក្កយបត្រ — រក្សា: {name}'
+  'not on the bill — kept: {name}': 'មិនមានក្នុងវិក្កយបត្រ — រក្សា: {name}',
+  // Receipt photos and duplicate warning
+  'Keep this photo with the entry ({kb} KB)': 'រក្សារូបថតនេះជាមួយកំណត់ត្រា ({kb} KB)',
+  'See receipt photo': 'មើលរូបថតវិក្កយបត្រ',
+  'Photo not available (no signal, or it was removed).': 'មិនអាចបង្ហាញរូបថត (គ្មានសេវា ឬត្រូវបានលុប)។',
+  'This looks like an entry already logged: "{note}", {amount}, on {date} by {name}. Save anyway?': 'កំណត់ត្រានេះហាក់ដូចជាបានកត់រួចហើយ៖ "{note}", {amount}, ថ្ងៃ {date} ដោយ {name}។ រក្សាទុកដដែលឬ?'
 };
 
 // Used by the check script (scripts/check-i18n.mjs) to find missing lines.

@@ -13,7 +13,8 @@
     "deploy": "node scripts/make-rules.mjs && vite build && firebase deploy --only hosting,firestore:rules",
     "lint": "oxlint",
     "test:receipt": "node --test tests/receipt.test.mjs",
-    "test:balances": "node --test tests/balances.test.mjs"
+    "test:balances": "node --test tests/balances.test.mjs",
+    "test:dupes": "node --test tests/dupes.test.mjs"
   },
   "dependencies": {
     "@thyrith/momentkh": "^3.0.3",
