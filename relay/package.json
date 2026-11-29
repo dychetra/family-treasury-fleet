@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Cloudflare Worker: reads receipt photos with Claude for the family app; morning Telegram message",
   "scripts": {
-    "test": "node --test test.mjs digest.test.mjs",
+    "test": "node --test test.mjs digest.test.mjs notify.test.mjs",
     "deploy": "wrangler deploy"
   },
   "dependencies": {

@@ -363,6 +363,20 @@ service cloud.firestore {
           || (isMember(h) && resource.data.addedById == request.auth.uid);
       }
 
+      // ---------- phones that get notifications (src/lib/push.js) ----------
+      // One record per person (id = their uid), listing up to 5 phones.
+      // Only that person can change their own list; family members can read
+      // it, because the relay reads it with the SENDER's sign-in to notify
+      // the person an item is for. A phone address is useless on its own:
+      // only the relay's Google key can send to it.
+      match /pushDevices/{uid} {
+        allow read: if isMember(h);
+        allow create, update: if isMember(h) && uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['devices', 'updatedAt'])
+          && request.resource.data.devices is list && request.resource.data.devices.size() <= 5;
+        allow delete: if isManager(h) || (isMember(h) && uid == request.auth.uid);
+      }
+
       // ---------- family birthdays ----------
       // Everyone in the family sees them (for the calendar and reminders);
       // only the Admin or Co-Admin can add, change or remove one.

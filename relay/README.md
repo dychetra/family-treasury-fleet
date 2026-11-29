@@ -49,7 +49,31 @@ Never set `AUTH_EMULATOR`, `ANTHROPIC_BASE` or `FIRESTORE_BASE` online — they 
 | `wrangler.toml` | Cloudflare settings and the daily timer |
 | `test.mjs` | Tests: forged / expired sign-ins, strangers, other websites, big photos, what is sent to Claude, Claude down or declining (`npm test` here) |
 | `digest.js`, `firestore.js`, `digest.test.mjs` | The morning Telegram message and its tests |
+| `notify.js`, `notify.test.mjs` | Phone notifications for to-buy items (`/notify`) and their tests |
 | `dev-server.mjs` | Runs the relay on this computer against the local test database and a fake Claude, for testing only |
+
+## Phone notifications for to-buy items (optional)
+
+When someone adds a to-buy item **For** a family member, that person's phone gets a notification ("Sam asked you to buy: Rice · 5 kg"), even with the app closed. Tapping it opens the to-buy list.
+
+How it stays safe: the sender's phone calls the relay's `/notify` with the item's id only. The relay reads the item with the sender's own sign-in and checks it was added by the sender, is for someone else, is not yet bought and was added in the last 15 minutes. So a phone cannot send any text it likes, and each item notifies once. The relay then sends a short message through Google's **Firebase Cloud Messaging** (free) to that person's phones (`pushDevices/<uid>`, at most 5). No amounts are sent.
+
+**Each person, once per phone:** open the to-buy list → **Turn on** → allow notifications. On **iPhone** (iOS 16.4 or later) the app must first be added to the Home Screen (Share → Add to Home Screen) and opened from there.
+
+**One-time setup (the Admin):**
+
+1. **Web push key (public).** Firebase Console → Project settings → **Cloud Messaging** → *Web configuration* → **Web Push certificates** → *Generate key pair*. Copy the long public key and send it to Claude: it goes in the app's settings as `VITE_FIREBASE_VAPID_KEY` and the app is rebuilt. This key is public by design.
+2. **Sending key (private).** console.cloud.google.com → project *family-1354-app-bb937* → **IAM & Admin → Service Accounts → Create service account**, name `family-push`, role **Firebase Cloud Messaging API Admin** (nothing else) → Done. Open it → **Keys → Add key → Create new key → JSON**. A file downloads.
+3. Put that file into Cloudflare (replace the file name), in the Terminal panel in the `relay` folder, then delete the downloaded file:
+   ```powershell
+   Get-Content "$HOME\Downloads\family-1354-app-bb937-XXXX.json" -Raw | npx wrangler secret put FCM_SERVICE_ACCOUNT
+   ```
+4. Put the new `/notify` code up:
+   ```powershell
+   npx wrangler deploy
+   ```
+
+Without these, nothing changes: the person still sees the item at the top of their list, on Home and in the reminder pop-up.
 
 ## Morning message on Telegram (optional)
 
