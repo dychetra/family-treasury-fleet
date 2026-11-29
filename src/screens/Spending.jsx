@@ -361,7 +361,11 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
       </form>
 
       <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
-        <h2 className="font-semibold text-base mb-2">{t(isDriver ? 'My entries — {month}' : 'Household ledger — {month}', { month: fmtMonth(month) })}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <h2 className="font-semibold text-base">{t(isDriver ? 'My entries — {month}' : 'Household ledger — {month}', { month: fmtMonth(month) })}</h2>
+          {/* drivers get their own statement; Admin / Co-Admin get everyone's */}
+          <StatementButton data={data} month={month} people={canManage ? data.users : [currentUser]} transactions={visible} />
+        </div>
         {isLocked(month + '-01') && (
           <p className="text-xs text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2 flex items-center gap-2">
             <LockKeyhole className="w-4 h-4 text-amber-400 shrink-0" /> {t('{month} is closed: its entries cannot be added, changed or deleted.', { month: fmtMonth(month) })}
@@ -620,6 +624,33 @@ export function RecurringPanel({ data, currentUser }) {
 }
 
 // ---------- monthly Excel summary (Admin / Co-Admin) ----------
+// Monthly cash statement per person (Excel). See lib/statement.js.
+function StatementButton({ data, month, people, transactions }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const go = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      const { downloadStatements } = await import('../lib/statement.js');
+      await downloadStatements({ month, transactions, fx: data.fxRate, openings: data.openingByMember || {},
+        people: people.map((u) => ({ id: u.id, name: u.name, role: u.role })) });
+    } catch (e) {
+      setErr(t('Could not make the Excel file ({msg}).', { msg: e.message }));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <span className="flex items-center gap-2">
+      <button type="button" onClick={go} disabled={busy} className="flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+        <FileSpreadsheet className="w-3.5 h-3.5" /> {busy ? t('Preparing…') : people.length > 1 ? t('Statements (Excel)') : t('My statement (Excel)')}
+      </button>
+      {err && <span className="text-[11px] text-rose-300">{err}</span>}
+    </span>
+  );
+}
+
 export function ExcelButton({ data, month }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -685,7 +716,7 @@ export function BudgetPanel({ data, isAdmin, month, formatMoney, visible, inMont
   const tone = (r) => (r.actual > r.budget ? 'bg-rose-500' : r.actual >= 0.8 * r.budget ? 'bg-amber-400' : 'bg-emerald-500');
 
   return (
-    <div className="mt-5 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+    <div id="budget-panel" className="mt-5 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 scroll-mt-20">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-semibold text-base flex items-center gap-2">
           <PiggyBank className="w-4 h-4 text-emerald-400" /> {t('Budget vs actual — {month}', { month: fmtMonth(month) })}

@@ -709,7 +709,38 @@ const KM = {
   'Keep this photo with the entry ({kb} KB)': 'រក្សារូបថតនេះជាមួយកំណត់ត្រា ({kb} KB)',
   'See receipt photo': 'មើលរូបថតវិក្កយបត្រ',
   'Photo not available (no signal, or it was removed).': 'មិនអាចបង្ហាញរូបថត (គ្មានសេវា ឬត្រូវបានលុប)។',
-  'This looks like an entry already logged: "{note}", {amount}, on {date} by {name}. Save anyway?': 'កំណត់ត្រានេះហាក់ដូចជាបានកត់រួចហើយ៖ "{note}", {amount}, ថ្ងៃ {date} ដោយ {name}។ រក្សាទុកដដែលឬ?'
+  'This looks like an entry already logged: "{note}", {amount}, on {date} by {name}. Save anyway?': 'កំណត់ត្រានេះហាក់ដូចជាបានកត់រួចហើយ៖ "{note}", {amount}, ថ្ងៃ {date} ដោយ {name}។ រក្សាទុកដដែលឬ?',
+  // Budget alerts
+  'Budgets to watch': 'ថវិកាត្រូវតាមដាន',
+  '{cat}: over by {amount}': '{cat}: លើសថវិកា {amount}',
+  '{cat}: {pct}% of budget': '{cat}: {pct}% នៃថវិកា',
+  '{n} days left': 'នៅសល់ {n} ថ្ងៃ',
+  '1 day left': 'នៅសល់ 1 ថ្ងៃ',
+  'Previous month': 'ខែមុន',
+  'Next month': 'ខែបន្ទាប់',
+  'month ended': 'ខែបានបញ្ចប់',
+  // Monthly cash statement (Excel)
+  'Statements (Excel)': 'របាយការណ៍សាច់ប្រាក់ (Excel)',
+  'My statement (Excel)': 'របាយការណ៍របស់ខ្ញុំ (Excel)',
+  'Monthly cash statement': 'របាយការណ៍សាច់ប្រាក់ប្រចាំខែ',
+  'Figures in USD. KHR entries use the exchange rate saved with each entry.': 'តួលេខជា USD។ កំណត់ត្រាជារៀលប្រើអត្រាប្តូរប្រាក់ដែលរក្សាទុកជាមួយកំណត់ត្រានីមួយៗ។',
+  'Role': 'តួនាទី',
+  'Cash at start': 'សាច់ប្រាក់ដើមខែ',
+  'Money out': 'ប្រាក់ចេញ',
+  'Cash at end': 'សាច់ប្រាក់ចុងខែ',
+  'Cash at start of month': 'សាច់ប្រាក់ដើមខែ',
+  '(opening cash plus everything before this month)': '(សាច់ប្រាក់ដើម បូកនឹងអ្វីៗទាំងអស់មុនខែនេះ)',
+  'What': 'ប្រភេទ',
+  'In / Out': 'ចូល / ចេញ',
+  'In': 'ចូល',
+  'Out': 'ចេញ',
+  'No entries this month.': 'គ្មានកំណត់ត្រាក្នុងខែនេះ។',
+  'Cash at end of month': 'សាច់ប្រាក់ចុងខែ',
+  'Cash at end, as shown in the app': 'សាច់ប្រាក់ចុងខែ តាមកម្មវិធី',
+  'Check: difference (should be 0.00)': 'ពិនិត្យ៖ ភាពខុសគ្នា (គួរតែ 0.00)',
+  'Float received from {name}': 'ទទួលប្រាក់បម្រុងពី {name}',
+  'Float handed to {name}': 'ប្រគល់ប្រាក់បម្រុងឲ្យ {name}',
+  'Float returned to {name}': 'សងប្រាក់បម្រុងវិញឲ្យ {name}'
 };
 
 // Used by the check script (scripts/check-i18n.mjs) to find missing lines.

@@ -58,6 +58,9 @@ jobs:
       - name: Duplicate warning tests
         run: npm run test:dupes
 
+      - name: Statement and budget alert tests
+        run: npm run test:statement
+
       - name: Backup lock tests
         working-directory: backup
         run: npm ci && npm test

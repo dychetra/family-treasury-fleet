@@ -129,7 +129,8 @@ export async function readText(file) {
 // does, keep the read the reader was most confident about.
 // Returns { merchant, amount, currency, sure, confidence, text } (text = what was read).
 export async function readReceipt(file) {
-  const worker = await createWorker('eng');
+  // English and Khmer together: shop names, items and "សរុប" are often in Khmer.
+  const worker = await createWorker(['eng', 'khm']);
   try {
     await worker.setParameters(READ_OPTIONS);
     const tries = [];
@@ -178,18 +179,33 @@ function numbersIn(line) {
 
 function currencyIn(text) {
   if (/៛|\bKHR\b|riels?\b|\d\s*R\b/i.test(fixDigits(text))) return 'KHR'; // "10,500 R" = riel
+  // On a Khmer bill the riel sign ៛ is often read as ៖ or ¢ right after the amount.
+  if (/[ក-៝]/.test(text) && /\d\s*[៖¢](\s|$)/.test(text)) return 'KHR';
   if (/\$|\bU\s?S\s?[DB]\b/i.test(text)) return 'USD'; // USD, also when read as "USB"
   return null;
 }
 
 // "TOTAL", also when read as T0TAL / TOTA1, and the Khmer word សរុប.
-const TOTAL = /t[o0]ta[l1i]|amount\s*due|net\s*amount|balance\s*due|amount\s*payable|សរុប/i;
-const SUBTOTAL = /sub\s*-?\s*t[o0]ta[l1i]/i;
+// Khmer: សរុប (total), សរុបរួម (grand total), ត្រូវបង់ (to pay); សរុបរង = sub-total.
+const TOTAL = /t[o0]ta[l1i]|amount\s*due|net\s*amount|balance\s*due|amount\s*payable|សរុប|ត្រូវបង់/i;
+const SUBTOTAL = /sub\s*-?\s*t[o0]ta[l1i]|សរុបរង/i;
+const GRAND = /grand|សរុបរួម/i;
+
+// Khmer digits (០១២៣៤៥៦៧៨៩) become 0-9, so amounts and dates read the same.
+export const latinDigits = (s) => String(s).replace(/[០-៩]/g, (d) => String(d.charCodeAt(0) - 0x17E0));
 
 export function parseReceipt(raw) {
+  raw = latinDigits(raw);
   const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   // The shop name: the first line with a real word in it (3+ letters, mostly letters).
-  const merchant = (lines.find((l) => /[A-Za-z]{3,}/.test(l) && (l.match(/[A-Za-z]/g) || []).length >= l.length / 2) || 'Scanned receipt').slice(0, 48);
+  // (English or Khmer letters; a Khmer shop name counts too)
+  const letters = (l) => (l.match(/[A-Za-zក-៝]/g) || []).length;
+  // The shop name: within the first 3 lines, not a date line, not ending in a price.
+  // A Latin line that is clearly a misread (a capital in the middle of a
+  // lower-case word, e.g. "unEAMIUIiE") is skipped on a Khmer bill.
+  const khmerBill = /[ក-៝]{3,}/.test(raw);
+  const garbled = (l) => khmerBill && !/[ក-៝]/.test(l) && /[a-z][A-Z]{2,}|[A-Z]{2,}[a-z][A-Z]/.test(l);
+  const merchant = (lines.slice(0, 3).find((l) => /[A-Za-z]{3,}|[ក-៝]{3,}/.test(l) && letters(l) >= l.replace(/\s/g, '').length / 2 && !garbled(l) && !/\d{1,4}[\/.-]\d{1,2}[\/.-]\d{2,4}/.test(l) && !/(\d{1,3}(,\d{3})+|\d+[.,]\d{2})\s*[$៛R៖¢]?\s*$/.test(l)) || 'Scanned receipt').slice(0, 48);
 
   // 1st choice: a "Grand Total" line; 2nd: any "Total / Amount due" line
   // (but not "Sub-total"). Take the last such line — totals are at the bottom.
@@ -202,13 +218,22 @@ export function parseReceipt(raw) {
       const next = lines.slice(i + 1, i + 3).find((x) => numbersIn(x).length && !TOTAL.test(x));
       if (next) { nums = numbersIn(next); from = l + ' ' + next; }
     }
-    if (nums.length) candidates.push({ grand: /grand/i.test(l), nums, from, i });
+    if (nums.length) candidates.push({ grand: GRAND.test(l), nums, from, i });
   });
   const grand = candidates.filter((c) => c.grand);
   const pick = (grand.length ? grand : candidates).at(-1);
 
   // The rest of the bill: date, how it was paid, the items bought.
-  const extra = { date: dateIn(lines), paidWith: paymentIn(raw), items: itemsIn(lines, pick ? pick.i : lines.length) };
+  // Items: a line whose amount equals the total, or the sum of the items
+  // above it, is a (misread) sub-total — not something bought.
+  const total = pick ? pick.nums[pick.nums.length - 1] : null;
+  let running = 0;
+  const items = itemsIn(lines, pick ? pick.i : lines.length).filter((it) => {
+    const isSum = (total != null && Math.abs(it.amount - total) < 0.005) || (running > 0 && Math.abs(it.amount - running) < 0.005);
+    if (!isSum) running += it.amount;
+    return !isSum;
+  });
+  const extra = { date: dateIn(lines), paidWith: paymentIn(raw), items };
   if (pick) {
     // the currency may be on the line just after the amount ("42.00" / "USD")
     const near = lines.slice(pick.i, pick.i + 4).join(' ');
@@ -265,9 +290,9 @@ export function paymentIn(raw) {
   const t = raw.toUpperCase();
   if (/\bABA\b/.test(t)) return 'ABA';
   if (/ACLEDA|ACL[E3]DA/.test(t)) return 'ACLEDA';
-  if (/\bWING\b/.test(t)) return 'Wing';
+  if (/\bWING\b|វីង/.test(t)) return 'Wing';
   if (/\bVISA\b|MASTER\s*CARD|\bCARD\b|\bUNIONPAY\b/.test(t)) return 'Card';
-  if (/\bCASH\b/.test(t)) return 'Cash';
+  if (/\bCASH\b|សាច់ប្រាក់/.test(t)) return 'Cash';
   return null;
 }
 
@@ -277,8 +302,8 @@ export function paymentIn(raw) {
 // or a plain number with a currency mark) — so "TEST CAFE 1354" or a
 // till number is not taken for an item. A unit-price line such as
 // "40.00 x 1.05" is skipped too. At most 15.
-const NOT_ITEM = /sub\s*-?\s*t[o0]ta[l1i]|t[o0]ta[l1i]|vat|tax|discount|service\s*charge|cash|change|tend|paid|balance|rate|tel\b|phone|invoice|\binv\b|\bno\b\.?|receipt|date|time|table|cashier|qty\b|pump/i;
-const ITEM_LINE = /^(.*?[A-Za-zក-៿].*?)\s+([$៛]\s*)?(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+[.,]\d{2}|\d+)\s*([$៛R]|USD|KHR)?$/i;
+const NOT_ITEM = /sub\s*-?\s*t[o0]ta[l1i]|t[o0]ta[l1i]|vat|tax|discount|service\s*charge|cash|change|tend|paid|balance|rate|tel\b|phone|invoice|\binv\b|\bno\b\.?|receipt|date|time|table|cashier|qty\b|pump|សរុប|អាករ|ពន្ធ|បញ្ចុះតម្លៃ|ប្រាក់អាប់|ប្រាក់ទទួល|កាលបរិច្ឆេទ|ទូរស័ព្ទ|វិក្កយបត្រ|សាច់ប្រាក់/i;
+const ITEM_LINE = /^(.*?[A-Za-zក-៿].*?)\s+([$៛]\s*)?(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+[.,]\d{2}|\d+)\s*([$៛R៖¢]|USD|KHR)?$/i;
 export function itemsIn(lines, before) {
   const out = [];
   for (const l of lines.slice(1, before)) { // line 0 is the shop name
@@ -300,13 +325,13 @@ export function itemsIn(lines, before) {
 // A first guess at the category, from words on the bill. Only expense
 // categories that exist in the list given are returned; null = no guess.
 const CATEGORY_WORDS = [
-  ['Fuel & EV Charging', /petrol|diesel|gasoline|fuel|station|caltex|\bptt\b|tela|sokimex|charging|\bev\b|octane|ron\s*9\d/i],
-  ['Parking & Tolls', /parking|toll|expressway/i],
-  ['Car Maintenance', /tyre|tire|garage|car\s*wash|lube|engine\s*oil|service\s*centre|battery/i],
-  ['Health', /pharmac|clinic|hospital|medic|dental|doctor/i],
-  ['Bills & Utilities', /electric|\bedc\b|water\s*supply|ppwsa|internet|metfone|cellcard|smart\s*axiata|ezecom|opennet|top\s*-?up/i],
-  ['Kids & Schooling', /school|tuition|book\s*shop|stationery|kindergarten/i],
-  ['Groceries & Dining', /mart|market|supermarket|grocery|aeon|lucky|chip\s*mong|cafe|coffee|restaurant|bakery|food|pizza|kitchen|bbq|noodle|tea\b/i]
+  ['Fuel & EV Charging', /petrol|diesel|gasoline|fuel|station|caltex|\bptt\b|tela|sokimex|charging|\bev\b|octane|ron\s*9\d|សាំង|ប្រេង|ម៉ាស៊ូត|ស្ថានីយ/i],
+  ['Parking & Tolls', /parking|toll|expressway|ចំណត|ផ្លូវល្បឿនលឿន/i],
+  ['Car Maintenance', /tyre|tire|garage|car\s*wash|lube|engine\s*oil|service\s*centre|battery|ជួសជុល|ថែទាំ|កង់ឡាន|លាងឡាន/i],
+  ['Health', /pharmac|clinic|hospital|medic|dental|doctor|ឱសថ|ឪសថ|ពេទ្យ|គ្លីនិក|មន្ទីរពេទ្យ/i],
+  ['Bills & Utilities', /electric|\bedc\b|water\s*supply|ppwsa|internet|metfone|cellcard|smart\s*axiata|ezecom|opennet|top\s*-?up|អគ្គិសនី|ភ្លើង|អ៊ីនធឺណិត|ទឹកស្អាត/i],
+  ['Kids & Schooling', /school|tuition|book\s*shop|stationery|kindergarten|សាលា|សិក្សា|សៀវភៅ|មត្តេយ្យ/i],
+  ['Groceries & Dining', /mart|market|supermarket|grocery|aeon|lucky|chip\s*mong|cafe|coffee|restaurant|bakery|food|pizza|kitchen|bbq|noodle|tea\b|ផ្សារ|ហាង|កាហ្វេ|ភោជនីយដ្ឋាន|អាហារ|ម្ហូប|នំ|ភេសជ្ជៈ/i]
 ];
 export function categoryFor(text, cats) {
   for (const [cat, re] of CATEGORY_WORDS) if (cats.includes(cat) && re.test(text)) return cat;

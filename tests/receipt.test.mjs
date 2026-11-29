@@ -101,3 +101,39 @@ test('items: shop name, reference numbers and unit prices are not items', () => 
   const lines = ['TEST CAFE 1354', 'Inv No 000123456', 'Iced latte 2.80', 'Croissant 1.90', 'Litres 40.00 x 1.05', 'Water 2500 R', 'Grand Total 4.70'];
   assert.deepEqual(itemsIn(lines, 6).map((i) => [i.name, i.amount]), [['Iced latte', 2.8], ['Croissant', 1.9], ['Water', 2500]]);
 });
+
+// ---- Khmer on receipts ----
+import { latinDigits } from '../src/lib/ocr.js';
+
+test('Khmer digits read as numbers', () => {
+  assert.equal(latinDigits('១២,៥០០ ៛'), '12,500 ៛');
+  assert.equal(latinDigits('២៨/១១/២០២៦'), '28/11/2026');
+});
+
+test('a Khmer bill: shop, total, date, items, cash, category', () => {
+  const r = parseReceipt('ហាងកាហ្វេតេស្ត\nកាលបរិច្ឆេទ ២៨/១១/២០២៦\nកាហ្វេទឹកដោះគោ ៨,០០០ ៛\nនំប៉័ង ៤,៥០០ ៛\nសរុបរង ១២,៥០០\nសរុប ១២,៥០០ ៛\nសាច់ប្រាក់ ២០,០០០');
+  assert.equal(r.merchant, 'ហាងកាហ្វេតេស្ត');
+  assert.equal(r.amount, 12500);
+  assert.equal(r.currency, 'KHR');
+  assert.equal(r.paidWith, 'Cash');
+  assert.deepEqual(r.items.map((i) => [i.name, i.amount]), [['កាហ្វេទឹកដោះគោ', 8000], ['នំប៉័ង', 4500]]);
+  assert.match(r.date || '', /^2026-11-28$|^$/); // date only when within a year of today
+  assert.equal(categoryFor(r.merchant + '\n' + 'x', ['Groceries & Dining', 'Health']), 'Groceries & Dining');
+});
+
+test('Khmer grand total wins over the sub-total; Khmer category words', () => {
+  assert.equal(parseReceipt('ឱសថស្ថាន\nសរុបរង 10.00\nសរុបរួម 11.00\nសរុប 15.00').amount, 11);
+  assert.equal(categoryFor('ឱសថស្ថានតេស្ត', ['Health', 'Groceries & Dining']), 'Health');
+  assert.equal(categoryFor('ស្ថានីយប្រេងតេស្ត', ['Fuel & EV Charging', 'Groceries & Dining']), 'Fuel & EV Charging');
+  assert.equal(categoryFor('វិក្កយបត្រអគ្គិសនី', ['Bills & Utilities', 'Groceries & Dining']), 'Bills & Utilities');
+});
+
+test('a real misread Khmer bill (from the reader): riel sign, sub-total, garbled shop line', () => {
+  // what the reader actually returned for a made-up Khmer receipt
+  const r = parseReceipt('unEAMIUIiE a\nកាលបរិច្ចេទ 28/11/2026\nកាហ្វោនឹកដោះគោ       8,000 ៖\nនំប៉ីង                4,500 ¢\nHEE               12,500\nសរុប                      12,500 ៖\nសាច់ប្រាក់            20,000');
+  assert.equal(r.amount, 12500);
+  assert.equal(r.currency, 'KHR');                 // ៖ after the amount = riel sign misread
+  assert.equal(r.merchant, 'Scanned receipt');     // garbled line and the date line skipped: left for the person
+  assert.deepEqual(r.items.map((i) => i.amount), [8000, 4500]); // sub-total "HEE 12,500" dropped
+  assert.equal(r.paidWith, 'Cash');
+});
