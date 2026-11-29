@@ -3,7 +3,8 @@
 // (Moved out of App.jsx unchanged; see App.jsx for how the screens fit.)
 // =====================================================================
 import React, { useState } from 'react';
-import { Pencil, BarChart3, Search, History, HandCoins } from 'lucide-react';
+import { Pencil, BarChart3, Search, History, HandCoins, ScanLine } from 'lucide-react';
+import { FIELDS, summarise } from '../lib/scanAccuracy.js';
 import { actions } from '../lib/sync.js';
 import { todayLocal, fmtDate, fmtMonth, entryUSD } from '../lib/data.js';
 import { t } from '../lib/i18n.js';
@@ -298,6 +299,54 @@ export function HistoryTab({ data, isDriver, visible, month, formatMoney, canEdi
           {active && found.length === 0 && <p className="text-xs text-slate-500">{t('Nothing matches.')}</p>}
         </div>
       </div>
+    </div>
+  );
+}
+
+// =====================================================================
+// Receipt-reading accuracy (Admin / Co-Admin): for the last 3 months, how
+// often the reader (Gemini, or the reader on the phone) was right first
+// time, field by field. "Right first time" = the person saved exactly what
+// was read; a field the reader could not find counts as not right.
+// See lib/scanAccuracy.js. Built from one short line per scanned entry.
+// =====================================================================
+const FIELD_LABELS = { amount: 'Total', currency: 'Currency', date: 'Date', shop: 'Shop', category: 'Category', paidWith: 'Paid with' };
+export function ScanAccuracy({ data, month }) {
+  const months = [0, 1, 2].map((i) => {
+    const d = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 - i, 1);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  });
+  const by = summarise(data.scanChecks || [], months);
+  const readers = [['gemini', 'Gemini'], ['phone', 'Reader on the phone']].filter(([k]) => by[k]);
+  const pct = (x) => Math.round(x * 100) + '%';
+  return (
+    <div className="mt-5 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+      <h2 className="font-semibold text-base flex items-center gap-2"><ScanLine className="w-4 h-4 text-sky-400" /> {t('Receipt reading accuracy')}</h2>
+      <p className="text-[11px] text-slate-400">{t('{from} to {to}. "Right first time" = saved exactly as read; "not found" = the reader found nothing and it was typed.', { from: fmtMonth(months[2]), to: fmtMonth(months[0]) })}</p>
+      {readers.length === 0 && <p className="text-xs text-slate-500">{t('No scanned receipts saved in these months yet.')}</p>}
+      {readers.map(([k, name]) => {
+        const s = by[k];
+        return (
+          <div key={k} className="space-y-1.5">
+            <p className="text-sm font-medium">{t(name)} · {s.scans === 1 ? t('1 scan') : t('{n} scans', { n: s.scans })}{s.warned ? ' · ' + t('{n} with a warning', { n: s.warned }) : ''}</p>
+            <table className="w-full text-xs">
+              <thead><tr className="text-slate-500"><th className="text-left font-normal">{t('Field')}</th><th className="text-right font-normal">{t('Right first time')}</th><th className="text-right font-normal">{t('Corrected')}</th><th className="text-right font-normal">{t('Not found')}</th></tr></thead>
+              <tbody>
+                {FIELDS.map((f) => (
+                  <tr key={f} className="border-t border-slate-800">
+                    <td className="py-1">{t(FIELD_LABELS[f])}</td>
+                    <td className={'text-right font-semibold ' + (s.fields[f].rate >= 0.9 ? 'text-emerald-300' : s.fields[f].rate >= 0.7 ? 'text-amber-300' : 'text-rose-300')}>
+                      {pct(s.fields[f].rate)} <span className="text-slate-500 font-normal">({s.fields[f].ok}/{s.scans})</span>
+                    </td>
+                    <td className="text-right text-slate-300">{s.fields[f].changed}</td>
+                    <td className="text-right text-slate-400">{s.fields[f].missing}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+      })}
     </div>
   );
 }

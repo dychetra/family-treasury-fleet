@@ -821,7 +821,20 @@ const KM = {
   '{name} asked you': '{name} សុំឲ្យអ្នកទិញ',
   'for {name}': 'សម្រាប់ {name}',
   '{n} for you': '{n} សម្រាប់អ្នក',
-  'Asked of you to buy: {list}': 'គេសុំឲ្យអ្នកទិញ៖ {list}'
+  'Asked of you to buy: {list}': 'គេសុំឲ្យអ្នកទិញ៖ {list}',
+  // Receipt-reading accuracy
+  'Receipt reading accuracy': 'ភាពត្រឹមត្រូវនៃការអានវិក្កយបត្រ',
+  '{from} to {to}. "Right first time" = saved exactly as read; "not found" = the reader found nothing and it was typed.': '{from} ដល់ {to}។ "ត្រូវលើកដំបូង" = រក្សាទុកដូចដែលបានអាន; "រកមិនឃើញ" = កម្មវិធីអានរកមិនឃើញ ហើយត្រូវវាយបញ្ចូល។',
+  'No scanned receipts saved in these months yet.': 'មិនទាន់មានវិក្កយបត្រដែលបានស្កេនក្នុងខែទាំងនេះទេ។',
+  '{n} scans': 'ស្កេន {n} ដង',
+  '1 scan': 'ស្កេន 1 ដង',
+  '{n} with a warning': '{n} មានការព្រមាន',
+  'Field': 'ផ្នែក',
+  'Right first time': 'ត្រូវលើកដំបូង',
+  'Corrected': 'បានកែ',
+  'Not found': 'រកមិនឃើញ',
+  'Gemini': 'Gemini',
+  'Reader on the phone': 'កម្មវិធីអាននៅលើទូរស័ព្ទ'
 };
 
 // Used by the check script (scripts/check-i18n.mjs) to find missing lines.

@@ -237,6 +237,21 @@ service cloud.firestore {
           && request.resource.data.balance is number && request.resource.data.balance >= 0;
       }
 
+      // ---------- receipt-reading accuracy (one line per scanned entry) ----------
+      // Outcomes only (ok / changed / missing per field) — no amounts or names.
+      match /scanChecks/{id} {
+        allow read: if isManager(h);
+        allow create: if isMember(h)
+          && request.resource.data.keys().hasOnly(['source', 'month', 'warned', 'fields', 'byId', 'at'])
+          && request.resource.data.byId == request.auth.uid
+          && request.resource.data.source in ['gemini', 'phone']
+          && request.resource.data.month is string && request.resource.data.month.size() == 7
+          && request.resource.data.fields is map
+          && request.resource.data.fields.keys().hasOnly(['amount', 'currency', 'date', 'shop', 'category', 'paidWith']);
+        allow update: if false;
+        allow delete: if isAdmin(h);
+      }
+
       // ---------- photos of to-buy items (same id as the item) ----------
       match /shoppingPhotos/{id} {
         allow read: if isMember(h);

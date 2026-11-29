@@ -20,7 +20,7 @@ export default defineConfig({
     env: {
       VITE_FIREBASE_API_KEY: 'fake-api-key', VITE_FIREBASE_AUTH_DOMAIN: 'demo-family-e2e.firebaseapp.com',
       VITE_FIREBASE_PROJECT_ID: 'demo-family-e2e', VITE_FIREBASE_STORAGE_BUCKET: 'demo-family-e2e.appspot.com',
-      VITE_FIREBASE_MESSAGING_SENDER_ID: '0', VITE_FIREBASE_APP_ID: '1:0:web:0', VITE_USE_EMULATORS: '1', VITE_RECEIPT_RELAY_URL: ''
+      VITE_FIREBASE_MESSAGING_SENDER_ID: '0', VITE_FIREBASE_APP_ID: '1:0:web:0', VITE_USE_EMULATORS: '1', VITE_RECEIPT_RELAY_URL: 'http://relay.test'
     }
   }
 });
