@@ -15,7 +15,7 @@
 // Dates, money and old-data upgrade: lib/data.js. Receipt reading: lib/ocr.js.
 // =====================================================================
 import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
-import { Wallet, Car, Shield, TrendingUp, Home, Plane, Camera, CheckCircle2, AlertTriangle, Users, Settings, Building2, CloudOff, CalendarDays, BarChart3, Scale, ListChecks, ChevronLeft, ChevronRight, ShoppingCart } from 'lucide-react';
+import { Wallet, Car, Shield, TrendingUp, Home, Plane, Camera, CheckCircle2, AlertTriangle, Users, Settings, Building2, CloudOff, CalendarDays, BarChart3, Scale, ListChecks, ChevronLeft, ChevronRight, ShoppingCart, Target } from 'lucide-react';
 import { auth } from './lib/firebase.js';
 import { useAuthUser, useMembership, useHousehold, actions, onSyncError } from './lib/sync.js';
 import { tabsFor, thisMonth, todayLocal, fmtDate, fmtMonth, daysUntil, entryUSD } from './lib/data.js';
@@ -26,6 +26,9 @@ import { isFloatGiven, isFloatReturn } from './lib/floats.js';
 import { personBalance, familyBalance, balancesByPerson } from './lib/balances.js';
 import { budgetAlerts } from './lib/budgetAlerts.js';
 import { AuthScreen, CreateHousehold, JoinScreen, SignOutLink } from './screens/Auth.jsx';
+import { GoalBar, GoalsTab } from './screens/Goals.jsx';
+import { LockScreen } from './ui/Lock.jsx';
+import { useFingerprint, lockNow } from './lib/fingerprint.js';
 import { AccountsPanel, BudgetPanel, MonthClosePanel, RecurringPanel, SpendingTab } from './screens/Spending.jsx';
 // Tabs that are opened less often are loaded only when first opened, so
 // the app starts faster. (Income & Spending, the first screen, loads at once.)
@@ -41,7 +44,7 @@ const SettingsTab = pick(() => import('./screens/Settings.jsx'), 'SettingsTab');
 const UsersTab = pick(() => import('./screens/Users.jsx'), 'UsersTab');
 const VaultTab = pick(() => import('./screens/Vault.jsx'), 'VaultTab');
 import { Card, Centered, Notice, OpenAlert, Panel, TodayBadge, TAB_LABELS, signOut } from './ui/shared.jsx';
-import { BalanceCard, BudgetAlertStrip, ToBuyStrip, PeopleBalances, ServiceGrid, RecentList, BottomBar, MoreScreen, Avatar } from './screens/Home.jsx';
+import { BalanceCard, BudgetAlertStrip, ToBuyStrip, GoalsStrip, PeopleBalances, ServiceGrid, RecentList, BottomBar, MoreScreen, Avatar } from './screens/Home.jsx';
 
 // Screens that show one chosen month (they get the ‹ month › switcher).
 const MONTH_TABS = ['spending', 'history', 'calendar', 'networth'];
@@ -94,7 +97,10 @@ function SignedIn({ member }) {
   const hidden = useHidden();
   const lockMin = useLockMinutes();
   const signedInAt = Date.parse(auth.currentUser?.metadata?.lastSignInTime || '') || 0;
-  useIdleSignOut(lockMin, signedInAt, signOut);
+  // With fingerprint unlock on this phone, being idle LOCKS the app (the
+  // phone's fingerprint / face opens it again); otherwise it signs out.
+  const fp = useFingerprint();
+  useIdleSignOut(lockMin, signedInAt, fp.enabled ? lockNow : signOut);
 
   const isDriver = member.role === 'Driver';
   const isAdmin = member.role === 'Admin';
@@ -114,6 +120,7 @@ function SignedIn({ member }) {
     return v < 0 ? '-' + s : s;
   };
 
+  if (fp.locked) return <LockScreen name={member.name} />;
   if (!loaded) return <Centered><p className="text-slate-400 text-sm">{t('Loading household…')}</p></Centered>;
   return (
     <Main
@@ -222,6 +229,7 @@ function Main(props) {
     { id: 'spending', label: 'Income & Spending', icon: Wallet },
     { id: 'history', label: 'History & Search', icon: BarChart3 },
     { id: 'shopping', label: 'To buy', icon: ShoppingCart },
+    { id: 'goals', label: 'Savings goals', icon: Target },
     { id: 'calendar', label: 'Calendar & Day Plan', icon: CalendarDays },
     { id: 'fleet', label: 'Fleet & Road Tax', icon: Car },
     { id: 'insurance', label: 'Insurance', icon: Shield },
@@ -307,8 +315,9 @@ function Main(props) {
         <div className="max-w-3xl mx-auto px-4 pt-4 space-y-4">
           <BalanceCard {...{ figures, isDriver, month, setMonth, displayCurrency, setDisplayCurrency, formatMoney, types, view, setView }} canSwitch={canManage} onQuick={doQuick} />
           {people && <PeopleBalances {...people} formatMoney={formatMoney} />}
-          <ToBuyStrip list={data.shopping} onOpen={() => setTab('shopping')} />
+          <ToBuyStrip list={data.shopping} meId={currentUser.id} onOpen={() => setTab('shopping')} />
           {canManage && <BudgetAlertStrip alerts={alerts} formatMoney={formatMoney} onOpen={openBudgets} />}
+          {canManage && <GoalsStrip goals={data.goals} formatMoney={formatMoney} today={todayLocal()} onOpen={() => setTab('goals')} GoalBar={GoalBar} />}
           <ServiceGrid nav={nav} go={setTab} />
           {isAdmin ? (
             <Card label={t('Investments')} value={formatMoney(totalPortfolio)} sub={t('{n} holdings', { n: data.investments.length })} />
@@ -427,6 +436,7 @@ function Main(props) {
           </div>
         )}
 
+        {tab === 'goals' && canManage && <GoalsTab data={data} currentUser={currentUser} formatMoney={formatMoney} />}
         {tab === 'shopping' && <ShoppingTab data={data} currentUser={currentUser} canManage={canManage} onLogSpending={(note) => doQuick('expense', note)} />}
         {tab === 'calendar' && <CalendarTab month={month} data={data} currentUser={currentUser} canManage={canManage} />}
         {tab === 'vault' && <VaultTab {...props} />}
