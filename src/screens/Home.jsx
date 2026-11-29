@@ -10,7 +10,7 @@
 // or colours are copied.
 // =====================================================================
 import React from 'react';
-import { Eye, EyeOff, ArrowDownCircle, ArrowUpCircle, ArrowRightLeft, ScanLine, Home as HomeIcon, Wallet, CalendarDays, Plus, Menu, ChevronRight, LogOut, Lock, Languages, AlertTriangle } from 'lucide-react';
+import { Eye, EyeOff, ArrowDownCircle, ArrowUpCircle, ArrowRightLeft, ScanLine, Home as HomeIcon, Wallet, CalendarDays, Plus, Menu, ChevronRight, LogOut, Lock, Languages, AlertTriangle, BookOpen } from 'lucide-react';
 import { t, setLang, getLang } from '../lib/i18n.js';
 import { fmtDate, fmtMonth, entryUSD } from '../lib/data.js';
 import { useHidden, setHidden, MASK, useLockMinutes, setLockMinutes, LOCK_CHOICES } from '../lib/privacy.js';
@@ -296,6 +296,9 @@ export function MoreScreen({ nav, go, currentUser }) {
             ? (lockMin ? t('Auto lock: {n} min', { n: lockMin }) : t('Auto lock: off'))
             : (lockMin ? t('Auto sign-out: {n} min', { n: lockMin }) : t('Auto sign-out: off'))}</span>
           <span className="text-[11px] text-slate-500">{t('Tap to change')}</span>
+        </button>
+        <button type="button" onClick={() => go('guide')} className={row}>
+          <BookOpen className="w-4 h-4 text-emerald-400" /><span className="flex-1">{t('How to use')}</span><ChevronRight className="w-4 h-4 text-slate-500" />
         </button>
         <FingerprintSetting user={currentUser} lockMin={lockMin} rowClass={row} />
         <div className="px-4 py-3"><InstallButton /></div>

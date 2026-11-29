@@ -190,6 +190,37 @@ test('Receipt scan with Gemini: form filled, a correction is recorded, accuracy 
   await expect(page.getByText('Gemini · 1 scan', { exact: true })).toBeVisible();
 });
 
+test('Problem log: an error on the Driver\'s phone reaches the Admin', async ({ page, browser }) => {
+  await signIn(page, 'drv');
+  // the Driver's phone tries something its role may not do (adding a loan): the server refuses
+  await page.evaluate(async () => (await import('/src/lib/sync.js')).actions.saveRecord('loans', { lender: 'E2E bank', currency: 'USD', balance: 1 }));
+  await expect(page.getByText(/Not allowed/)).toBeVisible({ timeout: 15000 });
+  // recorded for the Admin: who, role, message — nothing else
+  await expect.poll(async () => {
+    const d = ((await get('households/main/problems?pageSize=20')).documents || [])[0];
+    return d ? d.fields.by.stringValue + ' | ' + d.fields.role.stringValue + ' | ' + /Not allowed/.test(d.fields.message.stringValue) : 'none';
+  }, { timeout: 15000 }).toBe('Test Driver | Driver | true');
+  // the Admin sees it in Settings
+  const admin = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await testPage(admin);
+  await signIn(admin, 'owner');
+  await admin.locator('section').getByRole('button', { name: 'Settings & Backup', exact: true }).click();
+  await expect(admin.getByText('Problems on family phones (1)')).toBeVisible();
+  await expect(admin.getByText(/Test Driver \(Driver\)/)).toBeVisible();
+});
+
+test('How to use: the guide opens from More, in English and Khmer', async ({ page }) => {
+  await signIn(page, 'drv');
+  await nav(page, 'More');
+  await page.getByRole('button', { name: 'How to use' }).click();
+  await expect(page.locator('header h1')).toHaveText('How to use');
+  await expect(page.getByText('Scan a receipt', { exact: true })).toBeVisible();
+  await expect(page.getByText('Who sees what', { exact: true })).toBeVisible();
+  await page.evaluate(async () => (await import('/src/lib/i18n.js')).setLang('km'));
+  await expect(page.getByText('ស្កេនវិក្កយបត្រ', { exact: true }).first()).toBeVisible();
+  await expect(page.locator('header h1')).toHaveText('របៀបប្រើ');
+});
+
 test('Khmer: the app switches language', async ({ page }) => {
   await signIn(page, 'owner');
   await nav(page, 'More');

@@ -27,7 +27,7 @@ export const PAY_METHODS = ['Cash', 'ABA', 'ACLEDA', 'Wing', 'Card'];
 
 // Tab names (English keys; t() shows them in the chosen language).
 export const TAB_LABELS = {
-  spending: 'Income & Spending', shopping: 'To buy', goals: 'Savings goals', history: 'History & Search', calendar: 'Calendar & Day Plan', fleet: 'Fleet & Road Tax', insurance: 'Insurance', investments: 'Investments',
+  spending: 'Income & Spending', shopping: 'To buy', goals: 'Savings goals', guide: 'How to use', history: 'History & Search', calendar: 'Calendar & Day Plan', fleet: 'Fleet & Road Tax', insurance: 'Insurance', investments: 'Investments',
   networth: 'Net Worth', property: 'Property & Trips', vault: 'Documents', users: 'Users & Roles', settings: 'Settings & Backup'
 };
 
@@ -162,6 +162,12 @@ export function OpenAlert({ data, currentUser, onGo }) {
   const askedMe = toBuy.filter((x) => x.forMemberId === currentUser.id);
   if (askedMe.length) items.push({ tone: 'text-yellow-300', go: 'shopping', text: '🛒 ' + t('Asked of you to buy: {list}', { list: askedMe.slice(0, 5).map((x) => x.item + ' (' + x.addedBy + ')').join(', ') }) });
   if (toBuy.length) items.push({ tone: 'text-yellow-300', go: 'shopping', text: '🛒 ' + t('To buy ({n}): {list}', { n: toBuy.length, list: toBuy.slice(0, 5).map((x) => x.item).join(', ') + (toBuy.length > 5 ? '…' : '') }) });
+  // Problems on family phones (Admin only) since the Admin last looked.
+  if (currentUser.role === 'Admin') {
+    const seen = Number(localStorage.getItem('family_1354_problems_seen')) || 0;
+    const fresh = (data.problems || []).filter((p) => (p.at || 0) > seen).length;
+    if (fresh) items.push({ tone: 'text-rose-300', go: 'settings', text: '⚠ ' + t('{n} new problems on family phones (Settings & Backup).', { n: fresh }) });
+  }
   // Monthly backup (Admin only) until this month's backup has been downloaded.
   if (currentUser.role === 'Admin' && !(data.lastBackup || '').startsWith(today.slice(0, 7))) {
     items.push({ tone: 'text-sky-300', go: 'settings', text: '💾 ' + t("Download this month's backup (Settings & Backup).") });

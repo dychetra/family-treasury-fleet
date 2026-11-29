@@ -510,3 +510,18 @@ test('receipt-reading accuracy lines: added in your own name with outcomes only;
   await assertSucceeds(getDoc(doc(coadmin(), H, 'scanChecks/a1')));
   await assertFails(updateDoc(doc(owner(), H, 'scanChecks/a1'), { warned: 5 }));
 });
+
+test('problem log: added in your own name and real name, message only; only the Admin reads and clears', async () => {
+  const p = (byId, by, extra) => ({ at: 1, byId, by, role: 'Driver', screen: 'spending', kind: 'sync', message: 'Not allowed', ...extra });
+  await assertSucceeds(setDoc(doc(driver(), H, 'problems/p1'), p('drv', 'Drv')));
+  await assertFails(setDoc(doc(driver(), H, 'problems/p2'), p('drv', 'Owner')));                    // someone else's name
+  await assertFails(setDoc(doc(driver(), H, 'problems/p3'), p('owner', 'Owner')));
+  await assertFails(setDoc(doc(driver(), H, 'problems/p4'), p('drv', 'Drv', { message: 'x'.repeat(301) })));
+  await assertFails(setDoc(doc(driver(), H, 'problems/p5'), p('drv', 'Drv', { amount: 50 })));       // no data fields
+  await assertFails(getDoc(doc(driver(), H, 'problems/p1')));
+  await assertFails(getDoc(doc(coadmin(), H, 'problems/p1')));
+  await assertSucceeds(getDoc(doc(owner(), H, 'problems/p1')));
+  await assertFails(updateDoc(doc(owner(), H, 'problems/p1'), { message: 'edited' }));
+  await assertSucceeds(deleteDoc(doc(owner(), H, 'problems/p1')));
+  await assertFails(setDoc(doc(stranger(), H, 'problems/p6'), p('bad', 'Bad')));
+});
