@@ -281,3 +281,22 @@ test('Khmer: the app switches language', async ({ page }) => {
   await expect(page.locator('nav').getByRole('button', { name: 'ទំព័រដើម' })).toBeVisible();
   void ids;
 });
+
+test('To buy for myself: shown at the top as "for me", and no notification is sent', async ({ page }) => {
+  const notified = [];
+  await page.route('http://relay.test/notify', (route) => {
+    notified.push(1);
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{}' });
+  });
+  await signIn(page, 'owner');
+  await page.locator('section').getByRole('button', { name: 'To buy', exact: true }).click();
+  await page.getByPlaceholder('What to buy? (e.g. rice, cooking oil)').fill('E2E my own reminder');
+  await page.locator('main form select').selectOption({ label: 'For: me' });
+  await page.getByRole('button', { name: 'Add to the list' }).click();
+  const mine = page.locator('li', { hasText: 'E2E my own reminder' }).first();
+  await expect(mine).toBeVisible();
+  await expect(mine.getByText(/for me/)).toBeVisible();
+  await expect(page.getByText(/For you to buy \(\d+\)/)).toBeVisible();
+  await page.waitForTimeout(1000); // give the app time to (not) call the relay
+  expect(notified.length).toBe(0);
+});

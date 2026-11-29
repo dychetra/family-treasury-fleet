@@ -159,7 +159,7 @@ export function OpenAlert({ data, currentUser, onGo }) {
   }
   // The "to buy" list: a reminder of what is waiting.
   const toBuy = (data.shopping || []).filter((x) => !x.done);
-  const askedMe = toBuy.filter((x) => x.forMemberId === currentUser.id);
+  const askedMe = toBuy.filter((x) => x.forMemberId === currentUser.id && x.addedById !== currentUser.id);
   if (askedMe.length) items.push({ tone: 'text-yellow-300', go: 'shopping', text: '🛒 ' + t('Asked of you to buy: {list}', { list: askedMe.slice(0, 5).map((x) => x.item + ' (' + x.addedBy + ')').join(', ') }) });
   if (toBuy.length) items.push({ tone: 'text-yellow-300', go: 'shopping', text: '🛒 ' + t('To buy ({n}): {list}', { n: toBuy.length, list: toBuy.slice(0, 5).map((x) => x.item).join(', ') + (toBuy.length > 5 ? '…' : '') }) });
   // Problems on family phones (Admin only) since the Admin last looked.

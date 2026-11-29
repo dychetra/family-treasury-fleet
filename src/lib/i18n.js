@@ -892,7 +892,10 @@ const KM = {
   'Notifications are on for this phone.': 'ការជូនដំណឹងបានបើកសម្រាប់ទូរស័ព្ទនេះ។',
   'To get a notification when someone asks you to buy something: tap Share → Add to Home Screen, then open the app from the Home Screen.': 'ដើម្បីទទួលការជូនដំណឹង នៅពេលមានគេសុំឲ្យអ្នកទិញអ្វីមួយ៖ ចុច Share → Add to Home Screen រួចបើកកម្មវិធីពីអេក្រង់ដើម។',
   "Notifications are blocked for this app. Allow them in the phone's settings to be told when someone asks you to buy something.": 'ការជូនដំណឹងត្រូវបានបិទសម្រាប់កម្មវិធីនេះ។ សូមអនុញ្ញាតក្នុងការកំណត់ទូរស័ព្ទ ដើម្បីដឹងនៅពេលមានគេសុំឲ្យអ្នកទិញអ្វីមួយ។',
-  'Could not turn on notifications: {msg}': 'មិនអាចបើកការជូនដំណឹងបានទេ៖ {msg}'
+  'Could not turn on notifications: {msg}': 'មិនអាចបើកការជូនដំណឹងបានទេ៖ {msg}',
+  // To buy for myself
+  'For: me': 'សម្រាប់៖ ខ្ញុំ',
+  'for me': 'សម្រាប់ខ្ញុំ'
 };
 
 // Used by the check script (scripts/check-i18n.mjs) to find missing lines.

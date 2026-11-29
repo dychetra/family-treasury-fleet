@@ -79,12 +79,14 @@ export function ShoppingTab({ data, currentUser, canManage, onLogSpending }) {
     const name = item.trim();
     if (!name) return;
     localStorage.setItem('family_1354_shop', shop);
-    const forWho = others.find((u) => u.id === forId);
+    // For: me (a reminder for myself) or another family member
+    const forWho = forId === currentUser.id ? currentUser : others.find((u) => u.id === forId);
+    const forOther = forWho && forWho.id !== currentUser.id;
     actions.addShopping({
       item: name.slice(0, 80), qty: qty.trim().slice(0, 30), shop, done: false,
       forMemberId: forWho ? forWho.id : '', forName: forWho ? forWho.name : '',
       addedById: currentUser.id, addedBy: currentUser.name, at: Date.now()
-    }, photo).then((id) => { if (id && forWho) notifyAssigned(id); }); // a phone notification to that person
+    }, photo).then((id) => { if (id && forOther) notifyAssigned(id); }); // a phone notification to that person (not to myself)
     setItem(''); setQty(''); setPhoto(null);
   };
   const tick = (x) => actions.patchRecord('shopping', x.id, x.done
@@ -108,7 +110,7 @@ export function ShoppingTab({ data, currentUser, canManage, onLogSpending }) {
         <p className="text-sm truncate">{x.item}{x.qty ? <span className="text-slate-400"> · {x.qty}</span> : null}</p>
         <p className="text-[11px] text-slate-500 truncate">
           {x.forMemberId
-            ? (x.forMemberId === currentUser.id ? t('{name} asked you', { name: x.addedBy || '?' }) : t('for {name}', { name: x.forName || '?' }) + ' · ' + t('added by {name}', { name: x.addedBy || '?' }))
+            ? (x.forMemberId === currentUser.id ? (x.addedById === currentUser.id ? t('for me') : t('{name} asked you', { name: x.addedBy || '?' })) : t('for {name}', { name: x.forName || '?' }) + ' · ' + t('added by {name}', { name: x.addedBy || '?' }))
             : t('added by {name}', { name: x.addedBy || '?' })}
           {x.forMemberId === currentUser.id ? ' · ' + t(x.shop || 'Other') : ''}
         </p>
@@ -174,6 +176,7 @@ export function ShoppingTab({ data, currentUser, canManage, onLogSpending }) {
           {/* who should buy it: anyone, or one family member (it shows on their screen) */}
           <select className={input + ' min-w-0 flex-1'} value={forId} onChange={(e) => setForId(e.target.value)} title={t('Who should buy it?')}>
             <option value="">{t('For: anyone')}</option>
+            <option value={currentUser.id}>{t('For: me')}</option>
             {others.map((u) => <option key={u.id} value={u.id}>{t('For: {name}', { name: u.name })}</option>)}
           </select>
           <label className="cursor-pointer shrink-0 inline-flex items-center gap-1.5 text-xs px-3 py-2 rounded-xl bg-sky-500/15 text-sky-300 border border-sky-500/30">
