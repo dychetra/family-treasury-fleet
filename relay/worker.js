@@ -186,6 +186,9 @@ export async function handle(request, env, fetchFn = fetch) {
   try {
     return json({ receipt: await askClaude(image, mime, env, fetchFn) }, 200, cors);
   } catch (e) {
+    // Log why Claude failed (status + Claude's own message; never the key or photo)
+    // so 'wrangler tail' shows the reason.
+    console.log('claude failed', e?.status ?? '', String(e?.message || e).slice(0, 300));
     return json({ error: 'reader unavailable', detail: String(e.message || e).slice(0, 80) }, 502, cors);
   }
 }
