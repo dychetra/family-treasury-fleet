@@ -17,7 +17,7 @@
 import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import { Wallet, Car, Shield, TrendingUp, Home, Plane, Camera, CheckCircle2, AlertTriangle, Users, Settings, Building2, CloudOff, CalendarDays, BarChart3, Scale, ListChecks, ChevronLeft, ChevronRight, ShoppingCart, Target } from 'lucide-react';
 import { auth } from './lib/firebase.js';
-import { useAuthUser, useMembership, useHousehold, actions, onSyncError } from './lib/sync.js';
+import { useAuthUser, useMembership, useHousehold, actions, onSyncError, setProblemContext, logProblem } from './lib/sync.js';
 import { tabsFor, thisMonth, todayLocal, fmtDate, fmtMonth, daysUntil, entryUSD } from './lib/data.js';
 import { t, useLang } from './lib/i18n.js';
 import RecordList from './components/RecordList.jsx';
@@ -40,6 +40,7 @@ const ScanAccuracy = pick(loadHistory, 'ScanAccuracy');
 const FloatStatement = pick(loadHistory, 'FloatStatement');
 const CalendarTab = pick(() => import('./screens/Calendar.jsx'), 'CalendarTab');
 const ShoppingTab = pick(() => import('./screens/Shopping.jsx'), 'ShoppingTab');
+const GuideTab = pick(() => import('./screens/Guide.jsx'), 'GuideTab');
 const NetWorthTab = pick(() => import('./screens/NetWorth.jsx'), 'NetWorthTab');
 const SettingsTab = pick(() => import('./screens/Settings.jsx'), 'SettingsTab');
 const UsersTab = pick(() => import('./screens/Users.jsx'), 'UsersTab');
@@ -75,9 +76,23 @@ function SignedIn({ member }) {
   const { data, loaded, offline } = useHousehold(member);
   const [notice, setNotice] = useState('');
   useEffect(() => onSyncError(setNotice), []);
+  // Crashes in the app itself also go to the Admin's problem log
+  // (the message and the file / line only).
+  useEffect(() => {
+    const onError = (e) => {
+      if (/ResizeObserver/.test(e.message || '')) return; // harmless browser noise
+      logProblem((e.message || 'error') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : ''), 'crash');
+    };
+    const onReject = (e) => logProblem('Unhandled: ' + (e.reason?.message || String(e.reason)), 'crash');
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onReject);
+    return () => { window.removeEventListener('error', onError); window.removeEventListener('unhandledrejection', onReject); };
+  }, []);
 
   // 'home' and 'more' are open to everyone; the other tabs depend on the role.
   const [tab, setTabState] = useState('home');
+  // the problem log notes who and which screen (no data)
+  useEffect(() => { setProblemContext(member, tab); }, [member, tab]);
   // Changing screen adds a step to the browser history, so the phone's
   // Back button returns to the previous screen instead of leaving the app.
   const setTab = (id) => {
@@ -109,7 +124,7 @@ function SignedIn({ member }) {
 
   // If the current tab isn't allowed for this role, fall back to the first allowed one.
   useEffect(() => {
-    if (tab !== 'home' && tab !== 'more' && !tabsFor(member).includes(tab)) setTabState('home');
+    if (!['home', 'more', 'guide'].includes(tab) && !tabsFor(member).includes(tab)) setTabState('home');
   }, [member, tab]);
 
   const formatMoney = (usd) => {
@@ -439,6 +454,7 @@ function Main(props) {
         )}
 
         {tab === 'goals' && canManage && <GoalsTab data={data} currentUser={currentUser} formatMoney={formatMoney} />}
+        {tab === 'guide' && <GuideTab />}
         {tab === 'shopping' && <ShoppingTab data={data} currentUser={currentUser} canManage={canManage} onLogSpending={(note) => doQuick('expense', note)} />}
         {tab === 'calendar' && <CalendarTab month={month} data={data} currentUser={currentUser} canManage={canManage} />}
         {tab === 'vault' && <VaultTab {...props} />}

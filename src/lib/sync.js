@@ -37,9 +37,38 @@ const rowsOf = (snap) =>
 // Remove helper fields before saving.
 const clean = ({ id, _pending, ...rest }) => rest;
 
+// ---------- problem log (for the Admin) ----------
+// Every error a phone shows is also recorded in households/main/problems,
+// which only the Admin can read: who, role, which screen, when, and the
+// error message (never amounts or descriptions). At most 20 per session,
+// and the same message at most once in 10 minutes, so a bad signal cannot
+// flood it. If recording fails (e.g. no signal), nothing else happens.
+let logWho = null;
+let logScreen = '';
+export const setProblemContext = (member, screen) => {
+  logWho = member ? { id: member.id, name: member.name, role: member.role } : null;
+  logScreen = screen || '';
+};
+const lastLogged = new Map();
+let logged = 0;
+export function logProblem(message, kind = 'sync') {
+  if (!logWho || logged >= 20) return;
+  const msg = String(message || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  if (!msg) return;
+  const key = kind + '|' + msg;
+  if (Date.now() - (lastLogged.get(key) || 0) < 600000) return;
+  lastLogged.set(key, Date.now());
+  logged++;
+  setDoc(doc(col('problems')), {
+    at: Date.now(), byId: logWho.id, by: logWho.name, role: logWho.role,
+    screen: logScreen.slice(0, 30), kind, message: msg
+  }).catch(() => { /* recording is best effort */ });
+}
+
 // ---------- error reporting: screens register one handler ----------
-let reportError = (msg) => console.error(msg);
-export const onSyncError = (fn) => { reportError = fn; };
+let showError = (msg) => console.error(msg);
+const reportError = (msg) => { showError(msg); logProblem(msg); };
+export const onSyncError = (fn) => { showError = fn; };
 const explain = (err) =>
   err?.code === 'permission-denied'
     ? 'Not allowed — your role cannot do that (checked by the server).'
@@ -108,7 +137,7 @@ export function useMembership(user) {
 const EMPTY = {
   fxRate: DEFAULT_FX, openingBalanceUSD: 0, openingByMember: {}, monthlyIncomeUSD: 0, ownerUid: '', budgets: {}, lastBackup: '',
   users: [], transactions: [], vehicles: [], insurances: [], investments: [],
-  properties: [], trips: [], vaultItems: [], joinRequests: [], plans: [], birthdays: [], idDocs: [], recurring: [], accounts: [], loans: [], changes: [], shopping: [], goals: [], scanChecks: [], lockedMonths: {}
+  properties: [], trips: [], vaultItems: [], joinRequests: [], plans: [], birthdays: [], idDocs: [], recurring: [], accounts: [], loans: [], changes: [], shopping: [], goals: [], scanChecks: [], problems: [], lockedMonths: {}
 };
 
 // Subscribes ONLY to what this role may read. Asking for more would be
@@ -192,6 +221,7 @@ export function useHousehold(member) {
       listen('investments', col('investments'), put('investments'));
       listen('loans', col('loans'), put('loans'));
       listen('join requests', col('joinRequests'), put('joinRequests'));
+      listen('problem log', query(col('problems'), orderBy('at', 'desc'), limit(50)), put('problems'));
     }
     listen('documents', col('vaultItems'), put('vaultItems'));
     listen('day plans', col('plans'), put('plans'), { includeMetadataChanges: true });
@@ -338,6 +368,12 @@ export const actions = {
   // step (arrayUnion), so two phones adding at once both count.
   addGoalEntry(goalId, entry) {
     fire(updateDoc(docIn('goals', goalId), { entries: arrayUnion(entry), updatedAt: serverTimestamp() }));
+  },
+  // Admin: clear the problem log (the entries shown).
+  clearProblems(list) {
+    const b = writeBatch(db);
+    for (const p of list.slice(0, 450)) b.delete(docIn('problems', p.id));
+    fire(b.commit());
   },
   deleteRecord(listName, id) {
     fire(deleteDoc(docIn(listName, id)));

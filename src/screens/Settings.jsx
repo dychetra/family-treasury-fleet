@@ -2,8 +2,8 @@
 // Settings.jsx — Settings & Backup tab (Admin).
 // (Moved out of App.jsx unchanged; see App.jsx for how the screens fit.)
 // =====================================================================
-import React, { useState } from 'react';
-import { Settings, Download, Upload } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Settings, Download, Upload, AlertTriangle } from 'lucide-react';
 import { actions } from '../lib/sync.js';
 import { todayLocal, fmtDate, importState, STORAGE_KEY } from '../lib/data.js';
 import { t } from '../lib/i18n.js';
@@ -99,6 +99,7 @@ export function SettingsTab({ data, formatMoney, currentUser }) {
 
   return (
     <div className="grid lg:grid-cols-2 gap-5">
+      <ProblemsCard list={data.problems || []} />
       <form onSubmit={saveSettings} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 h-fit">
         <h2 className="font-semibold text-base flex items-center gap-2"><Settings className="w-4 h-4 text-emerald-400" /> {t('Household settings')}</h2>
         <label className="block text-xs text-slate-400">{t('Exchange rate (KHR per 1 USD)')}
@@ -158,6 +159,37 @@ export function SettingsTab({ data, formatMoney, currentUser }) {
         )}
         {msg && <Notice text={msg} onClose={() => setMsg('')} />}
       </div>
+    </div>
+  );
+}
+
+// =====================================================================
+// Problems on family phones (Admin): errors any phone showed — who, role,
+// which screen, when and the message — newest first. Opening this card
+// marks them as seen (the reminder pop-up stops mentioning them).
+// =====================================================================
+function ProblemsCard({ list }) {
+  useEffect(() => { localStorage.setItem('family_1354_problems_seen', String(Date.now())); }, [list.length]);
+  const when = (ms) => { const d = new Date(ms); return fmtDate(d.toISOString().slice(0, 10)) + ' ' + d.toTimeString().slice(0, 5); };
+  return (
+    <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-semibold text-base flex items-center gap-2"><AlertTriangle className="w-4 h-4 text-rose-300" /> {t('Problems on family phones ({n})', { n: list.length })}</h2>
+        {list.length > 0 && (
+          <button type="button" onClick={() => window.confirm(t('Clear these {n} problems from the list?', { n: list.length })) && actions.clearProblems(list)}
+            className="text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700">{t('Clear')}</button>
+        )}
+      </div>
+      <p className="text-[11px] text-slate-500">{t('Errors any family phone showed, so you hear about them. Only the error message is kept — never amounts or descriptions.')}</p>
+      {list.length === 0 && <p className="text-xs text-emerald-300">✓ {t('No problems reported.')}</p>}
+      <ul className="space-y-1.5">
+        {list.map((p) => (
+          <li key={p.id} className="text-xs bg-slate-950 border border-slate-800 rounded-lg px-3 py-2">
+            <p className="text-slate-400">{when(p.at || 0)} · {p.by} ({t(p.role || '')}) · {p.screen ? t('screen: {s}', { s: p.screen }) : ''} {p.kind === 'crash' ? '· ' + t('app error') : ''}</p>
+            <p className="text-rose-200 break-words">{p.message}</p>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
