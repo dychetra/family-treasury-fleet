@@ -4,10 +4,12 @@
 // (Moved out of App.jsx unchanged; see App.jsx for how the screens fit.)
 // =====================================================================
 import React, { useState, useEffect } from 'react';
-import { Plus, Trash2, ArrowUpCircle, ArrowDownCircle, ArrowRightLeft, ScanLine, Image as ImageIcon, X,PiggyBank, Repeat, FileSpreadsheet, Pencil, Landmark, LockKeyhole, Unlock } from 'lucide-react';
+import { Plus, Trash2, ArrowUpCircle, ArrowDownCircle, ArrowRightLeft, ScanLine, Image as ImageIcon, X, Receipt, PiggyBank, Repeat, FileSpreadsheet, Pencil, Landmark, LockKeyhole, Unlock } from 'lucide-react';
 import { actions } from '../lib/sync.js';
 import { todayLocal, fmtDate, fmtMonth, entryUSD } from '../lib/data.js';
 import { readReceipt, categoryFor } from '../lib/ocr.js';
+import { smallPhoto } from '../lib/photo.js';
+import { findDuplicate } from '../lib/dupes.js';
 import { t } from '../lib/i18n.js';
 import RecordList from '../components/RecordList.jsx';
 import { isHidden, MASK } from '../lib/privacy.js';
@@ -19,7 +21,30 @@ import { DRIVER_EXPENSE_CATS, EXPENSE_CATS, INCOME_CATS, PAY_METHODS, TRANSFER_C
 // What a receipt scan read: the photo beside each field found (✓) or not
 // found (—), the items on the bill, and the raw text for checking. The
 // form below is already filled in; nothing is saved until Save is tapped.
-function ScanResult({ r, onClose }) {
+// A receipt photo, full screen. Loaded from the server only now.
+function ReceiptViewer({ tx, onClose }) {
+  const [state, setState] = useState({ busy: true, photo: null });
+  useEffect(() => {
+    let live = true;
+    actions.getReceipt(tx.id)
+      .then((photo) => live && setState({ busy: false, photo }))
+      .catch(() => live && setState({ busy: false, photo: null }));
+    return () => { live = false; };
+  }, [tx.id]);
+  return (
+    <div className="fixed inset-0 z-50 bg-black/85 flex flex-col items-center justify-center p-4" onClick={onClose}>
+      <div className="w-full max-w-md flex items-center justify-between text-sm text-slate-200 mb-2">
+        <span className="truncate">{tx.note} · {fmtDate(tx.date)}</span>
+        <button type="button" onClick={onClose} className="p-1"><X className="w-5 h-5" /></button>
+      </div>
+      {state.busy ? <p className="text-slate-400 text-sm">{t('Loading…')}</p>
+        : state.photo ? <img src={state.photo} alt="" className="max-h-[80vh] max-w-full rounded-lg bg-white" />
+        : <p className="text-slate-400 text-sm">{t('Photo not available (no signal, or it was removed).')}</p>}
+    </div>
+  );
+}
+
+function ScanResult({ r, onClose, onKeep }) {
   const [big, setBig] = useState(false);
   const money = (n) => n == null ? '' : n.toLocaleString(undefined, { maximumFractionDigits: 2 });
   const rows = [
@@ -64,6 +89,12 @@ function ScanResult({ r, onClose }) {
         <summary className="cursor-pointer">{t('What the reader saw')}</summary>
         <pre className="whitespace-pre-wrap mt-1 max-h-40 overflow-auto">{r.text}</pre>
       </details>
+      {r.small && (
+        <label className="flex items-center gap-2 text-[11px] text-slate-300">
+          <input type="checkbox" checked={r.keep} onChange={(e) => onKeep(e.target.checked)} />
+          {t('Keep this photo with the entry ({kb} KB)', { kb: Math.round(r.small.length * 0.75 / 1024) })}
+        </label>
+      )}
       <p className="text-[11px] text-amber-300">{t('Check the form below before saving.')}</p>
     </div>
   );
@@ -135,6 +166,7 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
   const galleryRef = React.useRef(null);
   // What the last scan read, shown beside the photo so it can be checked.
   const [scanned, setScanned] = useState(null);
+  const [viewing, setViewing] = useState(null); // entry whose receipt photo is open
   const clearScan = () => setScanned((s) => { if (s?.photo) URL.revokeObjectURL(s.photo); return null; });
   useEffect(() => {
     if (!quick) return;
@@ -172,7 +204,9 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
         pay = acc ? 'a:' + acc.id : methods.includes(r.paidWith) ? 'p:' + r.paidWith : null;
         if (pay) setPayWith(pay);
       }
-      setScanned({ photo: URL.createObjectURL(file), ...r, category: cat,
+      // a small copy to keep with the entry (null if it cannot be made)
+      const small = await smallPhoto(file).catch(() => null);
+      setScanned({ photo: URL.createObjectURL(file), small, keep: !!small, ...r, category: cat,
         payLabel: pay ? (pay.startsWith('a:') ? accounts.find((a) => 'a:' + a.id === pay).name : r.paidWith) : null,
         payKept: pay ? '' : paidWithName() }); // not on the bill: say which choice the form kept
       // A weak read (no total, or the reader itself unsure) gets photo tips.
@@ -206,6 +240,14 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
       category: type === 'transfer' ? (toAccountId ? ACCOUNT_MOVE_CAT : TRANSFER_CAT) : category,
       accountId: isDriver ? (editTx?.accountId || '') : accountId, toAccountId, paidWith: paidWithName()
     };
+    // Already logged? (new entries only; the person decides)
+    if (!editTx) {
+      const dup = findDuplicate({ ...fields }, visible);
+      if (dup && !window.confirm(t('This looks like an entry already logged: "{note}", {amount}, on {date} by {name}. Save anyway?', {
+        note: dup.note, amount: (dup.currency === 'KHR' ? Number(dup.amount).toLocaleString() + ' ៛' : '$' + Number(dup.amount).toFixed(2)),
+        date: fmtDate(dup.date), name: dup.enteredBy || dup.member || '?' }))) return;
+    }
+    const photo = scanned?.keep && scanned.small ? scanned.small : null;
     if (payWith) localStorage.setItem('family_1354_pay_with', payWith);
     if (payWith === 'other' && payOther.trim()) localStorage.setItem('family_1354_pay_other', payOther.trim());
     if (editTx) {
@@ -218,13 +260,13 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
         memberId: keepOwner ? editTx.memberId : member.id, member: keepOwner ? editTx.member : member.name,
         fxRate: currency === editTx.currency ? editTx.fxRate : data.fxRate,
         editedById: currentUser.id, editedBy: currentUser.name, editedAt: Date.now()
-      }, currentUser, editTx);
+      }, currentUser, editTx, photo);
     } else {
       // memberId = whose entry it is; enteredById = who typed it (the server checks both).
       actions.saveTx({
         ...fields, fxRate: data.fxRate, memberId: member.id, member: member.name,
         enteredById: currentUser.id, enteredBy: currentUser.name, createdAt: Date.now()
-      }, currentUser);
+      }, currentUser, null, photo);
     }
     resetForm();
   };
@@ -242,6 +284,7 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
 
   return (
     <div className="grid lg:grid-cols-3 gap-5">
+      {viewing && <ReceiptViewer tx={viewing} onClose={() => setViewing(null)} />}
       <form ref={formRef} onSubmit={save} className={'bg-slate-900 border rounded-2xl p-4 space-y-3 h-fit ' + (editTx ? 'border-amber-400/60' : 'border-slate-800')}>
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-semibold text-base flex items-center gap-2">
@@ -261,7 +304,7 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
           </div>
         </div>
         {ocr.msg && <p className="text-[11px] text-sky-300 bg-sky-500/10 border border-sky-500/20 rounded-lg px-2.5 py-1.5">{ocr.msg}</p>}
-        {scanned && <ScanResult r={scanned} onClose={clearScan} />}
+        {scanned && <ScanResult r={scanned} onClose={clearScan} onKeep={(keep) => setScanned((x) => ({ ...x, keep }))} />}
 
         <div className={'grid gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 ' + (types.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
           {types.map((ty) => (
@@ -351,6 +394,9 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
                   </p>
                   {tx.currency !== displayCurrencyOf(formatMoney) && <p className="text-xs text-slate-400">≈ {formatMoney(entryUSD(tx, data.fxRate))}</p>}
                 </div>
+                {tx.hasReceipt && (
+                  <button onClick={() => setViewing(tx)} className="text-sky-400 hover:text-sky-300 p-1" title={t('See receipt photo')}><Receipt className="w-4 h-4" /></button>
+                )}
                 {canEditTx(tx) && (
                   <button onClick={() => setEditTx(tx)} className="text-slate-500 hover:text-amber-400 p-1" title={t('Edit')}><Pencil className="w-4 h-4" /></button>
                 )}

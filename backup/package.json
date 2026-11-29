@@ -1,0 +1,13 @@
+{
+  "name": "family-treasury-backup",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Nightly locked backup of the family household database",
+  "scripts": {
+    "test": "node --test test.mjs"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

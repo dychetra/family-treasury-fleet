@@ -331,3 +331,31 @@ test('driver: cannot mark road tax paid, cannot self-verify documents', async ()
   await assertFails(updateDoc(doc(db, H, 'vaultItems/x'), { verified: true }));
   await assertFails(updateDoc(doc(db, H, 'members/drv'), { role: 'Admin' }));
 });
+
+// ---------- receipt photos ----------
+const JPEG = 'data:image/jpeg;base64,' + 'A'.repeat(1000);
+test('receipt photos: saved with the entry, seen only by who sees the entry', async () => {
+  // a driver saves an expense and its photo together, in one batch
+  const d = driver();
+  const b = writeBatch(d);
+  b.set(doc(d, H, 'transactions/r1'), tx({ memberId: 'drv', enteredById: 'drv', hasReceipt: true }));
+  b.set(doc(d, H, 'receipts/r1'), { photo: JPEG, memberId: 'drv', at: 1 });
+  await assertSucceeds(b.commit());
+  await assertSucceeds(getDoc(doc(d, H, 'receipts/r1')));
+  await assertSucceeds(getDoc(doc(coadmin(), H, 'receipts/r1')));   // managers see it
+  // a driver cannot put a photo under someone else's name, or read others'
+  await assertFails(setDoc(doc(d, H, 'receipts/r2'), { photo: JPEG, memberId: 'owner', at: 1 }));
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), H, 'receipts/r3'), { photo: JPEG, memberId: 'owner', at: 1 }));
+  await assertFails(getDoc(doc(d, H, 'receipts/r3')));
+  await assertFails(getDoc(doc(stranger(), H, 'receipts/r1')));
+  // only a small JPEG photo, nothing else
+  await assertFails(setDoc(doc(d, H, 'receipts/r4'), { photo: 'data:image/png;base64,AAAA', memberId: 'drv', at: 1 }));
+  await assertFails(setDoc(doc(d, H, 'receipts/r5'), { photo: JPEG + 'A'.repeat(200000), memberId: 'drv', at: 1 }));
+  await assertFails(setDoc(doc(d, H, 'receipts/r6'), { photo: JPEG, memberId: 'drv', at: 1, extra: 'x' }));
+  // deleting the entry deletes its photo too
+  const del = writeBatch(d);
+  del.delete(doc(d, H, 'transactions/r1'));
+  del.delete(doc(d, H, 'receipts/r1'));
+  await assertSucceeds(del.commit());
+  await assertFails(deleteDoc(doc(d, H, 'receipts/r3'))); // not theirs
+});

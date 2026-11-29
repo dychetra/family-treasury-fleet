@@ -103,6 +103,23 @@ service cloud.firestore {
           || (isMember(h) && resource.data.enteredById == request.auth.uid));
       }
 
+      // ---------- receipt photos: one per entry, same id as the entry ----------
+      // Seen by the same people who see the entry (managers, or the person
+      // it belongs to). Only a small JPEG photo plus whose it is; at most
+      // ~200 KB of text, so one photo can never fill the database.
+      match /receipts/{id} {
+        function validReceipt(d) {
+          return d.keys().hasOnly(['photo', 'memberId', 'at'])
+            && d.photo is string && d.photo.size() < 200000
+            && d.photo.size() > 23 && d.photo[0:23] == 'data:image/jpeg;base64,'
+            && d.memberId is string;
+        }
+        allow read: if isManager(h) || (isMember(h) && resource.data.memberId == request.auth.uid);
+        allow create, update: if validReceipt(request.resource.data)
+          && (isManager(h) || (isMember(h) && request.resource.data.memberId == request.auth.uid));
+        allow delete: if isManager(h) || (isMember(h) && resource.data.memberId == request.auth.uid);
+      }
+
       // ---------- change history: add-only, nobody can edit or remove it ----------
       // Each add / edit / delete of an entry (and each month lock / unlock)
       // writes one record here, always in the name of whoever did it.

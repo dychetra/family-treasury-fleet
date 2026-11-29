@@ -55,5 +55,12 @@ jobs:
       - name: Cash balance tests
         run: npm run test:balances
 
+      - name: Duplicate warning tests
+        run: npm run test:dupes
+
+      - name: Backup lock tests
+        working-directory: backup
+        run: npm ci && npm test
+
       - name: Database permission tests
         run: npx --yes firebase-tools@latest emulators:exec --only firestore --project demo-family-rules "node --test tests/rules.test.mjs"

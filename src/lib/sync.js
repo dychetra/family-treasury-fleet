@@ -189,12 +189,21 @@ const logChange = (b, user, action, docId, before, after) =>
 
 export const actions = {
   // ---------- entries, always with a change-history record ----------
-  saveTx(row, user, before = null) {
+  // photo (optional): a small receipt photo (data text from lib/photo.js),
+  // saved in its own list under the entry's id, in the same batch — so the
+  // entry and its photo are saved together or not at all.
+  saveTx(row, user, before = null, photo = null) {
     const b = writeBatch(db);
     const ref = row.id ? docIn('transactions', row.id) : doc(col('transactions'));
-    b.set(ref, { ...clean(row), updatedAt: serverTimestamp() });
+    b.set(ref, { ...clean(row), ...(photo ? { hasReceipt: true } : {}), updatedAt: serverTimestamp() });
+    if (photo) b.set(docIn('receipts', ref.id), { photo, memberId: row.memberId, at: Date.now() });
     logChange(b, user, before ? 'edit' : 'add', ref.id, before, row);
     fire(b.commit());
+  },
+  // The receipt photo of one entry (loaded only when someone asks to see it).
+  async getReceipt(txId) {
+    const snap = await getDoc(docIn('receipts', txId));
+    return snap.exists() ? snap.data().photo : null;
   },
   patchTx(tx, patch, user) {
     const b = writeBatch(db);
@@ -205,6 +214,7 @@ export const actions = {
   deleteTx(tx, user) {
     const b = writeBatch(db);
     b.delete(docIn('transactions', tx.id));
+    if (tx.hasReceipt) b.delete(docIn('receipts', tx.id)); // its photo goes with it
     logChange(b, user, 'delete', tx.id, tx, null);
     fire(b.commit());
   },

@@ -1,0 +1,42 @@
+# =====================================================================
+# Nightly backup — runs on GitHub every night at 02:30 Phnom Penh time.
+# Belongs in .github/workflows/ of the PRIVATE backup repository (not the
+# public app repository). Keeps the last 14 nightly files.
+#
+# Needs two repository secrets (Settings -> Secrets and variables -> Actions):
+#   FIREBASE_SERVICE_ACCOUNT  read-only access key (JSON)
+#   BACKUP_PASSWORD           password that locks each file (16+ characters)
+# GitHub emails the repository owner if a night's backup fails.
+# =====================================================================
+name: Nightly backup
+
+on:
+  schedule:
+    - cron: '30 19 * * *'   # 19:30 UTC = 02:30 in Phnom Penh (UTC+7)
+  workflow_dispatch:         # "Run workflow" button, for a backup now
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Back up (read only) and lock the file
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+        run: node backup.mjs "family-backup-$(date -u +%Y-%m-%d).ftfb"
+      - name: Keep it for 14 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: family-backup-${{ github.run_id }}
+          path: family-backup-*.ftfb
+          retention-days: 14
+          if-no-files-found: error
