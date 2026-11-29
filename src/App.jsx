@@ -532,7 +532,7 @@ function SetupChecklist({ data, setTab }) {
   const items = [
     { key: 'family', label: 'Family members have joined', done: data.users.length > 1, tab: 'users' },
     { key: 'accounts', label: 'Accounts with opening balances (Income & Spending → Accounts)', done: (data.accounts || []).length > 0, tab: 'spending' },
-    { key: 'recurring', label: 'Recurring payments (school fees, electricity, internet…)', done: (data.recurring || []).length > 0, tab: 'spending' },
+    { key: 'recurring', label: 'Recurring payments (electricity, internet, loan…)', done: (data.recurring || []).length > 0, tab: 'spending' },
     { key: 'budgets', label: 'Monthly budgets per category', done: Object.keys(data.budgets || {}).length > 0, tab: 'spending' },
     { key: 'cars', label: 'Cars: inspection date and estimated value', done: cars.length > 0 && cars.every((v) => v.inspectionDue && Number(v.valueUSD) > 0), tab: 'fleet' },
     { key: 'insurance', label: 'Insurance policies', done: (data.insurances || []).length > 0, tab: 'insurance' },

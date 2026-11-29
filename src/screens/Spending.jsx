@@ -640,7 +640,7 @@ export function RecurringPanel({ data, currentUser }) {
             ? <button onClick={() => post(r)} className="text-xs px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-semibold">{t('Post {amount} for {date}', { amount: amountText(r), date: fmtDate(dateOf(r)) })}</button>
             : <p className="text-[11px] text-slate-400">{t('Due on {date}', { date: fmtDate(dateOf(r)) })}</p>;
         }}
-        emptyText={t('No recurring entries yet. Add school fees, electricity, internet or loan payments once, then post them each month with one tap.')}
+        emptyText={t('No recurring entries yet. Add electricity, water, internet, phone or loan payments once, then post them each month with one tap.')}
       />
     </div>
   );

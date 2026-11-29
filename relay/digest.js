@@ -41,6 +41,9 @@ const money = (n) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2,
 // in the app (to-buy list, plans, birthdays, road tax / inspection); true adds
 // recurring payments, insurance, ID documents and budgets — for an
 // Admin / Co-Admin-only Telegram group (security review, Nov 2026).
+const RENAMED_CATS = { 'Kids & Schooling': 'Education & Courses' }; // as in the app (src/lib/sync.js)
+const cat = (c) => RENAMED_CATS[c] || c;
+
 export function buildDigest(d, today, { amounts = false, lang = 'km', managers = false } = {}) {
   const w = WORDS[lang] || WORDS.en;
   const month = today.slice(0, 7);
@@ -81,9 +84,9 @@ export function buildDigest(d, today, { amounts = false, lang = 'km', managers =
   // 💰 budgets at 80 % or more (same figures as the app: every member's spending, USD)
   const fx = Number(d.household?.fxRate) || 4000;
   const actual = {};
-  for (const x of d.transactions || []) if (x.type === 'expense' && (x.date || '').slice(0, 7) === month) actual[x.category] = (actual[x.category] || 0) + usd(x, fx);
+  for (const x of d.transactions || []) if (x.type === 'expense' && (x.date || '').slice(0, 7) === month) actual[cat(x.category)] = (actual[cat(x.category)] || 0) + usd(x, fx);
   const flags = Object.entries(managers ? d.household?.budgets || {} : {})
-    .map(([cat, b]) => ({ cat, budget: Number(b) || 0, spent: actual[cat] || 0 }))
+    .map(([c, b]) => ({ cat: cat(c), budget: Number(b) || 0, spent: actual[cat(c)] || 0 }))
     .filter((r) => r.budget > 0 && r.spent >= 0.8 * r.budget)
     .sort((a, b) => b.spent / b.budget - a.spent / a.budget);
   if (flags.length) {

@@ -1,7 +1,7 @@
 // =====================================================================
 // Shopping.jsx — the family's "to buy" list.
 //
-// Add things at home ("rice 5 kg", "baby milk"), choose where they are
+// Add things at home ("rice 5 kg", "cooking oil"), choose where they are
 // bought (market, supermarket, pharmacy…), and tick them off at the
 // shop. Everyone shares one list and sees changes live.
 // Asking someone else: choose "For" a family member — the item then
@@ -145,7 +145,7 @@ export function ShoppingTab({ data, currentUser, canManage, onLogSpending }) {
         <h2 className="font-semibold text-base flex items-center gap-2"><ShoppingCart className="w-4 h-4 text-yellow-300" /> {t('Add something to buy')}</h2>
         <div className="flex gap-2">
           {/* min-w-0: let the boxes shrink to the phone's width */}
-          <input className={input + ' min-w-0 flex-1'} placeholder={t('What to buy? (e.g. rice, baby milk)')} value={item} onChange={(e) => setItem(e.target.value)} autoComplete="off" />
+          <input className={input + ' min-w-0 flex-1'} placeholder={t('What to buy? (e.g. rice, cooking oil)')} value={item} onChange={(e) => setItem(e.target.value)} autoComplete="off" />
           <input className={input + ' min-w-0 !w-24 shrink-0'} placeholder={t('How much')} value={qty} onChange={(e) => setQty(e.target.value)} />
         </div>
         {matches.length > 0 && (

@@ -36,10 +36,10 @@ test.describe.configure({ mode: 'serial' });
 
 test('Admin: home, moving private figures, adding an expense with its change record', async ({ page }) => {
   await signIn(page, 'owner');
-  // the balance card: family = opening 1,000 + Kam's opening 200 + income 3,000 − spending 280 = 3,920
+  // the balance card: family = opening 1,000 + Kam's opening 200 + income 3,000 − spending 280 − 40 = 3,880
   await expect(page.getByText('My cash balance (to month end)')).toBeVisible();
   await page.getByRole('button', { name: 'Family', exact: true }).click();
-  await expect(page.getByText('$3,920.00').first()).toBeVisible();
+  await expect(page.getByText('$3,880.00').first()).toBeVisible();
   // the one-time move: private figures leave the shared household record
   await expect.poll(async () => Object.keys((await get('households/main')).fields).filter((k) => ['openingBalanceUSD', 'budgets', 'openingByMember', 'monthlyIncomeUSD'].includes(k)).length, { timeout: 15000 }).toBe(0);
   const priv = (await get('households/main/private/settings')).fields;
@@ -48,7 +48,7 @@ test('Admin: home, moving private figures, adding an expense with its change rec
   const nw = (await get('households/main/private/netWorth')).fields;
   expect(Object.keys(nw.months.mapValue.fields).length).toBe(1);
   // ...and the app still shows the same family balance and the budget alert (280 of 300 = 93 %)
-  await expect(page.getByText('$3,920.00').first()).toBeVisible();
+  await expect(page.getByText('$3,880.00').first()).toBeVisible();
   await expect(page.getByText('Groceries & Dining: 93% of budget')).toBeVisible();
 
   // add an expense with the big + button
@@ -81,7 +81,7 @@ test('Admin: month switcher reaches next month and next year (the round-13 bug)'
 test('Admin asks the Driver to buy something; it appears on the Driver\'s screen', async ({ page, browser }) => {
   await signIn(page, 'owner');
   await page.locator('section').getByRole('button', { name: 'To buy', exact: true }).click();
-  await page.getByPlaceholder('What to buy? (e.g. rice, baby milk)').fill('E2E engine oil');
+  await page.getByPlaceholder('What to buy? (e.g. rice, cooking oil)').fill('E2E engine oil');
   await page.locator('main form select').selectOption({ label: 'For: Test Driver' });
   await page.getByRole('button', { name: 'Add to the list' }).click();
   await expect(page.locator('li', { hasText: 'E2E engine oil' })).toBeVisible(); // the list entry (it is also under Buy again)
@@ -224,7 +224,7 @@ test('How to use: the guide opens from More, in English and Khmer', async ({ pag
 test('Buy again: usual items, one-tap add, suggestions while typing, ★ pin', async ({ page }) => {
   await signIn(page, 'kam');
   await page.locator('section').getByRole('button', { name: 'To buy', exact: true }).click();
-  const box = page.getByPlaceholder('What to buy? (e.g. rice, baby milk)');
+  const box = page.getByPlaceholder('What to buy? (e.g. rice, cooking oil)');
   // first time: add it by hand
   await box.fill('E2E jasmine rice');
   await page.getByPlaceholder('How much').fill('5 kg');
@@ -248,6 +248,20 @@ test('Buy again: usual items, one-tap add, suggestions while typing, ★ pin', a
   await card().getByTitle('Pin as favourite').click();
   await expect(page.locator('section', { hasText: 'Buy again' }).locator('div.snap-start').first()).toContainText('E2E jasmine rice');
   await expect(card().getByTitle('Unpin')).toBeVisible();
+});
+
+test('Renamed category: old "Kids & Schooling" entries and budgets show as "Education & Courses"', async ({ page }) => {
+  await signIn(page, 'owner');
+  // the old budget (50) with the old entry (40) = 80 %, under the new name
+  await expect(page.getByText('Education & Courses: 80% of budget')).toBeVisible();
+  await nav(page, 'Ledger');
+  const row = page.locator('div.rounded-xl', { hasText: 'E2E evening class' }).first();
+  await expect(row).toContainText('Education & Courses');
+  await expect(page.getByText('Kids & Schooling')).toHaveCount(0);
+  // new entries can only choose the new name
+  const options = await page.locator('form select').nth(1).locator('option').allTextContents();
+  expect(options).toContain('Education & Courses');
+  expect(options).not.toContain('Kids & Schooling');
 });
 
 test('Khmer: the app switches language', async ({ page }) => {

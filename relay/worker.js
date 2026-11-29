@@ -43,7 +43,7 @@ export const RECEIPT_SCHEMA = {
     paidWith: { type: 'STRING', enum: ['Cash', 'ABA', 'ACLEDA', 'Wing', 'Card', 'Other'], nullable: true },
     category: {
       type: 'STRING', nullable: true,
-      enum: ['Groceries & Dining', 'Fuel & EV Charging', 'Car Maintenance', 'Kids & Schooling', 'Bills & Utilities', 'Property & Home', 'Health', 'Insurance', 'Tax', 'Parking & Tolls', 'Other']
+      enum: ['Groceries & Dining', 'Fuel & EV Charging', 'Car Maintenance', 'Education & Courses', 'Bills & Utilities', 'Property & Home', 'Health', 'Insurance', 'Tax', 'Parking & Tolls', 'Other']
     },
     items: {
       type: 'ARRAY',
