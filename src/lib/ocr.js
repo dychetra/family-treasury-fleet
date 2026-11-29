@@ -14,6 +14,12 @@
 //      neighbourhood — so a shadow or faded print still separates
 //      cleanly from the paper ("adaptive threshold").
 // If the cleaned photo gives no total, the original photo is tried too.
+//
+// Besides the total it also reads the date printed on the bill, how it
+// was paid (ABA / ACLEDA / Wing / card / cash), the items bought, and
+// guesses a category from words on the bill. Anything not found is left
+// for the person to fill in. The reader is English-only: Khmer text on a
+// bill is not read (numbers and English words still are).
 // =====================================================================
 // The reader library is loaded only when a photo is first scanned (keeps the app quick to open).
 const createWorker = async (...a) => (await import('tesseract.js')).createWorker(...a);
@@ -153,7 +159,7 @@ const fixDigits = (line) => {
   let s = line;
   for (let i = 0; i < 4; i++) {
     const next = s
-      .replace(/(?<=[\d.,])[Oo](?=[\d.,Oo\s]|$)|(?<=^|[\s$])[Oo](?=[\d.,])/g, '0')
+      .replace(/(?<=[\d.,/-])[Oo](?=[\d.,Oo\s/-]|$)|(?<=^|[\s$/-])[Oo](?=[\d.,])/g, '0')
       .replace(/(?<=\d)[lI](?=[\d.,])|(?<=[\d.,])[lI](?=\d)/g, '1');
     if (next === s) break;
     s = next;
@@ -201,6 +207,8 @@ export function parseReceipt(raw) {
   const grand = candidates.filter((c) => c.grand);
   const pick = (grand.length ? grand : candidates).at(-1);
 
+  // The rest of the bill: date, how it was paid, the items bought.
+  const extra = { date: dateIn(lines), paidWith: paymentIn(raw), items: itemsIn(lines, pick ? pick.i : lines.length) };
   if (pick) {
     // the currency may be on the line just after the amount ("42.00" / "USD")
     const near = lines.slice(pick.i, pick.i + 4).join(' ');
@@ -208,11 +216,101 @@ export function parseReceipt(raw) {
       merchant,
       amount: pick.nums[pick.nums.length - 1],
       currency: currencyIn(pick.from) || currencyIn(near) || currencyIn(raw),
-      sure: true
+      sure: true,
+      ...extra
     };
   }
   // No total line found: do not guess an amount.
-  return { merchant, amount: null, currency: currencyIn(raw), sure: false };
+  return { merchant, amount: null, currency: currencyIn(raw), sure: false, ...extra };
+}
+
+// ---------- 4. the rest of the bill ----------
+// The date printed on the bill, as YYYY-MM-DD. Cambodian bills write the
+// day first (29/11/2026); a US-style date is accepted only when it cannot
+// be read day-first (11/29/2026). A date in the future, or more than a
+// year old, is treated as a misread and ignored.
+const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+export function dateIn(lines, today = new Date()) {
+  const iso = (y, m, d) => {
+    y = y < 100 ? 2000 + y : y;
+    if (!(m >= 1 && m <= 12 && d >= 1 && d <= 31)) return null;
+    const dt = new Date(y, m - 1, d);
+    if (dt.getMonth() !== m - 1) return null; // 31/02 and the like
+    const age = (today - dt) / 86400000;
+    if (age < -1 || age > 366) return null;
+    return y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  };
+  for (const raw of lines) {
+    const l = fixDigits(raw);
+    let m = l.match(/\b(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b/); // 2026-11-29
+    if (m) { const r = iso(+m[1], +m[2], +m[3]); if (r) return r; }
+    m = l.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})\b/); // 29/11/2026 or 29-11-26
+    if (m) {
+      const a = +m[1], b = +m[2], y = +m[3];
+      const r = (b <= 12 ? iso(y, b, a) : null) || (a <= 12 ? iso(y, a, b) : null);
+      if (r) return r;
+    }
+    m = l.match(/\b(\d{1,2})[\s-]*([A-Za-z]{3})[a-z]*[\s,-]*(\d{4}|\d{2})\b/); // 29 Nov 2026 / 29-Nov-26
+    if (m && MONTHS[m[2].toLowerCase()]) { const r = iso(+m[3], MONTHS[m[2].toLowerCase()], +m[1]); if (r) return r; }
+    m = l.match(/\b([A-Za-z]{3})[a-z]*\s+(\d{1,2}),?\s+(\d{4})\b/); // Nov 29, 2026
+    if (m && MONTHS[m[1].toLowerCase()]) { const r = iso(+m[3], MONTHS[m[1].toLowerCase()], +m[2]); if (r) return r; }
+  }
+  return null;
+}
+
+// How the bill was paid, when it says so. Bank names first (a bank QR or
+// card payment often also prints "card"); "cash" last, because many bills
+// print "Cash" and "Change" even for the cash register itself.
+export function paymentIn(raw) {
+  const t = raw.toUpperCase();
+  if (/\bABA\b/.test(t)) return 'ABA';
+  if (/ACLEDA|ACL[E3]DA/.test(t)) return 'ACLEDA';
+  if (/\bWING\b/.test(t)) return 'Wing';
+  if (/\bVISA\b|MASTER\s*CARD|\bCARD\b|\bUNIONPAY\b/.test(t)) return 'Card';
+  if (/\bCASH\b/.test(t)) return 'Cash';
+  return null;
+}
+
+// The items bought: lines between the shop name and the total that end
+// in a price, leaving out sub-total, tax, discount, cash, change and
+// reference-number lines. A price must look like money (12.50, 48,000,
+// or a plain number with a currency mark) — so "TEST CAFE 1354" or a
+// till number is not taken for an item. A unit-price line such as
+// "40.00 x 1.05" is skipped too. At most 15.
+const NOT_ITEM = /sub\s*-?\s*t[o0]ta[l1i]|t[o0]ta[l1i]|vat|tax|discount|service\s*charge|cash|change|tend|paid|balance|rate|tel\b|phone|invoice|\binv\b|\bno\b\.?|receipt|date|time|table|cashier|qty\b|pump/i;
+const ITEM_LINE = /^(.*?[A-Za-zក-៿].*?)\s+([$៛]\s*)?(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+[.,]\d{2}|\d+)\s*([$៛R]|USD|KHR)?$/i;
+export function itemsIn(lines, before) {
+  const out = [];
+  for (const l of lines.slice(1, before)) { // line 0 is the shop name
+    if (NOT_ITEM.test(l)) continue;
+    const m = fixDigits(l).match(ITEM_LINE);
+    if (!m) continue;
+    const [, label, sign, price, mark] = m;
+    if (/^\d+$/.test(price) && !sign && !mark) continue; // "1354" alone is not a price
+    if (/\d\s*[xX@]\s*$/.test(label)) continue;           // "40.00 x 1.05": a unit price, not an item
+    const name = label.replace(/\s+\d+\s*[xX@]?\s*$/, '').replace(/[.:-]+$/, '').trim();
+    const nums = numbersIn(price);
+    if (name.length < 2 || !nums.length) continue;
+    out.push({ name: name.slice(0, 40), amount: nums[0] });
+    if (out.length >= 15) break;
+  }
+  return out;
+}
+
+// A first guess at the category, from words on the bill. Only expense
+// categories that exist in the list given are returned; null = no guess.
+const CATEGORY_WORDS = [
+  ['Fuel & EV Charging', /petrol|diesel|gasoline|fuel|station|caltex|\bptt\b|tela|sokimex|charging|\bev\b|octane|ron\s*9\d/i],
+  ['Parking & Tolls', /parking|toll|expressway/i],
+  ['Car Maintenance', /tyre|tire|garage|car\s*wash|lube|engine\s*oil|service\s*centre|battery/i],
+  ['Health', /pharmac|clinic|hospital|medic|dental|doctor/i],
+  ['Bills & Utilities', /electric|\bedc\b|water\s*supply|ppwsa|internet|metfone|cellcard|smart\s*axiata|ezecom|opennet|top\s*-?up/i],
+  ['Kids & Schooling', /school|tuition|book\s*shop|stationery|kindergarten/i],
+  ['Groceries & Dining', /mart|market|supermarket|grocery|aeon|lucky|chip\s*mong|cafe|coffee|restaurant|bakery|food|pizza|kitchen|bbq|noodle|tea\b/i]
+];
+export function categoryFor(text, cats) {
+  for (const [cat, re] of CATEGORY_WORDS) if (cats.includes(cat) && re.test(text)) return cat;
+  return null;
 }
 
 // Cambodian plates look like "2BJ-1354" (digit, 1-2 letters, 4 digits).

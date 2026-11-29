@@ -4,10 +4,10 @@
 // (Moved out of App.jsx unchanged; see App.jsx for how the screens fit.)
 // =====================================================================
 import React, { useState, useEffect } from 'react';
-import { Plus, Trash2, ArrowUpCircle, ArrowDownCircle, ArrowRightLeft, ScanLine, PiggyBank, Repeat, FileSpreadsheet, Pencil, Landmark, LockKeyhole, Unlock } from 'lucide-react';
+import { Plus, Trash2, ArrowUpCircle, ArrowDownCircle, ArrowRightLeft, ScanLine, Image as ImageIcon, X,PiggyBank, Repeat, FileSpreadsheet, Pencil, Landmark, LockKeyhole, Unlock } from 'lucide-react';
 import { actions } from '../lib/sync.js';
 import { todayLocal, fmtDate, fmtMonth, entryUSD } from '../lib/data.js';
-import { readReceipt } from '../lib/ocr.js';
+import { readReceipt, categoryFor } from '../lib/ocr.js';
 import { t } from '../lib/i18n.js';
 import RecordList from '../components/RecordList.jsx';
 import { isHidden, MASK } from '../lib/privacy.js';
@@ -15,6 +15,59 @@ import { downloadMonthWorkbook } from '../lib/excel.js';
 import { ACCOUNT_MOVE_CAT, accountBalance, needsAccount, monthEnd, matches } from '../lib/accounts.js';
 import { computeNetWorth } from '../lib/networth.js';
 import { DRIVER_EXPENSE_CATS, EXPENSE_CATS, INCOME_CATS, PAY_METHODS, TRANSFER_CAT, accountLabel, displayCurrencyOf, input, money2, recurringInfo } from '../ui/shared.jsx';
+
+// What a receipt scan read: the photo beside each field found (✓) or not
+// found (—), the items on the bill, and the raw text for checking. The
+// form below is already filled in; nothing is saved until Save is tapped.
+function ScanResult({ r, onClose }) {
+  const [big, setBig] = useState(false);
+  const money = (n) => n == null ? '' : n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  const rows = [
+    ['Shop', r.merchant !== 'Scanned receipt' ? r.merchant : null],
+    ['Total', r.amount != null ? money(r.amount) + (r.currency ? ' ' + r.currency : '') : null],
+    ['Date', r.date ? fmtDate(r.date) : null],
+    ['Paid with', r.payLabel ? t(r.payLabel) : null],
+    ['Category', r.category ? t(r.category) : null]
+  ];
+  return (
+    <div className="bg-slate-950 border border-sky-500/30 rounded-xl p-3 space-y-2">
+      <div className="flex items-start gap-3">
+        <button type="button" onClick={() => setBig(!big)} className="shrink-0" title={t('Tap to enlarge')}>
+          <img src={r.photo} alt="" className={(big ? 'w-48' : 'w-16') + ' rounded-lg border border-slate-700 object-cover'} />
+        </button>
+        <dl className="flex-1 min-w-0 text-xs space-y-0.5">
+          {rows.map(([label, v]) => (
+            <div key={label} className="flex gap-2">
+              <dt className="text-slate-500 w-16 shrink-0">{t(label)}</dt>
+              <dd className={'min-w-0 break-words ' + (v ? 'text-slate-100' : 'text-slate-500')}>
+                {v ? '✓ ' + v
+                  : label === 'Date' ? '— ' + t('not on the bill — today used')
+                  : label === 'Paid with' && r.payKept ? '— ' + t('not on the bill — kept: {name}', { name: t(r.payKept) })
+                  : '— ' + t('not found')}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <button type="button" onClick={onClose} className="text-slate-500 p-0.5" title={t('Close')}><X className="w-4 h-4" /></button>
+      </div>
+      {r.items?.length > 0 && (
+        <div className="text-[11px]">
+          <p className="text-slate-400 mb-0.5">{t('Items on the bill ({n})', { n: r.items.length })}</p>
+          <ul className="space-y-0.5">
+            {r.items.map((it, i) => (
+              <li key={i} className="flex justify-between gap-2 text-slate-300"><span className="truncate">{it.name}</span><span>{money(it.amount)}</span></li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <details className="text-[11px] text-slate-500">
+        <summary className="cursor-pointer">{t('What the reader saw')}</summary>
+        <pre className="whitespace-pre-wrap mt-1 max-h-40 overflow-auto">{r.text}</pre>
+      </details>
+      <p className="text-[11px] text-amber-300">{t('Check the form below before saving.')}</p>
+    </div>
+  );
+}
 
 // =====================================================================
 // Income & Spending tab: log an entry, then see the chosen month's list.
@@ -65,7 +118,7 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
     if (editTx.type === 'transfer') setTarget(editTx.toAccountId ? 'a:' + editTx.toAccountId : 'm:' + editTx.memberId);
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [editTx]);
-  const resetForm = () => { setNote(''); setAmount(''); setOcr({ busy: false, msg: '' }); setEditTx(null); };
+  const resetForm = () => { setNote(''); setAmount(''); setOcr({ busy: false, msg: '' }); setEditTx(null); clearScan(); };
   const [ocr, setOcr] = useState({ busy: false, msg: '' });
 
   const switchType = (ty) => {
@@ -75,7 +128,14 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
 
   // A quick action from Home: pick the entry type (or open the camera for
   // a receipt) and bring the form into view.
+  // Two ways in: fileRef opens the phone's camera straight away
+  // (capture="environment" = back camera); galleryRef picks a photo
+  // already taken. On a computer both open the file picker.
   const fileRef = React.useRef(null);
+  const galleryRef = React.useRef(null);
+  // What the last scan read, shown beside the photo so it can be checked.
+  const [scanned, setScanned] = useState(null);
+  const clearScan = () => setScanned((s) => { if (s?.photo) URL.revokeObjectURL(s.photo); return null; });
   useEffect(() => {
     if (!quick) return;
     if (quick.kind === 'scan') { switchType('expense'); fileRef.current?.click(); }
@@ -83,18 +143,38 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quick?.n]);
-  // Read a receipt photo. Only fills the amount when a "Total" line is found.
+  // Read a receipt photo and fill in everything it finds: shop, total,
+  // currency, date, how it was paid, and a first guess at the category.
+  // Only fills the amount when a "Total" line is found (never a guess).
   const scan = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    clearScan();
     setOcr({ busy: true, msg: t('Reading receipt… (first scan downloads the reader, needs internet)') });
     try {
       // readReceipt cleans the photo first (straightens, resizes, removes shadow / fading).
       const r = await readReceipt(file);
+      if (type !== 'expense') switchType('expense'); // a bill is spending
       if (r.merchant !== 'Scanned receipt' || !note.trim()) setNote(r.merchant);
       if (r.amount != null) setAmount(String(r.amount));
       if (r.currency) setCurrency(r.currency);
+      // the bill's own date; with none printed, today (never a date left over from an earlier scan)
+      setDate(r.date && !isLocked(r.date) ? r.date : todayLocal());
+      // category: from words on the bill, only if it is one of this person's categories
+      const expenseCats = isDriver ? DRIVER_EXPENSE_CATS : EXPENSE_CATS;
+      const cat = categoryFor(r.merchant + '\n' + (r.text || ''), expenseCats);
+      if (cat) setCategory(cat);
+      // paid with: one of our accounts with that bank's name, else the plain method
+      let pay = null;
+      if (r.paidWith) {
+        const acc = accounts.find((a) => a.name.toLowerCase().includes(r.paidWith.toLowerCase()));
+        pay = acc ? 'a:' + acc.id : methods.includes(r.paidWith) ? 'p:' + r.paidWith : null;
+        if (pay) setPayWith(pay);
+      }
+      setScanned({ photo: URL.createObjectURL(file), ...r, category: cat,
+        payLabel: pay ? (pay.startsWith('a:') ? accounts.find((a) => 'a:' + a.id === pay).name : r.paidWith) : null,
+        payKept: pay ? '' : paidWithName() }); // not on the bill: say which choice the form kept
       // A weak read (no total, or the reader itself unsure) gets photo tips.
       const tip = r.amount == null || r.confidence < 60 ? ' ' + t('For a clearer read: lay the receipt flat, in good light, no shadow, and fill the screen with it.') : '';
       setOcr({
@@ -167,12 +247,21 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
           <h2 className="font-semibold text-base flex items-center gap-2">
             {editTx ? <><Pencil className="w-4 h-4 text-amber-400" /> {t('Edit entry')}</> : <><Plus className="w-4 h-4 text-emerald-400" /> {t('Log entry')}</>}
           </h2>
-          <label className="cursor-pointer inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30">
-            <ScanLine className="w-3.5 h-3.5" /> {ocr.busy ? t('Reading…') : t('Scan receipt')}
-            <input ref={fileRef} type="file" accept="image/*" onChange={scan} disabled={ocr.busy} className="hidden" />
-          </label>
+          <div className="flex items-center gap-1.5">
+            {/* camera straight away */}
+            <label className="cursor-pointer inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30">
+              <ScanLine className="w-3.5 h-3.5" /> {ocr.busy ? t('Reading…') : t('Scan receipt')}
+              <input ref={fileRef} type="file" accept="image/*" capture="environment" onChange={scan} disabled={ocr.busy} className="hidden" />
+            </label>
+            {/* a photo already taken */}
+            <label className="cursor-pointer inline-flex items-center p-1.5 rounded-lg bg-slate-800 text-slate-300 border border-slate-700" title={t('Choose a photo already taken')}>
+              <ImageIcon className="w-3.5 h-3.5" />
+              <input ref={galleryRef} type="file" accept="image/*" onChange={scan} disabled={ocr.busy} className="hidden" />
+            </label>
+          </div>
         </div>
         {ocr.msg && <p className="text-[11px] text-sky-300 bg-sky-500/10 border border-sky-500/20 rounded-lg px-2.5 py-1.5">{ocr.msg}</p>}
+        {scanned && <ScanResult r={scanned} onClose={clearScan} />}
 
         <div className={'grid gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 ' + (types.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
           {types.map((ty) => (
