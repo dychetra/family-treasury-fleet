@@ -1,11 +1,11 @@
 // =====================================================================
-// receiptCheck.js — turns Gemini's answer into the form's fields and
+// receiptCheck.js — turns Claude's answer into the form's fields and
 // CHECKS it (items vs total, date, currency, reader notes). Pure logic,
 // no internet — so it can be tested on its own. See receiptAI.js.
 // =====================================================================
 import { t } from './i18n.js';
 
-// Gemini's answer → the same shape the phone reader gives.
+// Claude's answer → the same shape the phone reader gives.
 export function toReceipt(g) {
   const items = (g.items || []).filter((i) => i && i.name && Number(i.amount) > 0).map((i) => ({ name: String(i.name).slice(0, 40), amount: Number(i.amount) }));
   const lines = [
@@ -23,7 +23,7 @@ export function toReceipt(g) {
     items, category: g.category || null,
     subtotal: g.subtotal ?? null, tax: g.tax ?? null, discount: g.discount ?? null,
     unclear: g.unclear || '', isReceipt: g.isReceipt !== false,
-    sure: Number(g.total) > 0, confidence: 90, text: lines.join('\n'), source: 'gemini'
+    sure: Number(g.total) > 0, confidence: 90, text: lines.join('\n'), source: 'claude'
   };
 }
 

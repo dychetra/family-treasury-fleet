@@ -8,7 +8,7 @@ import { Plus, Trash2, ArrowUpCircle, ArrowDownCircle, ArrowRightLeft, ScanLine,
 import { actions } from '../lib/sync.js';
 import { todayLocal, fmtDate, fmtMonth, entryUSD } from '../lib/data.js';
 import { readReceipt, categoryFor } from '../lib/ocr.js';
-import { RELAY_URL, readWithGemini, checkReceipt } from '../lib/receiptAI.js';
+import { RELAY_URL, readWithClaude, checkReceipt } from '../lib/receiptAI.js';
 import { smallPhoto } from '../lib/photo.js';
 import { findDuplicate } from '../lib/dupes.js';
 import { compareScan } from '../lib/scanAccuracy.js';
@@ -77,8 +77,8 @@ function ScanResult({ r, onClose, onKeep }) {
         </dl>
         <button type="button" onClick={onClose} className="text-slate-500 p-0.5" title={t('Close')}><X className="w-4 h-4" /></button>
       </div>
-      <p className="text-[11px] text-slate-500">{r.source === 'gemini' ? t('Read by Gemini, then checked by the app.') : t('Read on this phone.')}</p>
-      {r.source === 'gemini' && (r.checks?.length
+      <p className="text-[11px] text-slate-500">{r.source === 'claude' ? t('Read by Claude, then checked by the app.') : t('Read on this phone.')}</p>
+      {r.source === 'claude' && (r.checks?.length
         ? <ul className="text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5 space-y-0.5">{r.checks.map((c, i) => <li key={i}>⚠ {c}</li>)}</ul>
         : <p className="text-[11px] text-emerald-300">✓ {t('Checks passed: items add up to the total, date and currency look right.')}</p>)}
       {r.items?.length > 0 && (
@@ -191,19 +191,19 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
     if (!file) return;
     clearScan();
     try {
-      // 1st choice: Gemini through the family relay (reads Khmer + English well).
+      // 1st choice: Claude through the family relay (reads Khmer + English well).
       // If that is not set up, there is no signal, or it fails: read on the phone.
       let r = null, fellBack = false;
       if (RELAY_URL) {
-        setOcr({ busy: true, msg: t('Reading receipt with Gemini…') });
-        try { r = await readWithGemini(file); } catch { fellBack = true; }
+        setOcr({ busy: true, msg: t('Reading receipt with Claude…') });
+        try { r = await readWithClaude(file); } catch { fellBack = true; }
       }
       if (!r) {
-        setOcr({ busy: true, msg: (fellBack ? t('Gemini not available — reading on the phone instead.') + ' ' : '') + t('Reading receipt… (first scan downloads the reader, needs internet)') });
+        setOcr({ busy: true, msg: (fellBack ? t('Claude not available — reading on the phone instead.') + ' ' : '') + t('Reading receipt… (first scan downloads the reader, needs internet)') });
         // readReceipt cleans the photo first (straightens, resizes, removes shadow / fading).
         r = await readReceipt(file);
       }
-      const checks = r.source === 'gemini' ? checkReceipt(r, todayLocal()) : [];
+      const checks = r.source === 'claude' ? checkReceipt(r, todayLocal()) : [];
       if (type !== 'expense') switchType('expense'); // a bill is spending
       if (r.merchant !== 'Scanned receipt' || !note.trim()) setNote(r.merchant);
       if (r.amount != null) setAmount(String(r.amount));
@@ -212,7 +212,7 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
       setDate(r.date && !isLocked(r.date) ? r.date : todayLocal());
       // category: from words on the bill, only if it is one of this person's categories
       const expenseCats = isDriver ? DRIVER_EXPENSE_CATS : EXPENSE_CATS;
-      // (Gemini's own guess first, if it is one of this person's categories)
+      // (Claude's own guess first, if it is one of this person's categories)
       const cat = (r.category && expenseCats.includes(r.category) ? r.category : null) || categoryFor(r.merchant + '\n' + (r.text || ''), expenseCats);
       if (cat) setCategory(cat);
       // paid with: one of our accounts with that bank's name, else the plain method
@@ -228,7 +228,7 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
         payLabel: pay ? (pay.startsWith('a:') ? accounts.find((a) => 'a:' + a.id === pay).name : r.paidWith) : null,
         payKept: pay ? '' : paidWithName() }); // not on the bill: say which choice the form kept
       // A weak read (no total, or the reader itself unsure) gets photo tips.
-      const tip = r.source !== 'gemini' && (r.amount == null || r.confidence < 60) ? ' ' + t('For a clearer read: lay the receipt flat, in good light, no shadow, and fill the screen with it.') : '';
+      const tip = r.source !== 'claude' && (r.amount == null || r.confidence < 60) ? ' ' + t('For a clearer read: lay the receipt flat, in good light, no shadow, and fill the screen with it.') : '';
       setOcr({
         busy: false,
         msg: (r.amount != null
@@ -268,7 +268,7 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
     const photo = scanned?.keep && scanned.small ? scanned.small : null;
     // How the reader did: what it filled in vs what is being saved (new entries only).
     const scanLine = scanned && !editTx ? {
-      source: scanned.source === 'gemini' ? 'gemini' : 'phone', month: todayLocal().slice(0, 7), warned: (scanned.checks || []).length,
+      source: scanned.source === 'claude' ? 'claude' : 'phone', month: todayLocal().slice(0, 7), warned: (scanned.checks || []).length,
       fields: compareScan(scanned, { amount: num, currency, date, note: note.trim(), category, paidWith: paidWithName() })
     } : null;
     if (payWith) localStorage.setItem('family_1354_pay_with', payWith);

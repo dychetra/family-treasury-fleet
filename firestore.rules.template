@@ -259,7 +259,7 @@ service cloud.firestore {
         allow create: if isMember(h)
           && request.resource.data.keys().hasOnly(['source', 'month', 'warned', 'fields', 'byId', 'at'])
           && request.resource.data.byId == request.auth.uid
-          && request.resource.data.source in ['gemini', 'phone']
+          && request.resource.data.source in ['claude', 'phone']
           && request.resource.data.month is string && request.resource.data.month.size() == 7
           && request.resource.data.fields is map
           && request.resource.data.fields.keys().hasOnly(['amount', 'currency', 'date', 'shop', 'category', 'paidWith']);

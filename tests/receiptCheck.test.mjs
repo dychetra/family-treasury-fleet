@@ -1,4 +1,4 @@
-// Checks on what Gemini returns (src/lib/receiptAI.js). Run: node --test tests/receiptAI.test.mjs
+// Checks on what Claude returns (src/lib/receiptAI.js). Run: node --test tests/receiptAI.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { toReceipt, checkReceipt } from '../src/lib/receiptCheck.js';
@@ -10,7 +10,7 @@ const g = (o) => ({ isReceipt: true, shop: 'TEST CAFE', date: '2026-11-28', curr
 test('a clean bill: mapped to the form, no warnings', () => {
   const r = toReceipt(g());
   assert.equal(r.merchant, 'TEST CAFE'); assert.equal(r.amount, 4.7); assert.equal(r.currency, 'USD');
-  assert.equal(r.date, '2026-11-28'); assert.equal(r.paidWith, 'ABA'); assert.equal(r.items.length, 2); assert.equal(r.source, 'gemini');
+  assert.equal(r.date, '2026-11-28'); assert.equal(r.paidWith, 'ABA'); assert.equal(r.items.length, 2); assert.equal(r.source, 'claude');
   assert.deepEqual(checkReceipt(r, today), []);
 });
 test('tax and discount are taken into account', () => {

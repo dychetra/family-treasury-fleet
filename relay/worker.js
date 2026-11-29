@@ -1,27 +1,29 @@
 // =====================================================================
 // worker.js — the receipt relay (a Cloudflare Worker).
 //
-// Why it exists: the app's code is public, so the Gemini key cannot be in
-// it. This small server holds the key. The phone sends a receipt photo
-// here; the relay
+// Why it exists: the app's code is public, so the Claude API key cannot
+// be in it. This small server holds the key. The phone sends a receipt
+// photo here; the relay
 //   1. checks the sender is signed in to the family app (their Firebase
 //      sign-in token, checked against Google's public keys),
 //   2. checks they are a member of the household (asks the database with
 //      the person's own sign-in, so the database's own rules decide),
-//   3. sends the photo to Gemini with the key, asking for the receipt's
-//      details in a fixed shape, and returns that to the phone.
+//   3. sends the photo to Claude with the key, asking for the receipt's
+//      details in a fixed shape (structured output: the answer always
+//      matches RECEIPT_SCHEMA), and returns that to the phone.
 // Nothing is stored here. Photos too big, or too many from one person in
 // a minute, are refused.
 //
-// Settings (Cloudflare → Worker → Settings → Variables):
-//   GEMINI_API_KEY   secret — the Gemini key (only the Admin types it in)
-//   FIREBASE_PROJECT family-1354-app-bb937
-//   ALLOWED_ORIGINS  the app's addresses, comma separated
-//   GEMINI_MODEL     optional, default gemini-3.6-flash
-// For a local test only: GEMINI_BASE (a fake Gemini), FIRESTORE_BASE and
+// Settings (Cloudflare → Worker → Settings → Variables, or wrangler.toml):
+//   ANTHROPIC_API_KEY secret — the Claude API key (only the Admin types it in)
+//   FIREBASE_PROJECT  family-1354-app-bb937
+//   ALLOWED_ORIGINS   the app's addresses, comma separated
+//   CLAUDE_MODEL      optional, default claude-opus-5-5
+// For a local test only: ANTHROPIC_BASE (a fake Claude), FIRESTORE_BASE and
 // AUTH_EMULATOR=1 (accepts the local test sign-in; never set it online).
 // =====================================================================
 
+import Anthropic from '@anthropic-ai/sdk';
 import { buildDigest } from './digest.js';
 import { accessToken, readHousehold } from './firestore.js';
 
@@ -29,30 +31,33 @@ const MAX_IMAGE_CHARS = 2_000_000;   // ~1.5 MB photo
 const PER_MINUTE = 10;               // scans per person per minute
 const JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 
-// What Gemini is asked for. Kept small and exact so the app can check it.
+// What Claude is asked for. Kept small and exact so the app can check it.
+// Every field is present in the answer; a field that is not on the bill is null.
+const nullable = (schema, description) => ({ ...(description ? { description } : {}), anyOf: [schema, { type: 'null' }] });
 export const RECEIPT_SCHEMA = {
-  type: 'OBJECT',
+  type: 'object',
+  additionalProperties: false,
+  required: ['shop', 'date', 'currency', 'total', 'subtotal', 'tax', 'discount', 'paidWith', 'category', 'items', 'isReceipt', 'unclear'],
   properties: {
-    shop: { type: 'STRING', description: 'Shop or company name as printed (Khmer or English)', nullable: true },
-    date: { type: 'STRING', description: 'Date on the bill as YYYY-MM-DD', nullable: true },
-    currency: { type: 'STRING', enum: ['USD', 'KHR'], nullable: true },
-    total: { type: 'NUMBER', description: 'The amount actually paid (grand total), in the bill currency', nullable: true },
-    subtotal: { type: 'NUMBER', nullable: true },
-    tax: { type: 'NUMBER', description: 'VAT or other tax added', nullable: true },
-    discount: { type: 'NUMBER', description: 'Discount taken off, as a positive number', nullable: true },
-    paidWith: { type: 'STRING', enum: ['Cash', 'ABA', 'ACLEDA', 'Wing', 'Card', 'Other'], nullable: true },
-    category: {
-      type: 'STRING', nullable: true,
-      enum: ['Groceries & Dining', 'Fuel & EV Charging', 'Car Maintenance', 'Education & Courses', 'Bills & Utilities', 'Property & Home', 'Health', 'Insurance', 'Tax', 'Parking & Tolls', 'Other']
-    },
+    shop: nullable({ type: 'string' }, 'Shop or company name as printed (Khmer or English)'),
+    date: nullable({ type: 'string' }, 'Date on the bill as YYYY-MM-DD'),
+    currency: nullable({ type: 'string', enum: ['USD', 'KHR'] }),
+    total: nullable({ type: 'number' }, 'The amount actually paid (grand total), in the bill currency'),
+    subtotal: nullable({ type: 'number' }),
+    tax: nullable({ type: 'number' }, 'VAT or other tax added'),
+    discount: nullable({ type: 'number' }, 'Discount taken off, as a positive number'),
+    paidWith: nullable({ type: 'string', enum: ['Cash', 'ABA', 'ACLEDA', 'Wing', 'Card', 'Other'] }),
+    category: nullable({ type: 'string', enum: ['Groceries & Dining', 'Fuel & EV Charging', 'Car Maintenance', 'Education & Courses', 'Bills & Utilities', 'Property & Home', 'Health', 'Insurance', 'Tax', 'Parking & Tolls', 'Other'] }),
     items: {
-      type: 'ARRAY',
-      items: { type: 'OBJECT', properties: { name: { type: 'STRING' }, qty: { type: 'NUMBER', nullable: true }, amount: { type: 'NUMBER' } }, required: ['name', 'amount'] }
+      type: 'array',
+      items: {
+        type: 'object', additionalProperties: false, required: ['name', 'qty', 'amount'],
+        properties: { name: { type: 'string' }, qty: nullable({ type: 'number' }), amount: { type: 'number' } }
+      }
     },
-    isReceipt: { type: 'BOOLEAN', description: 'false if the photo is not a receipt or bill' },
-    unclear: { type: 'STRING', description: 'Anything hard to read or uncertain, in a few words', nullable: true }
-  },
-  required: ['isReceipt', 'items']
+    isReceipt: { type: 'boolean', description: 'false if the photo is not a receipt or bill' },
+    unclear: nullable({ type: 'string' }, 'Anything hard to read or uncertain, in a few words')
+  }
 };
 
 export const PROMPT = `You read shop receipts and bills from Cambodia for a family's expense records.
@@ -108,21 +113,40 @@ async function isMember(uid, token, env, fetchFn) {
   return res.status === 200;
 }
 
-// Ask Gemini to read the photo; returns the parsed receipt object.
-async function askGemini(image, mime, env, fetchFn) {
-  const model = env.GEMINI_MODEL || 'gemini-3.6-flash';
-  const base = env.GEMINI_BASE || 'https://generativelanguage.googleapis.com';
-  const res = await fetchFn(`${base}/v1beta/models/${model}:generateContent`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ inline_data: { mime_type: mime, data: image } }, { text: PROMPT }] }],
-      generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: RECEIPT_SCHEMA }
-    })
+// Models that take the server-side refusal fallback ("default" form).
+const FALLBACK_MODELS = /^claude-(opus-5-5|opus-5$|sonnet-5-5|fable-5)/;
+
+// Ask Claude to read the photo; returns the parsed receipt object.
+// Structured output (output_config.format) makes the answer always match
+// RECEIPT_SCHEMA. If Claude declines (a "refusal"), the API retries on
+// another model by itself (fallbacks: "default"); if that declines too,
+// the app reads the receipt on the phone instead.
+export async function askClaude(image, mime, env, fetchFn = fetch) {
+  const local = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(env.ANTHROPIC_BASE || '');
+  const client = new Anthropic({
+    apiKey: env.ANTHROPIC_API_KEY,
+    fetch: (...a) => fetchFn(...a),   // (wrapped: Workers' fetch must not be called detached)
+    maxRetries: 1,
+    timeout: 60_000,
+    ...(local ? { baseURL: env.ANTHROPIC_BASE } : {})
   });
-  if (!res.ok) throw new Error('gemini ' + res.status);
-  const out = await res.json();
-  const text = out?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+  const model = env.CLAUDE_MODEL || 'claude-opus-5-5';
+  const message = await client.beta.messages.create({
+    model,
+    max_tokens: 16000,
+    ...(FALLBACK_MODELS.test(model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {}),
+    output_config: { effort: 'medium', format: { type: 'json_schema', schema: RECEIPT_SCHEMA } },
+    messages: [{
+      role: 'user',
+      content: [
+        { type: 'image', source: { type: 'base64', media_type: mime, data: image } },
+        { type: 'text', text: PROMPT }
+      ]
+    }]
+  });
+  if (message.stop_reason === 'refusal') throw new Error('declined');
+  if (message.stop_reason === 'max_tokens') throw new Error('answer too long');
+  const text = message.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
   return JSON.parse(text);
 }
 
@@ -144,7 +168,7 @@ export async function handle(request, env, fetchFn = fetch) {
   if (request.method === 'OPTIONS') return new Response(null, { status: allowed.includes(origin) ? 204 : 403, headers: cors });
   if (!allowed.includes(origin)) return json({ error: 'not allowed' }, 403, cors);
   if (request.method !== 'POST' || new URL(request.url).pathname !== '/read-receipt') return json({ error: 'not found' }, 404, cors);
-  if (!env.GEMINI_API_KEY) return json({ error: 'relay not set up' }, 503, cors);
+  if (!env.ANTHROPIC_API_KEY) return json({ error: 'relay not set up' }, 503, cors);
 
   // 1-2. who is asking
   const token = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
@@ -160,7 +184,7 @@ export async function handle(request, env, fetchFn = fetch) {
   const mime = body.mime === 'image/png' ? 'image/png' : 'image/jpeg';
   if (!image || image.length > MAX_IMAGE_CHARS || !/^[A-Za-z0-9+/=]+$/.test(image)) return json({ error: 'photo missing or too big' }, 413, cors);
   try {
-    return json({ receipt: await askGemini(image, mime, env, fetchFn) }, 200, cors);
+    return json({ receipt: await askClaude(image, mime, env, fetchFn) }, 200, cors);
   } catch (e) {
     return json({ error: 'reader unavailable', detail: String(e.message || e).slice(0, 80) }, 502, cors);
   }

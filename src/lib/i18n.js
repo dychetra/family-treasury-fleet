@@ -742,10 +742,10 @@ const KM = {
   'Float received from {name}': 'ទទួលប្រាក់បម្រុងពី {name}',
   'Float handed to {name}': 'ប្រគល់ប្រាក់បម្រុងឲ្យ {name}',
   'Float returned to {name}': 'សងប្រាក់បម្រុងវិញឲ្យ {name}',
-  // Receipts read by Gemini, and the app's checks
-  'Reading receipt with Gemini…': 'កំពុងអានវិក្កយបត្រដោយ Gemini…',
-  'Gemini not available — reading on the phone instead.': 'Gemini មិនអាចប្រើបាន — កំពុងអាននៅលើទូរស័ព្ទជំនួស។',
-  'Read by Gemini, then checked by the app.': 'អានដោយ Gemini ហើយពិនិត្យដោយកម្មវិធី។',
+  // Receipts read by Claude, and the app's checks
+  'Reading receipt with Claude…': 'កំពុងអានវិក្កយបត្រដោយ Claude…',
+  'Claude not available — reading on the phone instead.': 'Claude មិនអាចប្រើបាន — កំពុងអាននៅលើទូរស័ព្ទជំនួស។',
+  'Read by Claude, then checked by the app.': 'អានដោយ Claude ហើយពិនិត្យដោយកម្មវិធី។',
   'Read on this phone.': 'អាននៅលើទូរស័ព្ទនេះ។',
   'Checks passed: items add up to the total, date and currency look right.': 'ការពិនិត្យត្រឹមត្រូវ៖ មុខទំនិញបូកស្មើសរុប កាលបរិច្ឆេទ និងរូបិយប័ណ្ណត្រឹមត្រូវ។',
   'This does not look like a receipt.': 'រូបនេះមើលទៅមិនមែនជាវិក្កយបត្រទេ។',
@@ -834,7 +834,7 @@ const KM = {
   'Right first time': 'ត្រូវលើកដំបូង',
   'Corrected': 'បានកែ',
   'Not found': 'រកមិនឃើញ',
-  'Gemini': 'Gemini',
+  'Claude': 'Claude',
   'Reader on the phone': 'កម្មវិធីអាននៅលើទូរស័ព្ទ',
   // Problem log (Admin)
   'Problems on family phones ({n})': 'បញ្ហានៅលើទូរស័ព្ទគ្រួសារ ({n})',

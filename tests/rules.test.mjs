@@ -500,7 +500,7 @@ test('review (suspicion): a driver with no car assigned sees no car', async () =
 });
 
 test('receipt-reading accuracy lines: added in your own name with outcomes only; managers read', async () => {
-  const line = (byId, extra) => ({ source: 'gemini', month: '2026-11', warned: 0, byId, at: 1,
+  const line = (byId, extra) => ({ source: 'claude', month: '2026-11', warned: 0, byId, at: 1,
     fields: { amount: 'ok', currency: 'ok', date: 'changed', shop: 'ok', category: 'missing', paidWith: 'ok' }, ...extra });
   await assertSucceeds(setDoc(doc(driver(), H, 'scanChecks/a1'), line('drv')));
   await assertFails(setDoc(doc(driver(), H, 'scanChecks/a2'), line('owner')));                  // not in someone else's name

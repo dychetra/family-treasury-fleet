@@ -28,7 +28,7 @@ export function compareScan(read, saved) {
   return out;
 }
 
-// Totals per reader ('gemini' / 'phone') for the months given ('YYYY-MM'):
+// Totals per reader ('claude' / 'phone') for the months given ('YYYY-MM'):
 // scans, then per field how many were ok / changed / missing, and the
 // share right first time = ok ÷ all scans (a missing field counts as not right).
 export function summarise(list, months) {

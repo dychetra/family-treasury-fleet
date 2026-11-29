@@ -1,11 +1,11 @@
 // Tests for the receipt relay (worker.js). No internet: Google's keys,
-// the database and Gemini are all stand-ins. Run: node --test relay/test.mjs
+// the database and Claude are all stand-ins. Run: node --test relay/test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handle, verifyIdToken } from './worker.js';
 
 const PROJECT = 'demo-project';
-const env = { FIREBASE_PROJECT: PROJECT, GEMINI_API_KEY: 'test-key', ALLOWED_ORIGINS: 'https://app.test' };
+const env = { FIREBASE_PROJECT: PROJECT, ANTHROPIC_API_KEY: 'test-key', ALLOWED_ORIGINS: 'https://app.test' };
 const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 
 // A signing key standing in for Google's, and a second one for forgeries.
@@ -23,14 +23,22 @@ async function token(claims = {}, key = pair.privateKey) {
 
 // Stand-ins for the internet. members: uids the database says are members.
 const calls = [];
-function fakeFetch({ members = ['u1'], gemini = { isReceipt: true, shop: 'TEST CAFE', total: 4.7, currency: 'USD', items: [] }, geminiStatus = 200 } = {}) {
+const sent = []; // what the relay sent to Claude
+function fakeFetch({ members = ['u1'], answer = { isReceipt: true, shop: 'TEST CAFE', total: 4.7, currency: 'USD', items: [] }, claudeStatus = 200, stopReason = 'end_turn' } = {}) {
   return async (url, opts = {}) => {
     calls.push(String(url));
     if (String(url).includes('securetoken')) return new Response(JSON.stringify({ keys: [jwk] }), { headers: { 'cache-control': 'max-age=3600' } });
     if (String(url).includes('/members/')) return new Response('{}', { status: members.some((m) => String(url).endsWith('/members/' + m)) ? 200 : 403 });
-    if (String(url).includes(':generateContent')) {
-      assert.equal(opts.headers['x-goog-api-key'], 'test-key');            // the key goes to Gemini only
-      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(gemini) }] } }] }), { status: geminiStatus });
+    if (String(url).startsWith('https://api.anthropic.com/v1/messages')) {
+      // the key goes to Claude only (this SDK sends it as "Authorization: Bearer <key>")
+      assert.equal(new Headers(opts.headers).get('authorization'), 'Bearer test-key');
+      sent.push(JSON.parse(opts.body));
+      if (claudeStatus !== 200) return new Response(JSON.stringify({ type: 'error', error: { type: 'api_error', message: 'down' } }), { status: claudeStatus, headers: { 'content-type': 'application/json' } });
+      return new Response(JSON.stringify({
+        id: 'msg_test', type: 'message', role: 'assistant', model: 'claude-opus-5-5', stop_reason: stopReason, stop_sequence: null,
+        content: stopReason === 'refusal' ? [] : [{ type: 'text', text: JSON.stringify(answer) }],
+        usage: { input_tokens: 10, output_tokens: 10 }
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
     }
     throw new Error('unexpected ' + url);
   };
@@ -67,13 +75,13 @@ test('refused: other websites, wrong path, too big a photo', async () => {
   assert.equal((await handle(req(await token(), { image: 'not base64!' }), env, fakeFetch())).status, 413);
 });
 
-test('Gemini down: a clear error, so the app falls back to the phone reader', async () => {
-  const res = await handle(req(await token({ sub: 'u2' })), env, fakeFetch({ members: ['u2'], geminiStatus: 500 }));
+test('Claude down: a clear error, so the app falls back to the phone reader', async () => {
+  const res = await handle(req(await token({ sub: 'u2' })), env, fakeFetch({ members: ['u2'], claudeStatus: 500 }));
   assert.equal(res.status, 502);
 });
 
 test('no key set up yet: says so', async () => {
-  assert.equal((await handle(req(await token()), { ...env, GEMINI_API_KEY: '' }, fakeFetch())).status, 503);
+  assert.equal((await handle(req(await token()), { ...env, ANTHROPIC_API_KEY: '' }, fakeFetch())).status, 503);
 });
 
 test('too many scans in a minute from one person', async () => {
@@ -85,4 +93,30 @@ test('too many scans in a minute from one person', async () => {
 
 test('the token check on its own', async () => {
   assert.equal(await verifyIdToken(await token(), env, fakeFetch()), 'u1');
+});
+
+test('what is sent to Claude: the photo, the fixed answer shape, the default model and the refusal fallback', async () => {
+  sent.length = 0;
+  const res = await handle(req(await token({ sub: 'u3' })), env, fakeFetch({ members: ['u3'] }));
+  assert.equal(res.status, 200);
+  const body = sent[0];
+  assert.equal(body.model, 'claude-opus-5-5');
+  assert.equal(body.output_config.format.type, 'json_schema');
+  assert.equal(body.output_config.format.schema.additionalProperties, false);
+  assert.equal(body.fallbacks, 'default');
+  const [image, text] = body.messages[0].content;
+  assert.equal(image.type, 'image'); assert.equal(image.source.media_type, 'image/jpeg'); assert.equal(image.source.data, 'QUJD');
+  assert.match(text.text, /Never guess or invent a figure/);
+});
+
+test('Claude declines (refusal): a clear error, so the app reads on the phone instead', async () => {
+  const res = await handle(req(await token({ sub: 'u4' })), env, fakeFetch({ members: ['u4'], stopReason: 'refusal' }));
+  assert.equal(res.status, 502);
+});
+
+test('another model can be chosen in the settings (no fallback where it is not offered)', async () => {
+  sent.length = 0;
+  await handle(req(await token({ sub: 'u5' })), { ...env, CLAUDE_MODEL: 'claude-haiku-5-5' }, fakeFetch({ members: ['u5'] }));
+  assert.equal(sent[0].model, 'claude-haiku-5-5');
+  assert.equal(sent[0].fallbacks, undefined);
 });
