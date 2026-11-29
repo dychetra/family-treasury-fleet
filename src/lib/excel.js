@@ -26,7 +26,7 @@ export async function downloadMonthWorkbook({ month, transactions, users, budget
   // so the SUMIFS match in either language.
   const typeName = { income: t('Income'), expense: t('Expense'), transfer: t('Transfer') };
   // A move between two of our own accounts is neither a transfer to family nor income / spending.
-  const typeOf = (x) => (x.type === 'transfer' && x.toAccountId ? t('Account transfer') : typeName[x.type] || x.type);
+  const typeOf = (x) => (x.floatReturn ? t('Float returned') : x.type === 'transfer' && x.toAccountId ? t('Account transfer') : typeName[x.type] || x.type);
   const accName = Object.fromEntries(accounts.map((a) => [a.id, a.name]));
   const accountOf = (x) => (x.accountId ? accName[x.accountId] || '?' : x.paidWith || '') + (x.toAccountId ? ' → ' + (accName[x.toAccountId] || '?') : '');
   const q = (s) => '"' + String(s).replace(/"/g, '""') + '"'; // text inside a formula

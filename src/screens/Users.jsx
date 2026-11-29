@@ -1,0 +1,89 @@
+// =====================================================================
+// Users.jsx — Users & Roles tab (Admin).
+// (Moved out of App.jsx unchanged; see App.jsx for how the screens fit.)
+// =====================================================================
+import React, { useState } from 'react';
+import { Trash2, KeyRound, UserPlus } from 'lucide-react';
+import { actions } from '../lib/sync.js';
+import { ROLE_TABS, tabsFor } from '../lib/data.js';
+import { t } from '../lib/i18n.js';
+import { TAB_LABELS, input } from '../ui/shared.jsx';
+
+// =====================================================================
+// Users & Roles (Admin only). People join by signing in on their own
+// phone; their request appears here for you to approve with a role.
+// =====================================================================
+export function UsersTab({ data, currentUser }) {
+  const plates = data.vehicles.map((v) => v.plate).filter(Boolean);
+  const [choice, setChoice] = useState({}); // per request: { role, plate }
+  const pick = (id, patch) => setChoice((c) => ({ ...c, [id]: { role: 'Driver', plate: '', ...c[id], ...patch } }));
+  const isOwner = (u) => u.id === data.ownerUid;
+
+  const changeRole = (u, role) => {
+    if (isOwner(u) && role !== 'Admin') return alert(t('The household owner always stays Admin.'));
+    actions.patchRecord('members', u.id, { role });
+  };
+  const remove = (u) => {
+    if (u.id === currentUser.id || isOwner(u)) return alert(t('The owner and yourself cannot be removed.'));
+    if (window.confirm(t('Remove {name} from the household? They lose access at once. Their past entries stay.', { name: u.name }))) {
+      actions.deleteRecord('members', u.id);
+    }
+  };
+
+  return (
+    <div className="grid lg:grid-cols-3 gap-5">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 h-fit">
+        <h2 className="font-semibold text-base flex items-center gap-2"><UserPlus className="w-4 h-4 text-emerald-400" /> {t('Waiting to join')}</h2>
+        <p className="text-[11px] text-slate-400">{t('To add someone: send them the app link. They sign in (Google or email) and tap "Ask to join". Check the email is really theirs before approving.')}</p>
+        {data.joinRequests.length === 0 && <p className="text-xs text-slate-500">{t('No requests.')}</p>}
+        {data.joinRequests.map((r) => {
+          const c = { role: 'Driver', plate: '', ...choice[r.id] };
+          return (
+            <div key={r.id} className="bg-slate-950 border border-amber-500/30 rounded-xl p-3 space-y-2">
+              <p className="text-sm font-semibold">{r.name}</p>
+              <p className="text-xs text-slate-400 break-all">{r.email || t('no email')} {r.emailVerified ? t('· verified') : t('· email NOT verified')}</p>
+              <div className="grid grid-cols-2 gap-2">
+                <select className={input} value={c.role} onChange={(e) => pick(r.id, { role: e.target.value })}>
+                  {Object.keys(ROLE_TABS).map((x) => <option key={x} value={x}>{t(x)}</option>)}
+                </select>
+                <select className={input} value={c.plate} onChange={(e) => pick(r.id, { plate: e.target.value })}>
+                  <option value="">{t('No vehicle')}</option>
+                  {plates.map((p) => <option key={p}>{p}</option>)}
+                </select>
+              </div>
+              <div className="flex gap-2">
+                <button onClick={() => actions.approve(r, c.role, c.plate)} className="flex-1 bg-emerald-500 text-slate-950 font-semibold py-2 rounded-lg text-xs">{t('Approve as {role}', { role: t(c.role) })}</button>
+                <button onClick={() => window.confirm(t('Reject {name}?', { name: r.name })) && actions.deleteRecord('joinRequests', r.id)} className="px-3 py-2 rounded-lg text-xs bg-slate-800">{t('Reject')}</button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+        <h2 className="font-semibold text-base flex items-center gap-2 mb-2"><KeyRound className="w-4 h-4 text-emerald-400" /> {t('People & permissions')}</h2>
+        {data.users.map((u) => (
+          <div key={u.id} className="bg-slate-950 border border-slate-800 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="font-semibold text-sm">
+                {u.name} {u.id === currentUser.id && <span className="text-[11px] text-emerald-400">{t('(you)')}</span>}
+                {isOwner(u) && <span className="text-[11px] text-sky-400"> {t('owner')}</span>}
+              </p>
+              <p className="text-xs text-slate-400 mt-0.5 break-all">{u.email}</p>
+              <p className="text-xs text-slate-500">{t('Can open: {tabs}', { tabs: tabsFor(u).map((id) => t(TAB_LABELS[id])).join(', ') })}</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <select value={u.role} onChange={(e) => changeRole(u, e.target.value)} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs">
+                {Object.keys(ROLE_TABS).map((r) => <option key={r} value={r}>{t(r)}</option>)}
+              </select>
+              <select value={u.vehiclePlate || ''} onChange={(e) => actions.patchRecord('members', u.id, { vehiclePlate: e.target.value })} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs">
+                <option value="">{t('No vehicle')}</option>
+                {[...new Set([...plates, u.vehiclePlate].filter(Boolean))].map((p) => <option key={p}>{p}</option>)}
+              </select>
+              <button onClick={() => remove(u)} className="p-1.5 text-slate-500 hover:text-rose-400" title={t('Remove')}><Trash2 className="w-4 h-4" /></button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

@@ -15,7 +15,8 @@
 //      cleanly from the paper ("adaptive threshold").
 // If the cleaned photo gives no total, the original photo is tried too.
 // =====================================================================
-import { createWorker } from 'tesseract.js';
+// The reader library is loaded only when a photo is first scanned (keeps the app quick to open).
+const createWorker = async (...a) => (await import('tesseract.js')).createWorker(...a);
 
 // ---------- 1. cleaning the photo (pure maths, no browser needed) ----------
 // gray: one 0-255 value per pixel. Returns a new array of 0 (ink) / 255 (paper).

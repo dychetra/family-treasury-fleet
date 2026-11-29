@@ -16,6 +16,7 @@
 // =====================================================================
 import { accountBalance } from './accounts.js';
 import { entryUSD } from './data.js';
+import { isFloatGiven, isFloatReturn } from './floats.js';
 
 const toUSD = (amount, currency, fx) => (currency === 'KHR' ? (Number(amount) || 0) / (fx || 1) : Number(amount) || 0);
 
@@ -40,8 +41,8 @@ export function computeNetWorth(data, asOf) {
     add('asset', 'Accounts', 'Cash balance (from the ledger)', cash, 'ledger');
   }
   // ---- floats still held by drivers ----
-  const float = upTo.filter((x) => x.type === 'transfer' && !x.toAccountId && driverIds.has(x.memberId)).reduce((s, x) => s + entryUSD(x, fx), 0)
-    - upTo.filter((x) => x.type === 'expense' && driverIds.has(x.memberId)).reduce((s, x) => s + entryUSD(x, fx), 0);
+  const sumIf = (f) => upTo.filter((x) => driverIds.has(x.memberId) && f(x)).reduce((s, x) => s + entryUSD(x, fx), 0);
+  const float = sumIf(isFloatGiven) - sumIf((x) => x.type === 'expense') - sumIf(isFloatReturn); // given − spent − handed back
   if (Math.abs(float) >= 0.005) add('asset', 'Accounts', 'Floats held by drivers', float);
 
   // ---- investments, property, vehicles ----

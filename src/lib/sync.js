@@ -141,7 +141,9 @@ export function useHousehold(member) {
           // date of the last backup download (YYYY-MM-DD), for the monthly reminder
           lastBackup: typeof s.lastBackup === 'string' ? s.lastBackup : '',
           // closed months: { 'YYYY-MM': { by, at, netWorth } }
-          lockedMonths: s.lockedMonths && typeof s.lockedMonths === 'object' ? s.lockedMonths : {}
+          lockedMonths: s.lockedMonths && typeof s.lockedMonths === 'object' ? s.lockedMonths : {},
+          // getting-started items the Admin marked "not needed": { loans: true, ... }
+          setupSkipped: s.setupSkipped && typeof s.setupSkipped === 'object' ? s.setupSkipped : {}
         }));
       }
       setLoaded(true);
