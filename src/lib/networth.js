@@ -33,16 +33,22 @@ export function computeNetWorth(data, asOf) {
     for (const a of accounts) {
       add('asset', 'Accounts', a.name, toUSD(accountBalance(a, data.transactions || [], asOf), a.currency, fx), a.currency === 'KHR' ? 'KHR' : '');
     }
-  } else {
-    // No accounts yet: opening balance + income − spending from the ledger.
-    const cash = (Number(data.openingBalanceUSD) || 0)
-      + upTo.filter((x) => x.type === 'income').reduce((s, x) => s + entryUSD(x, fx), 0)
-      - upTo.filter((x) => x.type === 'expense').reduce((s, x) => s + entryUSD(x, fx), 0);
-    add('asset', 'Accounts', 'Cash balance (from the ledger)', cash, 'ledger');
   }
   // ---- floats still held by drivers ----
   const sumIf = (f) => upTo.filter((x) => driverIds.has(x.memberId) && f(x)).reduce((s, x) => s + entryUSD(x, fx), 0);
   const float = sumIf(isFloatGiven) - sumIf((x) => x.type === 'expense') - sumIf(isFloatReturn); // given − spent − handed back
+  if (!accounts.length) {
+    // No accounts yet: openings + income − spending from the ledger. That
+    // figure already includes cash the drivers are holding (handing a float
+    // over is not spending), so their float is taken out here and shown on
+    // its own line below — otherwise it would be counted twice.
+    const openings = Object.values(data.openingByMember || {}).reduce((s, v) => s + (Number(v) || 0), 0);
+    const cash = (Number(data.openingBalanceUSD) || 0) + openings
+      + upTo.filter((x) => x.type === 'income').reduce((s, x) => s + entryUSD(x, fx), 0)
+      - upTo.filter((x) => x.type === 'expense').reduce((s, x) => s + entryUSD(x, fx), 0)
+      - float;
+    add('asset', 'Accounts', 'Cash balance (from the ledger)', cash, 'ledger');
+  }
   if (Math.abs(float) >= 0.005) add('asset', 'Accounts', 'Floats held by drivers', float);
 
   // ---- investments, property, vehicles ----

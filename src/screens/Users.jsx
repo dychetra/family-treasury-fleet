@@ -2,12 +2,33 @@
 // Users.jsx — Users & Roles tab (Admin).
 // (Moved out of App.jsx unchanged; see App.jsx for how the screens fit.)
 // =====================================================================
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Trash2, KeyRound, UserPlus } from 'lucide-react';
 import { actions } from '../lib/sync.js';
 import { ROLE_TABS, tabsFor } from '../lib/data.js';
 import { t } from '../lib/i18n.js';
 import { TAB_LABELS, input } from '../ui/shared.jsx';
+
+// Each person's own opening cash (USD): what they held before their first
+// entry. Starts their personal balance on the Home card. Saved when the
+// box is left; empty = 0.
+function OpeningCash({ u, value }) {
+  const [v, setV] = useState(value ? String(value) : '');
+  useEffect(() => setV(value ? String(value) : ''), [value]);
+  const save = () => {
+    const n = v.trim() === '' ? 0 : Number(v);
+    if (isNaN(n)) return setV(value ? String(value) : '');
+    if (n !== (Number(value) || 0)) actions.updateSettings({ ['openingByMember.' + u.id]: n });
+  };
+  return (
+    <label className="mt-1.5 flex items-center gap-2 text-xs text-slate-400">
+      {t('Opening cash (USD)')}
+      <input type="number" step="any" value={v} onChange={(e) => setV(e.target.value)} onBlur={save}
+        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} placeholder="0"
+        className="w-28 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-100" />
+    </label>
+  );
+}
 
 // =====================================================================
 // Users & Roles (Admin only). People join by signing in on their own
@@ -70,6 +91,7 @@ export function UsersTab({ data, currentUser }) {
               </p>
               <p className="text-xs text-slate-400 mt-0.5 break-all">{u.email}</p>
               <p className="text-xs text-slate-500">{t('Can open: {tabs}', { tabs: tabsFor(u).map((id) => t(TAB_LABELS[id])).join(', ') })}</p>
+              <OpeningCash u={u} value={(data.openingByMember || {})[u.id]} />
             </div>
             <div className="flex items-center gap-2">
               <select value={u.role} onChange={(e) => changeRole(u, e.target.value)} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs">

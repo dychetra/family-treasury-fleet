@@ -682,7 +682,18 @@ const KM = {
   'Recent entries': 'កំណត់ត្រាថ្មីៗ',
   'See all': 'មើលទាំងអស់',
   'No entries yet.': 'មិនទាន់មានកំណត់ត្រានៅឡើយ។',
-  'Tap to change': 'ចុចដើម្បីប្តូរ'
+  'Tap to change': 'ចុចដើម្បីប្តូរ',
+  // Cash balance per person
+  'My balance': 'សមតុល្យខ្ញុំ',
+  'Family': 'គ្រួសារ',
+  'My cash balance (to month end)': 'សមតុល្យសាច់ប្រាក់របស់ខ្ញុំ (ដល់ចុងខែ)',
+  'Family cash balance (to month end)': 'សមតុល្យសាច់ប្រាក់គ្រួសារ (ដល់ចុងខែ)',
+  'Money out — {month}': 'ប្រាក់ចេញ — {month}',
+  'Cash by person': 'សាច់ប្រាក់តាមម្នាក់ៗ',
+  'Not assigned to anyone': 'មិនទាន់កំណត់ជារបស់អ្នកណា',
+  'Household opening balance and transfers with no sender': 'សមតុល្យដើមគ្រួសារ និងការផ្ទេរដែលគ្មានអ្នកផ្ញើ',
+  'Family total': 'សរុបគ្រួសារ',
+  'Opening cash (USD)': 'សាច់ប្រាក់ដើម (USD)'
 };
 
 // Used by the check script (scripts/check-i18n.mjs) to find missing lines.

@@ -494,7 +494,7 @@ export function ExcelButton({ data, month }) {
     try {
       await downloadMonthWorkbook({
         month, transactions: data.transactions, users: data.users, budgets: data.budgets || {},
-        openingBalanceUSD: data.openingBalanceUSD, expenseCats: [...new Set([...EXPENSE_CATS, ...DRIVER_EXPENSE_CATS])],
+        openingBalanceUSD: (Number(data.openingBalanceUSD) || 0) + Object.values(data.openingByMember || {}).reduce((s, v) => s + (Number(v) || 0), 0), expenseCats: [...new Set([...EXPENSE_CATS, ...DRIVER_EXPENSE_CATS])],
         accounts: data.accounts || []
       });
     } catch (e) {

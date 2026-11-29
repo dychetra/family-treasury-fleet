@@ -97,7 +97,7 @@ export function useMembership(user) {
 
 // ---------------------------------------------------------------------
 const EMPTY = {
-  fxRate: DEFAULT_FX, openingBalanceUSD: 0, monthlyIncomeUSD: 0, ownerUid: '', budgets: {}, lastBackup: '',
+  fxRate: DEFAULT_FX, openingBalanceUSD: 0, openingByMember: {}, monthlyIncomeUSD: 0, ownerUid: '', budgets: {}, lastBackup: '',
   users: [], transactions: [], vehicles: [], insurances: [], investments: [],
   properties: [], trips: [], vaultItems: [], joinRequests: [], plans: [], birthdays: [], idDocs: [], recurring: [], accounts: [], loans: [], changes: [], lockedMonths: {}
 };
@@ -136,6 +136,8 @@ export function useHousehold(member) {
           ownerUid: s.ownerUid,
           fxRate: Number(s.fxRate) || DEFAULT_FX,
           openingBalanceUSD: Number(s.openingBalanceUSD) || 0,
+          // each person's own opening cash: { memberId: USD }
+          openingByMember: s.openingByMember && typeof s.openingByMember === 'object' ? s.openingByMember : {},
           monthlyIncomeUSD: Number(s.monthlyIncomeUSD) || 0,
           budgets: s.budgets && typeof s.budgets === 'object' ? s.budgets : {},
           // date of the last backup download (YYYY-MM-DD), for the monthly reminder

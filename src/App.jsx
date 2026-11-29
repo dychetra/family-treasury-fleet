@@ -23,6 +23,7 @@ import { t, useLang } from './lib/i18n.js';
 import RecordList from './components/RecordList.jsx';
 import { useHidden, MASK, useLockMinutes, useIdleSignOut } from './lib/privacy.js';
 import { isFloatGiven, isFloatReturn } from './lib/floats.js';
+import { personBalance, familyBalance, balancesByPerson } from './lib/balances.js';
 import { AuthScreen, CreateHousehold, JoinScreen, SignOutLink } from './screens/Auth.jsx';
 import { AccountsPanel, BudgetPanel, MonthClosePanel, RecurringPanel, SpendingTab } from './screens/Spending.jsx';
 // Tabs that are opened less often are loaded only when first opened, so
@@ -38,7 +39,7 @@ const SettingsTab = pick(() => import('./screens/Settings.jsx'), 'SettingsTab');
 const UsersTab = pick(() => import('./screens/Users.jsx'), 'UsersTab');
 const VaultTab = pick(() => import('./screens/Vault.jsx'), 'VaultTab');
 import { Card, Centered, Notice, OpenAlert, Panel, TodayBadge, TAB_LABELS, signOut } from './ui/shared.jsx';
-import { BalanceCard, ServiceGrid, RecentList, BottomBar, MoreScreen, Avatar } from './screens/Home.jsx';
+import { BalanceCard, PeopleBalances, ServiceGrid, RecentList, BottomBar, MoreScreen, Avatar } from './screens/Home.jsx';
 
 export default function App() {
   // Step 1: who is signed in? Step 2: are they in the household?
@@ -148,33 +149,41 @@ function Main(props) {
   const sum = (list) => list.reduce((s, t) => s + usd(t), 0);
 
   // ---------- the month's numbers ----------
-  // Household view: transfers (floats to a driver) are money moving inside
-  // the family, so they are NOT income and NOT spending. What the driver
-  // spends from the float is counted once, as an expense.
-  // Driver view: floats received are the driver's money in.
+  // Every person has their own cash balance (lib/balances.js): their own
+  // income and spending, plus transfers handed to them, minus transfers
+  // they handed on. Admin and Co-Admin can switch the card to the whole
+  // family. Family view: transfers (floats to a driver) are money moving
+  // inside the family, so they are NOT income and NOT spending; what the
+  // driver spends from the float is counted once, as an expense.
+  const [view, setView] = useState('me'); // 'me' | 'family'
+  const showFamily = canManage && view === 'family';
   const figures = useMemo(() => {
+    const end = month + '-31'; // "up to the end of the month" (a string compare)
+    const fx = data.fxRate;
+    const openings = data.openingByMember || {};
+    if (!showFamily) {
+      const p = personBalance(visible, currentUser.id, openings[currentUser.id], end, month, fx);
+      const count = visible.filter((t) => inMonth(t) && t.type === 'expense' && t.memberId === currentUser.id).length;
+      return { monthIn: p.monthIn, monthOut: p.monthOut, net: p.monthIn - p.monthOut, balance: p.balance, floatHeld: 0, count };
+    }
     const m = visible.filter(inMonth);
     const toDate = visible.filter(upToMonthEnd);
-    const isIn = (t) => t.type === 'income' || (isDriver && isFloatGiven(t));
-    const isOut = (t) => t.type === 'expense';
-    const monthIn = sum(m.filter(isIn));
-    const monthOut = sum(m.filter(isOut));
-    const opening = isDriver ? 0 : data.openingBalanceUSD;
-    // a driver's float left also goes down by cash they handed back
-    const balance = opening + sum(toDate.filter(isIn)) - sum(toDate.filter(isOut)) - (isDriver ? sum(toDate.filter(isFloatReturn)) : 0);
-
-    // Household only: how much float drivers still hold (given − spent by them).
-    let floatHeld = 0;
-    if (!isDriver) {
-      const driverIds = new Set(data.users.filter((u) => u.role === 'Driver').map((u) => u.id));
-      floatHeld =
-        sum(toDate.filter((t) => isFloatGiven(t) && driverIds.has(t.memberId))) -
-        sum(toDate.filter((t) => t.type === 'expense' && driverIds.has(t.memberId))) -
-        sum(toDate.filter((t) => isFloatReturn(t) && driverIds.has(t.memberId)));
-    }
-    return { monthIn, monthOut, net: monthIn - monthOut, balance, floatHeld, count: m.filter(isOut).length };
+    const monthIn = sum(m.filter((t) => t.type === 'income'));
+    const monthOut = sum(m.filter((t) => t.type === 'expense'));
+    const balance = familyBalance(visible, data.openingBalanceUSD, openings, end, fx);
+    // how much float drivers still hold (given − spent − handed back)
+    const driverIds = new Set(data.users.filter((u) => u.role === 'Driver').map((u) => u.id));
+    const floatHeld =
+      sum(toDate.filter((t) => isFloatGiven(t) && driverIds.has(t.memberId))) -
+      sum(toDate.filter((t) => t.type === 'expense' && driverIds.has(t.memberId))) -
+      sum(toDate.filter((t) => isFloatReturn(t) && driverIds.has(t.memberId)));
+    return { monthIn, monthOut, net: monthIn - monthOut, balance, floatHeld, count: m.filter((t) => t.type === 'expense').length };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, month, isDriver, data.openingBalanceUSD, data.fxRate, data.users]);
+  }, [visible, month, showFamily, currentUser.id, data.openingBalanceUSD, data.openingByMember, data.fxRate, data.users]);
+  // Family view: everyone's balance, so the Admin can see who holds what.
+  const people = useMemo(() => (showFamily ? balancesByPerson(data, month + '-31', month) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [showFamily, month, data.transactions, data.users, data.openingByMember, data.openingBalanceUSD, data.fxRate]);
 
   // ---------- road tax reminder (from each vehicle's own due date) ----------
   const myVehicles = isDriver ? data.vehicles.filter((v) => v.plate === currentUser.vehiclePlate) : data.vehicles;
@@ -256,7 +265,8 @@ function Main(props) {
       {/* ---------- Home: balance card, quick actions, services, latest entries ---------- */}
       {tab === 'home' && (
         <div className="max-w-3xl mx-auto px-4 pt-4 space-y-4">
-          <BalanceCard {...{ figures, isDriver, month, setMonth, displayCurrency, setDisplayCurrency, formatMoney, types }} onQuick={doQuick} />
+          <BalanceCard {...{ figures, isDriver, month, setMonth, displayCurrency, setDisplayCurrency, formatMoney, types, view, setView }} canSwitch={canManage} onQuick={doQuick} />
+          {people && <PeopleBalances {...people} formatMoney={formatMoney} />}
           <ServiceGrid nav={nav} go={setTab} />
           {isAdmin ? (
             <Card label={t('Investments')} value={formatMoney(totalPortfolio)} sub={t('{n} holdings', { n: data.investments.length })} />
