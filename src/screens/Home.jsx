@@ -25,8 +25,9 @@ const TILE_COLOURS = {
 };
 
 // ---------- the big balance card ----------
-export function BalanceCard({ figures, isDriver, month, setMonth, displayCurrency, setDisplayCurrency, formatMoney, onQuick, types }) {
+export function BalanceCard({ figures, isDriver, month, setMonth, displayCurrency, setDisplayCurrency, formatMoney, onQuick, types, view, setView, canSwitch }) {
   const hidden = useHidden();
+  const family = canSwitch && view === 'family';
   const quick = [
     { id: 'expense', label: 'Expense', icon: ArrowDownCircle },
     ...(types.includes('income') ? [{ id: 'income', label: 'Income', icon: ArrowUpCircle }] : []),
@@ -50,24 +51,34 @@ export function BalanceCard({ figures, isDriver, month, setMonth, displayCurrenc
         </div>
       </div>
 
+      {/* Admin / Co-Admin: switch between their own money and the whole family */}
+      {canSwitch && (
+        <div className="flex bg-white/15 rounded-full p-0.5 text-xs mt-3 w-fit">
+          {[['me', 'My balance'], ['family', 'Family']].map(([id, label]) => (
+            <button key={id} type="button" onClick={() => setView(id)}
+              className={'px-3 py-1 rounded-full font-semibold ' + (view === id ? 'bg-white text-teal-800' : 'text-white/80')}>{t(label)}</button>
+          ))}
+        </div>
+      )}
+
       {/* the balance, with the eye to hide figures on this phone */}
-      <p className="text-xs text-white/75 mt-4">{isDriver ? t('Float left (to month end)') : t('Cash balance (to month end)')}</p>
+      <p className="text-xs text-white/75 mt-3">{isDriver ? t('Float left (to month end)') : family ? t('Family cash balance (to month end)') : t('My cash balance (to month end)')}</p>
       <div className="flex items-center gap-3 mt-1">
         <p className="text-3xl font-bold tracking-tight">{formatMoney(figures.balance)}</p>
         <button type="button" onClick={() => setHidden(!hidden)} className="p-1.5 rounded-full bg-white/15" title={t('Hide or show money figures on this phone')}>
           {hidden ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
         </button>
       </div>
-      {!isDriver && figures.floatHeld ? <p className="text-[11px] text-white/70 mt-1">{t('Drivers hold {amount}', { amount: formatMoney(figures.floatHeld) })}</p> : null}
+      {family && figures.floatHeld ? <p className="text-[11px] text-white/70 mt-1">{t('Drivers hold {amount}', { amount: formatMoney(figures.floatHeld) })}</p> : null}
 
       {/* this month: in and out */}
       <div className="grid grid-cols-2 gap-2 mt-4">
         <div className="bg-white/10 rounded-2xl px-3 py-2">
-          <p className="text-[11px] text-white/70">{t(isDriver ? 'Money in — {month}' : 'Income — {month}', { month: fmtMonth(month) })}</p>
+          <p className="text-[11px] text-white/70">{t(family ? 'Income — {month}' : 'Money in — {month}', { month: fmtMonth(month) })}</p>
           <p className="font-semibold">{formatMoney(figures.monthIn)}</p>
         </div>
         <div className="bg-white/10 rounded-2xl px-3 py-2">
-          <p className="text-[11px] text-white/70">{t('Spending — {month}', { month: fmtMonth(month) })}</p>
+          <p className="text-[11px] text-white/70">{t(family ? 'Spending — {month}' : 'Money out — {month}', { month: fmtMonth(month) })}</p>
           <p className="font-semibold">{formatMoney(figures.monthOut)}</p>
         </div>
       </div>
@@ -81,6 +92,36 @@ export function BalanceCard({ figures, isDriver, month, setMonth, displayCurrenc
           </button>
         ))}
       </div>
+    </section>
+  );
+}
+
+// ---------- Family view: who holds the cash ----------
+// Each person's own balance. "Not assigned to anyone" is the household
+// opening plus transfers with no known sender, so the list adds up to the
+// family total shown on the card.
+export function PeopleBalances({ people, family, unassigned, formatMoney }) {
+  return (
+    <section className="bg-slate-900 border border-slate-800 rounded-3xl p-4">
+      <h2 className="text-sm font-semibold mb-2">{t('Cash by person')}</h2>
+      <ul className="divide-y divide-slate-800 text-sm">
+        {people.map((p) => (
+          <li key={p.id} className="flex items-center gap-3 py-2">
+            <Avatar name={p.name} />
+            <span className="flex-1 min-w-0"><span className="block truncate">{p.name}</span><span className="text-[11px] text-slate-400">{t(p.role)}</span></span>
+            <span className={'font-semibold ' + (p.balance < 0 ? 'text-amber-300' : 'text-slate-100')}>{formatMoney(p.balance)}</span>
+          </li>
+        ))}
+        {Math.abs(unassigned) >= 0.005 && (
+          <li className="flex items-center gap-3 py-2 text-slate-400">
+            <span className="flex-1">{t('Not assigned to anyone')}<span className="block text-[11px] text-slate-500">{t('Household opening balance and transfers with no sender')}</span></span>
+            <span className="font-semibold">{formatMoney(unassigned)}</span>
+          </li>
+        )}
+        <li className="flex items-center gap-3 pt-2 font-semibold">
+          <span className="flex-1">{t('Family total')}</span><span>{formatMoney(family)}</span>
+        </li>
+      </ul>
     </section>
   );
 }

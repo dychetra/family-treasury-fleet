@@ -37,7 +37,7 @@ export function SettingsTab({ data, formatMoney }) {
 
   const backup = () => {
     const strip = (rows) => rows.map(({ _pending, ...r }) => r);
-    const out = { exportedAt: new Date().toISOString(), fxRate: data.fxRate, openingBalanceUSD: data.openingBalanceUSD,
+    const out = { exportedAt: new Date().toISOString(), fxRate: data.fxRate, openingBalanceUSD: data.openingBalanceUSD, openingByMember: data.openingByMember || {},
       monthlyIncomeUSD: data.monthlyIncomeUSD, budgets: data.budgets, users: strip(data.users) };
     for (const k of ['transactions', 'vehicles', 'insurances', 'investments', 'properties', 'trips', 'vaultItems', 'plans', 'birthdays', 'idDocs', 'recurring', 'accounts', 'loans']) out[k] = strip(data[k] || []);
     const a = document.createElement('a');
