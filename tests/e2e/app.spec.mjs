@@ -1,4 +1,5 @@
 // =====================================================================
+
 // app.spec.mjs — screen tests: a real browser drives the real app against
 // the LOCAL test database, signed in as Admin, Co-Admin and Driver.
 // Run: npm run test:e2e   (starts the emulators and the app itself)
@@ -125,6 +126,9 @@ test('Driver: only their own things — no income, no family figures, no admin s
   await expect(page.getByText('E2E driver fuel')).toBeVisible();
   await expect.poll(async () => ((await get('households/main/transactions?pageSize=50')).documents || [])
     .some((d) => d.fields.note?.stringValue === 'E2E driver fuel' && d.fields.changeId), { timeout: 15000 }).toBe(true);
+  // the stored role 'Driver' is shown as Kid (More screen, under the name)
+  await nav(page, 'More');
+  await expect(page.getByText(/^Kid( · .*)?$/)).toBeVisible();
 });
 
 test('Co-Admin: family view, no Users & Roles', async ({ page }) => {
@@ -318,4 +322,19 @@ test('Investments: a fixed deposit shows interest, tax and what comes back at ma
   // the bank's own figures: $632.50 interest, $37.95 tax, $12,094.55 back
   await expect(page.getByText(/Interest \$632\.50 − tax \$37\.95 → \$12,094\.55 at maturity · paid out/)).toBeVisible();
   await expect(page.getByText(/due at maturity \$12,094\.55/)).toBeVisible();
+});
+
+test('Driver: "Float received" (cash received) is saved', async ({ page }) => {
+  const errors = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await signIn(page, 'drv');
+  await nav(page, 'Ledger');
+  await page.locator('form').getByRole('button', { name: 'Float received', exact: true }).click();
+  await page.getByPlaceholder('Description (e.g. EV charge)').fill('E2E cash received');
+  await page.getByPlaceholder('Amount').fill('50');
+  await page.locator('form').getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('E2E cash received')).toBeVisible();
+  await expect.poll(async () => ((await get('households/main/transactions?pageSize=50')).documents || [])
+    .some((d) => d.fields.note?.stringValue === 'E2E cash received'), { timeout: 15000 }).toBe(true);
+  expect(errors.filter((e) => /permission|Not allowed/i.test(e))).toEqual([]);
 });

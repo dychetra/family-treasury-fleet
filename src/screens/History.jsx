@@ -50,7 +50,7 @@ export function FloatStatement({ data, currentUser, isDriver, month, formatMoney
   return (
     <div className="mt-5 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
       <h2 className="font-semibold text-base flex items-center gap-2"><HandCoins className="w-4 h-4 text-amber-400" />
-        {t(isDriver ? 'My float statement — to {date}' : 'Driver floats — to {date}', { date: fmtDate(end) })}</h2>
+        {t(isDriver ? 'My float statement — to {date}' : "Kids' floats — to {date}", { date: fmtDate(end) })}</h2>
       {drivers.map((drv) => {
         const tot = floatTotals(data.transactions, drv.id, end, data.fxRate);
         const rows = floatByMonth(data.transactions, drv.id, months, data.fxRate);

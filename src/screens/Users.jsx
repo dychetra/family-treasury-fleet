@@ -6,7 +6,7 @@ import React, { useState, useEffect } from 'react';
 import { Trash2, KeyRound, UserPlus } from 'lucide-react';
 import { actions } from '../lib/sync.js';
 import { ROLE_TABS, tabsFor } from '../lib/data.js';
-import { t } from '../lib/i18n.js';
+import { t, roleName } from '../lib/i18n.js';
 import { TAB_LABELS, input } from '../ui/shared.jsx';
 
 // Each person's own opening cash (USD): what they held before their first
@@ -65,7 +65,7 @@ export function UsersTab({ data, currentUser }) {
               <p className="text-xs text-slate-400 break-all">{r.email || t('no email')} {r.emailVerified ? t('· verified') : t('· email NOT verified')}</p>
               <div className="grid grid-cols-2 gap-2">
                 <select className={input} value={c.role} onChange={(e) => pick(r.id, { role: e.target.value })}>
-                  {Object.keys(ROLE_TABS).map((x) => <option key={x} value={x}>{t(x)}</option>)}
+                  {Object.keys(ROLE_TABS).map((x) => <option key={x} value={x}>{roleName(x)}</option>)}
                 </select>
                 <select className={input} value={c.plate} onChange={(e) => pick(r.id, { plate: e.target.value })}>
                   <option value="">{t('No vehicle')}</option>
@@ -95,7 +95,7 @@ export function UsersTab({ data, currentUser }) {
             </div>
             <div className="flex items-center gap-2">
               <select value={u.role} onChange={(e) => changeRole(u, e.target.value)} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs">
-                {Object.keys(ROLE_TABS).map((r) => <option key={r} value={r}>{t(r)}</option>)}
+                {Object.keys(ROLE_TABS).map((r) => <option key={r} value={r}>{roleName(r)}</option>)}
               </select>
               <select value={u.vehiclePlate || ''} onChange={(e) => actions.patchRecord('members', u.id, { vehiclePlate: e.target.value })} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs">
                 <option value="">{t('No vehicle')}</option>

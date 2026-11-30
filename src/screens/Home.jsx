@@ -11,7 +11,7 @@
 // =====================================================================
 import React from 'react';
 import { Eye, EyeOff, ArrowDownCircle, ArrowUpCircle, ArrowRightLeft, ScanLine, Home as HomeIcon, Wallet, CalendarDays, Plus, Menu, ChevronRight, LogOut, Lock, Languages, AlertTriangle, BookOpen } from 'lucide-react';
-import { t, setLang, getLang } from '../lib/i18n.js';
+import { t, setLang, getLang, roleName } from '../lib/i18n.js';
 import { fmtDate, fmtMonth, entryUSD } from '../lib/data.js';
 import { useHidden, setHidden, MASK, useLockMinutes, setLockMinutes, LOCK_CHOICES } from '../lib/privacy.js';
 import { InstallButton, signOut } from '../ui/shared.jsx';
@@ -71,7 +71,7 @@ export function BalanceCard({ figures, isDriver, month, setMonth, displayCurrenc
           {hidden ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
         </button>
       </div>
-      {family && figures.floatHeld ? <p className="text-[11px] text-white/70 mt-1">{t('Drivers hold {amount}', { amount: formatMoney(figures.floatHeld) })}</p> : null}
+      {family && figures.floatHeld ? <p className="text-[11px] text-white/70 mt-1">{t('Kids hold {amount}', { amount: formatMoney(figures.floatHeld) })}</p> : null}
 
       {/* this month: in and out */}
       <div className="grid grid-cols-2 gap-2 mt-4">
@@ -130,7 +130,7 @@ export function PeopleBalances({ people, family, unassigned, formatMoney }) {
         {people.map((p) => (
           <li key={p.id} className="flex items-center gap-3 py-2">
             <Avatar name={p.name} />
-            <span className="flex-1 min-w-0"><span className="block truncate">{p.name}</span><span className="text-[11px] text-slate-400">{t(p.role)}</span></span>
+            <span className="flex-1 min-w-0"><span className="block truncate">{p.name}</span><span className="text-[11px] text-slate-400">{roleName(p.role)}</span></span>
             <span className={'font-semibold ' + (p.balance < 0 ? 'text-amber-300' : 'text-slate-100')}>{formatMoney(p.balance)}</span>
           </li>
         ))}
@@ -268,7 +268,7 @@ export function MoreScreen({ nav, go, currentUser }) {
         <Avatar name={currentUser.name} big />
         <div>
           <p className="font-semibold">{currentUser.name}</p>
-          <p className="text-xs text-slate-400">{t(currentUser.role)}{currentUser.vehiclePlate ? ' · ' + currentUser.vehiclePlate : ''}</p>
+          <p className="text-xs text-slate-400">{roleName(currentUser.role)}{currentUser.vehiclePlate ? ' · ' + currentUser.vehiclePlate : ''}</p>
         </div>
       </div>
 

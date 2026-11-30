@@ -33,7 +33,7 @@ const TOPICS = [
   [Users, 'Who sees what', [
     'Admin: everything, including people, settings, investments and net worth.',
     'Co-Admin: the family money, budgets and plans — not people, settings or investments.',
-    'Driver: only their own entries, floats and car, plus family plans and the to-buy list.']],
+    'Kid: only their own entries, floats and car, plus family plans and the to-buy list.']],
   [CloudOff, 'No signal?', [
     'Keep working: entries are kept on the phone and upload when the signal returns.',
     '"Not uploaded yet" beside an entry means it is still waiting.']],

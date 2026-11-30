@@ -29,6 +29,9 @@ export function useLang() {
   return lang;
 }
 
+// A role's name on screen. The stored role "Driver" is shown as "Kid".
+export const roleName = (role) => t(role === 'Driver' ? 'Kid' : role);
+
 export function t(en, vars) {
   let s = current === 'km' ? KM[en] ?? en : en;
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.split('{' + k + '}').join(String(v));
@@ -69,6 +72,7 @@ const KM = {
   'Admin': 'អ្នកគ្រប់គ្រង',
   'Co-Admin': 'អ្នកគ្រប់គ្រងរង',
   'Driver': 'អ្នកបើកបរ',
+  'Kid': 'កូន',
 
   // sign-in
   'Continue with Google': 'បន្តជាមួយ Google',
@@ -551,7 +555,7 @@ const KM = {
   'Float returned': 'ប្រគល់ប្រាក់បុរេប្រទានវិញ',
   'Float returned by {name}': 'ប្រាក់បុរេប្រទានប្រគល់វិញដោយ {name}',
   'My float statement — to {date}': 'របាយការណ៍ប្រាក់បុរេប្រទានរបស់ខ្ញុំ — ដល់ {date}',
-  'Driver floats — to {date}': 'ប្រាក់បុរេប្រទានអ្នកបើកបរ — ដល់ {date}',
+  'Kids\' floats — to {date}': 'ប្រាក់បុរេប្រទានរបស់កូនៗ — ដល់ {date}',
   'Holds': 'កាន់',
   'Given {given} − spent {spent} − returned {returned}': 'ផ្ដល់ {given} − ចំណាយ {spent} − ប្រគល់វិញ {returned}',
   '(spent more than given — the family owes the driver)': '(ចំណាយលើសប្រាក់ផ្ដល់ — គ្រួសារជំពាក់អ្នកបើកបរ)',
@@ -688,7 +692,7 @@ const KM = {
   'Home': 'ទំព័រដើម',
   'Ledger': 'បញ្ជី',
   'Calendar': 'ប្រតិទិន',
-  'Drivers hold {amount}': 'អ្នកបើកបរកាន់ {amount}',
+  'Kids hold {amount}': 'កូនៗកាន់ {amount}',
   'Services': 'សេវាកម្ម',
   'Recent entries': 'កំណត់ត្រាថ្មីៗ',
   'See all': 'មើលទាំងអស់',
@@ -880,7 +884,7 @@ const KM = {
   'Who sees what': 'អ្នកណាឃើញអ្វី',
   'Admin: everything, including people, settings, investments and net worth.': 'អ្នកគ្រប់គ្រង៖ ឃើញទាំងអស់ រួមទាំងមនុស្ស ការកំណត់ ការវិនិយោគ និងទ្រព្យសុទ្ធ។',
   'Co-Admin: the family money, budgets and plans — not people, settings or investments.': 'អ្នកគ្រប់គ្រងរង៖ ឃើញលុយគ្រួសារ ថវិកា និងផែនការ — មិនឃើញមនុស្ស ការកំណត់ ឬការវិនិយោគទេ។',
-  'Driver: only their own entries, floats and car, plus family plans and the to-buy list.': 'អ្នកបើកបរ៖ ឃើញតែកំណត់ត្រា ប្រាក់បម្រុង និងឡានរបស់ខ្លួន ព្រមទាំងផែនការគ្រួសារ និងបញ្ជីរបស់ត្រូវទិញ។',
+  'Kid: only their own entries, floats and car, plus family plans and the to-buy list.': 'កូន៖ ឃើញតែកំណត់ត្រា ប្រាក់បម្រុង និងឡានរបស់ខ្លួន ព្រមទាំងផែនការគ្រួសារ និងបញ្ជីរបស់ត្រូវទិញ។',
   'No signal?': 'គ្មានសេវា?',
   'Keep working: entries are kept on the phone and upload when the signal returns.': 'បន្តប្រើបាន៖ កំណត់ត្រារក្សាទុកនៅលើទូរស័ព្ទ ហើយបញ្ជូនពេលមានសេវាវិញ។',
   '"Not uploaded yet" beside an entry means it is still waiting.': '"មិនទាន់បានបញ្ជូន" នៅក្បែរកំណត់ត្រា មានន័យថាវានៅរង់ចាំ។',
