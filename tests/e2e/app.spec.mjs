@@ -300,3 +300,22 @@ test('To buy for myself: shown at the top as "for me", and no notification is se
   await page.waitForTimeout(1000); // give the app time to (not) call the relay
   expect(notified.length).toBe(0);
 });
+
+test('Investments: a fixed deposit shows interest, tax and what comes back at maturity', async ({ page }) => {
+  await signIn(page, 'owner');
+  await page.locator('section').getByRole('button', { name: 'Investments', exact: true }).click();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  const form = page.locator('form').filter({ has: page.getByText('Tax on interest %') });
+  await form.getByLabel(/^Name/).fill('E2E term deposit');
+  await form.getByLabel('Principal (USD)').fill('11500');
+  await form.getByLabel('Rate % p.a.').fill('5.5');
+  await form.getByLabel('Tax on interest %').fill('6');
+  await form.getByLabel('Start date').fill('2026-01-14');
+  await form.getByLabel('Maturity date').fill('2027-01-14');
+  await form.getByLabel('At maturity').selectOption('Close');
+  await form.getByLabel('Account (last digits)').fill('778');
+  await form.getByRole('button', { name: 'Save' }).click();
+  // the bank's own figures: $632.50 interest, $37.95 tax, $12,094.55 back
+  await expect(page.getByText(/Interest \$632\.50 − tax \$37\.95 → \$12,094\.55 at maturity · paid out/)).toBeVisible();
+  await expect(page.getByText(/due at maturity \$12,094\.55/)).toBeVisible();
+});

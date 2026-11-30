@@ -30,6 +30,7 @@ import { GoalBar, GoalsTab } from './screens/Goals.jsx';
 import { LockScreen } from './ui/Lock.jsx';
 import { useFingerprint, lockNow } from './lib/fingerprint.js';
 import { refreshPush } from './lib/push.js';
+import { investmentTotals, maturityFigures } from './lib/investments.js';
 import { AccountsPanel, BudgetPanel, MonthClosePanel, RecurringPanel, SpendingTab } from './screens/Spending.jsx';
 // Tabs that are opened less often are loaded only when first opened, so
 // the app starts faster. (Income & Spending, the first screen, loads at once.)
@@ -420,14 +421,18 @@ function Main(props) {
             rows={[...data.investments].sort((a, b) => String(a.maturity || '9999').localeCompare(String(b.maturity || '9999')))}
             onSave={(r) => actions.saveRecord('investments', r)} onDelete={(r) => actions.deleteRecord('investments', r.id)}
             summary={<InvestmentSummary list={data.investments} formatMoney={formatMoney} />}
+            extra={(r) => <InvestmentFigures inv={r} formatMoney={formatMoney} />}
             fields={[
               { key: 'name', label: 'Name', required: true },
               { key: 'category', label: 'Type', type: 'select', options: ['Fixed Deposit', 'Bond', 'Savings', 'CSX Equity', 'Other'] },
               { key: 'institution', label: 'Bank / issuer' },
               { key: 'principalUSD', label: 'Principal (USD)', type: 'usd' },
               { key: 'ratePct', label: 'Rate % p.a.', type: 'number' },
+              { key: 'taxPct', label: 'Tax on interest %', type: 'number' },
               { key: 'start', label: 'Start date', type: 'date' },
               { key: 'maturity', label: 'Maturity date', type: 'date' },
+              { key: 'atMaturity', label: 'At maturity', type: 'select', options: ['Close', 'Auto-renew'] },
+              { key: 'account', label: 'Account (last digits)' },
               { key: 'notes', label: 'Notes', wide: true }
             ]}
           />
@@ -510,16 +515,33 @@ function VehicleStatus({ v, canManage }) {
 }
 
 // Portfolio totals: principal, principal-weighted rate, simple yearly interest.
+// The list's totals: principal, weighted rate, interest to maturity before and
+// after tax, and what comes back at maturity (lib/investments.js).
 function InvestmentSummary({ list, formatMoney }) {
-  const total = list.reduce((s, i) => s + (Number(i.principalUSD) || 0), 0);
+  const tot = investmentTotals(list);
   const withRate = list.filter((i) => Number(i.ratePct) > 0);
   const base = withRate.reduce((s, i) => s + Number(i.principalUSD || 0), 0);
   const avg = base ? withRate.reduce((s, i) => s + Number(i.principalUSD || 0) * Number(i.ratePct), 0) / base : 0;
   const maturing = list.filter((i) => { const d = daysUntil(i.maturity); return d !== null && d >= 0 && d <= 90; });
   return (
-    <p className="text-xs text-slate-400">
-      {t('Total {amount} · weighted rate {rate}% · about {interest}/yr simple interest · {n} maturing within 90 days', {
-        amount: formatMoney(total), rate: avg.toFixed(2), interest: formatMoney((base * avg) / 100), n: maturing.length })}
+    <div className="text-xs text-slate-400 space-y-0.5">
+      <p>{t('Total {amount} · weighted rate {rate}% · {n} maturing within 90 days', { amount: formatMoney(tot.principal), rate: avg.toFixed(2), n: maturing.length })}</p>
+      {tot.counted > 0 && (
+        <p className="text-emerald-300">{t('Interest to maturity {gross}, tax {tax}, after tax {net} · due at maturity {due}', {
+          gross: formatMoney(tot.interest), tax: formatMoney(tot.tax), net: formatMoney(tot.interest - tot.tax), due: formatMoney(tot.due) })}</p>
+      )}
+    </div>
+  );
+}
+
+// Under each holding: interest, tax and what comes back at maturity.
+function InvestmentFigures({ inv, formatMoney }) {
+  const f = maturityFigures(inv);
+  if (!f) return null;
+  return (
+    <p className="text-[11px] text-emerald-300 border-t border-slate-800 pt-1.5">
+      {t('Interest {gross} − tax {tax} → {due} at maturity', { gross: formatMoney(f.interest), tax: formatMoney(f.tax), due: formatMoney(f.net) })}
+      {inv.atMaturity === 'Auto-renew' ? ' · ' + t('renews') : inv.atMaturity === 'Close' ? ' · ' + t('paid out') : ''}
     </p>
   );
 }
