@@ -11,6 +11,7 @@ import { auth } from '../lib/firebase.js';
 import { todayLocal, thisMonth, fmtDate, daysUntil } from '../lib/data.js';
 import { t, setLang, getLang } from '../lib/i18n.js';
 import { holidayOn, isSila, lunarLabel, eventsBetween, addDays, birthdaysOn } from '../lib/calendar.js';
+import { maturityFigures } from '../lib/investments.js';
 import { useHidden, isHidden, setHidden, MASK, useLockMinutes, setLockMinutes, LOCK_CHOICES } from '../lib/privacy.js';
 
 // Categories offered in the entry form.
@@ -156,6 +157,16 @@ export function OpenAlert({ data, currentUser, onGo }) {
     const n = soon(p.renewal, 30);
     if (n !== null) items.push({ tone: 'text-amber-300', go: 'insurance', text: '🛡️ ' + t(n < 0 ? 'Insurance for {name} ended on {date} — renew now.' : 'Insurance for {name} renews on {date}.',
       { name: p.asset, date: fmtDate(p.renewal) }) });
+  }
+  // Fixed deposits maturing within 30 days (only the Admin has them loaded):
+  // what comes back, or that it renews.
+  for (const iv of data.investments || []) {
+    const n = soon(iv.maturity, 0);
+    if (n === null) continue;
+    const f = maturityFigures(iv);
+    const amount = isHidden() ? MASK : '$' + Number(f ? f.net : iv.principalUSD || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    items.push({ tone: 'text-emerald-300', go: 'investments', text: '💰 ' + t(iv.atMaturity === 'Auto-renew' ? '{name} renews on {date} ({amount} with interest).' : '{name} matures on {date}: {amount} comes back.',
+      { name: iv.name, date: fmtDate(iv.maturity), amount }) });
   }
   // The "to buy" list: a reminder of what is waiting.
   const toBuy = (data.shopping || []).filter((x) => !x.done);
