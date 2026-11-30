@@ -125,6 +125,9 @@ test('Driver: only their own things — no income, no family figures, no admin s
   await expect(page.getByText('E2E driver fuel')).toBeVisible();
   await expect.poll(async () => ((await get('households/main/transactions?pageSize=50')).documents || [])
     .some((d) => d.fields.note?.stringValue === 'E2E driver fuel' && d.fields.changeId), { timeout: 15000 }).toBe(true);
+  // the stored role 'Driver' is shown as Kid (More screen, under the name)
+  await nav(page, 'More');
+  await expect(page.getByText(/^Kid( · .*)?$/)).toBeVisible();
 });
 
 test('Co-Admin: family view, no Users & Roles', async ({ page }) => {
@@ -299,4 +302,19 @@ test('To buy for myself: shown at the top as "for me", and no notification is se
   await expect(page.getByText(/For you to buy \(\d+\)/)).toBeVisible();
   await page.waitForTimeout(1000); // give the app time to (not) call the relay
   expect(notified.length).toBe(0);
+});
+
+test('Driver: "Float received" (cash received) is saved', async ({ page }) => {
+  const errors = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await signIn(page, 'drv');
+  await nav(page, 'Ledger');
+  await page.locator('form').getByRole('button', { name: 'Float received', exact: true }).click();
+  await page.getByPlaceholder('Description (e.g. EV charge)').fill('E2E cash received');
+  await page.getByPlaceholder('Amount').fill('50');
+  await page.locator('form').getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('E2E cash received')).toBeVisible();
+  await expect.poll(async () => ((await get('households/main/transactions?pageSize=50')).documents || [])
+    .some((d) => d.fields.note?.stringValue === 'E2E cash received'), { timeout: 15000 }).toBe(true);
+  expect(errors.filter((e) => /permission|Not allowed/i.test(e))).toEqual([]);
 });

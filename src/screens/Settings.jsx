@@ -6,7 +6,7 @@ import React, { useState, useEffect } from 'react';
 import { Settings, Download, Upload, AlertTriangle } from 'lucide-react';
 import { actions } from '../lib/sync.js';
 import { todayLocal, fmtDate, importState, STORAGE_KEY } from '../lib/data.js';
-import { t } from '../lib/i18n.js';
+import { t, roleName } from '../lib/i18n.js';
 import { Notice, input } from '../ui/shared.jsx';
 
 // =====================================================================
@@ -144,7 +144,7 @@ export function SettingsTab({ data, formatMoney, currentUser }) {
             <p className="text-[11px] text-slate-400">{t('Match each old person to a household member (approve them first). Unmatched entries are still imported, visible to Admins only.')}</p>
             {incoming.users.map((u) => (
               <label key={u.id} className="flex items-center justify-between gap-2 text-xs">
-                <span>{u.name} <span className="text-slate-500">({t(u.role)})</span></span>
+                <span>{u.name} <span className="text-slate-500">({roleName(u.role)})</span></span>
                 <select value={map[u.id] || ''} onChange={(e) => setMap({ ...map, [u.id]: e.target.value })} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1">
                   <option value="">{t('— not matched —')}</option>
                   {data.users.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}

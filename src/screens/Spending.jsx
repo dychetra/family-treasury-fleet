@@ -12,7 +12,7 @@ import { RELAY_URL, readWithClaude, checkReceipt } from '../lib/receiptAI.js';
 import { smallPhoto } from '../lib/photo.js';
 import { findDuplicate } from '../lib/dupes.js';
 import { compareScan } from '../lib/scanAccuracy.js';
-import { t } from '../lib/i18n.js';
+import { t, roleName } from '../lib/i18n.js';
 import RecordList from '../components/RecordList.jsx';
 import { isHidden, MASK } from '../lib/privacy.js';
 import { downloadMonthWorkbook } from '../lib/excel.js';
@@ -345,7 +345,7 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
         {type === 'transfer' && !isDriver && (
           <select className={input} value={tgt} onChange={(e) => setTarget(e.target.value)}>
             {others.length === 0 && accounts.length === 0 && <option value="">{t('Add another user first')}</option>}
-            {others.map((u) => <option key={u.id} value={'m:' + u.id}>{t('To {name} ({role})', { name: u.name, role: t(u.role) })}</option>)}
+            {others.map((u) => <option key={u.id} value={'m:' + u.id}>{t('To {name} ({role})', { name: u.name, role: roleName(u.role) })}</option>)}
             {accounts.map((a) => <option key={a.id} value={'a:' + a.id}>{t('Into account: {name}', { name: a.name })}</option>)}
           </select>
         )}
