@@ -226,7 +226,8 @@ service cloud.firestore {
       match /insurances/{id} { allow read, write: if isManager(h); }
       match /properties/{id} { allow read, write: if isManager(h); }
       match /trips/{id}      { allow read, write: if isManager(h); }
-      match /investments/{id} { allow read, write: if isAdmin(h); }
+      // Investments: Admin and Co-Admin (view and edit).
+      match /investments/{id} { allow read, write: if isManager(h); }
       // Loans (what the family owes): Admin only, like investments.
       match /loans/{id} {
         allow read, delete: if isAdmin(h);

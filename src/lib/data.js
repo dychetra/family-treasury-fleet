@@ -17,7 +17,7 @@ import { monthName } from './i18n.js';
 // so changing this list takes effect for existing users too.
 export const ROLE_TABS = {
   Admin: ['spending', 'shopping', 'goals', 'history', 'calendar', 'fleet', 'insurance', 'investments', 'networth', 'property', 'vault', 'users', 'settings'],
-  'Co-Admin': ['spending', 'shopping', 'goals', 'history', 'calendar', 'fleet', 'insurance', 'property', 'vault'],
+  'Co-Admin': ['spending', 'shopping', 'goals', 'history', 'calendar', 'fleet', 'insurance', 'investments', 'property', 'vault'],
   Driver: ['spending', 'shopping', 'history', 'calendar', 'fleet', 'vault']
 };
 export const tabsFor = (user) => ROLE_TABS[user?.role] || ROLE_TABS.Driver;

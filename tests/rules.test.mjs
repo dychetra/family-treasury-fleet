@@ -135,11 +135,14 @@ test('server refuses an entry with zero amount or a bad currency', async () => {
 });
 
 // ---------- Co-Admin ----------
-test('co-admin: sees the ledger but not investments; cannot manage people or settings', async () => {
+test('co-admin: sees the ledger and investments; cannot manage people or settings', async () => {
   const db = coadmin();
   await assertSucceeds(getDocs(collection(db, H, 'transactions')));
   await assertSucceeds(getDocs(collection(db, H, 'insurances')));
-  await assertFails(getDocs(collection(db, H, 'investments')));
+  await assertSucceeds(getDocs(collection(db, H, 'investments')));                 // Co-Admin sees investments
+  await assertSucceeds(setDoc(doc(db, H, 'investments/k1'), { name: 'TD', principalUSD: 500 })); // and may add / edit
+  await assertSucceeds(deleteDoc(doc(db, H, 'investments/k1')));
+  await assertFails(getDocs(collection(db, H, 'loans')));                         // loans stay Admin-only
   await assertFails(updateDoc(doc(db, H, 'members/drv'), { role: 'Admin' }));
   await assertFails(updateDoc(doc(db, H, 'members/kam'), { role: 'Admin' })); // cannot promote herself
   await assertFails(updateDoc(doc(db, H), { fxRate: 1 }));

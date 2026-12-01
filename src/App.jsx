@@ -345,7 +345,7 @@ function Main(props) {
           {canManage && <BudgetAlertStrip alerts={alerts} formatMoney={formatMoney} onOpen={openBudgets} />}
           {canManage && <GoalsStrip goals={data.goals} formatMoney={formatMoney} today={todayLocal()} onOpen={() => setTab('goals')} GoalBar={GoalBar} />}
           <ServiceGrid nav={nav} go={setTab} />
-          {isAdmin ? (
+          {canManage ? (
             <Card label={t('Investments')} value={formatMoney(totalPortfolio)} sub={t('{n} holdings', { n: data.investments.length })} />
           ) : isDriver ? (
             <Card label={t('Assigned vehicle')} value={currentUser.vehiclePlate || '—'} sub={myCar ? myCar.model : t('Not in Fleet list')} />
@@ -415,7 +415,7 @@ function Main(props) {
           />
         )}
 
-        {tab === 'investments' && isAdmin && (
+        {tab === 'investments' && canManage && (
           <RecordList
             title="Investments & Reserves" icon={TrendingUp} formatMoney={formatMoney} canEdit
             rows={[...data.investments].sort((a, b) => String(a.maturity || '9999').localeCompare(String(b.maturity || '9999')))}

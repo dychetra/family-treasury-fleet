@@ -229,8 +229,9 @@ export function useHousehold(member) {
     if (isManager) listen('savings goals', col('goals'), put('goals'));
     if (isManager) listen('scan accuracy', col('scanChecks'), put('scanChecks'));
     if (isManager) listen('change history', query(col('changes'), orderBy('atMs', 'desc'), limit(300)), put('changes'));
+    // Investments: Admin and Co-Admin (view and edit).
+    if (isManager) listen('investments', col('investments'), put('investments'));
     if (isAdmin) {
-      listen('investments', col('investments'), put('investments'));
       listen('loans', col('loans'), put('loans'));
       listen('join requests', col('joinRequests'), put('joinRequests'));
       listen('problem log', query(col('problems'), orderBy('at', 'desc'), limit(50)), put('problems'));
