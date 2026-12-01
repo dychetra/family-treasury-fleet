@@ -34,7 +34,20 @@ import { investmentTotals, maturityFigures, interestIncome, readyToRecord, nextT
 import { AccountsPanel, BudgetPanel, MonthClosePanel, RecurringPanel, SpendingTab } from './screens/Spending.jsx';
 // Tabs that are opened less often are loaded only when first opened, so
 // the app starts faster. (Income & Spending, the first screen, loads at once.)
-const pick = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })));
+// Screens load on demand. After a new version is published, a phone that
+// still shows the old page asks for screen files that no longer exist; then
+// reload once (at most every 30 seconds) to get the new version, instead of
+// showing an error.
+const loadOrReload = (load) => load().catch((err) => {
+  const last = Number(sessionStorage.getItem('family_1354_reloaded_at')) || 0;
+  if (Date.now() - last > 30000) {
+    sessionStorage.setItem('family_1354_reloaded_at', String(Date.now()));
+    window.location.reload();
+    return new Promise(() => {}); // wait for the reload
+  }
+  throw err;
+});
+const pick = (load, name) => lazy(() => loadOrReload(load).then((m) => ({ default: m[name] })));
 const loadHistory = () => import('./screens/History.jsx');
 const HistoryTab = pick(loadHistory, 'HistoryTab');
 const ChangeHistory = pick(loadHistory, 'ChangeHistory');

@@ -952,7 +952,13 @@ const KM = {
   'Deposit matures': 'ប្រាក់បញ្ញើដល់កាលកំណត់',
   '{name} has matured — record its interest income.': '{name} ដល់កាលកំណត់ហើយ — សូមកត់ត្រាចំណូលការប្រាក់។',
   '{name} renews': '{name} បន្តថ្មី',
-  '{name} matures': '{name} ដល់កាលកំណត់'
+  '{name} matures': '{name} ដល់កាលកំណត់',
+  // Entry form: why it did not save
+  'Please write a description (what it was for).': 'សូមសរសេរការពិពណ៌នា (សម្រាប់អ្វី)។',
+  'Please enter an amount above zero.': 'សូមបញ្ចូលចំនួនទឹកប្រាក់ធំជាងសូន្យ។',
+  'Please choose a date.': 'សូមជ្រើសរើសកាលបរិច្ឆេទ។',
+  'Please choose who receives it.': 'សូមជ្រើសរើសអ្នកទទួល។',
+  'Choose two different accounts.': 'សូមជ្រើសរើសគណនីពីរផ្សេងគ្នា។'
 };
 
 // Used by the check script (scripts/check-i18n.mjs) to find missing lines.

@@ -4,7 +4,7 @@
 // icons). Family data is NOT stored here — Firestore keeps its own offline
 // copy and syncs it. Change VERSION to force phones to refresh the files.
 // =====================================================================
-const VERSION = 'ftf-v5';
+const VERSION = 'ftf-v6';
 const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 
 // Install: save the basic app files AND the built script/style files the
@@ -62,8 +62,12 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/assets/')) {
     event.respondWith(
       caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-        const copy = res.clone();
-        caches.open(VERSION).then((c) => c.put(req, copy));
+        // Keep only real script / style files: a file from an older version
+        // that no longer exists comes back as the web page — never store that.
+        if (res.ok && !(res.headers.get('content-type') || '').includes('text/html')) {
+          const copy = res.clone();
+          caches.open(VERSION).then((c) => c.put(req, copy));
+        }
         return res;
       }))
     );

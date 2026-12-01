@@ -368,6 +368,19 @@ test('Investments: a matured auto-renew deposit records its interest income and 
   await expect(page.getByRole('button', { name: /Record interest income/ })).toHaveCount(0);
 });
 
+test('Entry form says why it did not save (no silent "cannot store")', async ({ page }) => {
+  await signIn(page, 'drv');
+  await nav(page, 'Ledger');
+  await page.locator('form').getByRole('button', { name: 'Float received', exact: true }).click();
+  await page.getByPlaceholder('Amount').fill('25');
+  await page.locator('form').getByRole('button', { name: 'Save', exact: true }).click(); // no description
+  await expect(page.getByText('Please write a description (what it was for).')).toBeVisible();
+  await page.getByPlaceholder('Description (e.g. EV charge)').fill('E2E cash from mum');
+  await page.getByPlaceholder('Amount').fill('0');
+  await page.locator('form').getByRole('button', { name: 'Save', exact: true }).click(); // zero amount
+  await expect(page.getByText('Please enter an amount above zero.')).toBeVisible();
+});
+
 // Runs last: it removes data.
 test('Start fresh (Admin): locked until backup + DELETE; removes the ticked lists with history lines', async ({ page }) => {
   await signIn(page, 'owner');
