@@ -933,7 +933,26 @@ const KM = {
   'Birthdays': 'ថ្ងៃកំណើត',
   'ID cards and passports': 'អត្តសញ្ញាណប័ណ្ណ និងលិខិតឆ្លងដែន',
   'Document vault': 'ឃ្លាំងឯកសារ',
-  'Trips': 'ដំណើរកម្សាន្ត'
+  'Trips': 'ដំណើរកម្សាន្ត',
+  // Investments: interest income, reminders, record interest
+  '7': '7',
+  '14': '14',
+  '30': '30',
+  '60': '60',
+  '{n} days before': 'មុន {n} ថ្ងៃ',
+  'Record {amount} interest income for {name} on {date}?': 'កត់ត្រាចំណូលការប្រាក់ {amount} សម្រាប់ {name} នៅថ្ងៃ {date}?',
+  'It then renews: {amount} from {from} to {to}.': 'បន្ទាប់មកបន្តថ្មី៖ {amount} ពី {from} ដល់ {to}។',
+  'Interest {gross} − tax {tax} = income {income}': 'ការប្រាក់ {gross} − ពន្ធ {tax} = ចំណូល {income}',
+  '{due} at maturity': '{due} នៅកាលកំណត់',
+  'Matures soon — reminder is on.': 'ជិតដល់កាលកំណត់ — ការរំលឹកបានបើក។',
+  'Interest for this term recorded.': 'បានកត់ត្រាការប្រាក់សម្រាប់អាណត្តិនេះហើយ។',
+  'Record interest income {amount}': 'កត់ត្រាចំណូលការប្រាក់ {amount}',
+  'and renew': 'និងបន្តថ្មី',
+  'Remind me': 'រំលឹកខ្ញុំ',
+  'Deposit matures': 'ប្រាក់បញ្ញើដល់កាលកំណត់',
+  '{name} has matured — record its interest income.': '{name} ដល់កាលកំណត់ហើយ — សូមកត់ត្រាចំណូលការប្រាក់។',
+  '{name} renews': '{name} បន្តថ្មី',
+  '{name} matures': '{name} ដល់កាលកំណត់'
 };
 
 // Used by the check script (scripts/check-i18n.mjs) to find missing lines.

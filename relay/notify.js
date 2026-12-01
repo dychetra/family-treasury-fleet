@@ -26,7 +26,7 @@ export const TEXT = {
 
 // One Google pass is good for an hour; keep it for 50 minutes.
 let pass = { token: '', until: 0 };
-async function fcmPass(env, fetchFn, now) {
+export async function fcmPass(env, fetchFn, now) {
   if (pass.token && now < pass.until) return pass.token;
   const token = await accessToken(JSON.parse(env.FCM_SERVICE_ACCOUNT), fetchFn, now, FCM_SCOPE);
   pass = { token, until: now + 50 * 60 * 1000 };
