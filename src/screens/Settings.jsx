@@ -3,7 +3,7 @@
 // (Moved out of App.jsx unchanged; see App.jsx for how the screens fit.)
 // =====================================================================
 import React, { useState, useEffect } from 'react';
-import { Settings, Download, Upload, AlertTriangle } from 'lucide-react';
+import { Settings, Download, Upload, AlertTriangle, Eraser } from 'lucide-react';
 import { actions } from '../lib/sync.js';
 import { todayLocal, fmtDate, importState, STORAGE_KEY } from '../lib/data.js';
 import { t, roleName } from '../lib/i18n.js';
@@ -25,6 +25,7 @@ export function SettingsTab({ data, formatMoney, currentUser }) {
   const [incoming, setIncoming] = useState(null); // data waiting to be imported
   const [map, setMap] = useState({}); // old user id -> member id
   const [busy, setBusy] = useState(false);
+  const [backedUp, setBackedUp] = useState(false); // a backup was downloaded on this visit
   const hasOldPhoneData = OLD_KEYS.slice(0, 2).some((k) => localStorage.getItem(k));
 
   const saveSettings = (e) => {
@@ -39,13 +40,15 @@ export function SettingsTab({ data, formatMoney, currentUser }) {
     const strip = (rows) => rows.map(({ _pending, ...r }) => r);
     const out = { exportedAt: new Date().toISOString(), fxRate: data.fxRate, openingBalanceUSD: data.openingBalanceUSD, openingByMember: data.openingByMember || {},
       monthlyIncomeUSD: data.monthlyIncomeUSD, budgets: data.budgets, users: strip(data.users) };
-    for (const k of ['transactions', 'vehicles', 'insurances', 'investments', 'properties', 'trips', 'vaultItems', 'plans', 'birthdays', 'idDocs', 'recurring', 'accounts', 'loans']) out[k] = strip(data[k] || []);
+    for (const k of ['transactions', 'vehicles', 'insurances', 'investments', 'properties', 'trips', 'vaultItems', 'plans', 'birthdays', 'idDocs', 'recurring', 'accounts', 'loans',
+      'shopping', 'favorites', 'goals', 'scanChecks', 'problems']) out[k] = strip(data[k] || []);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }));
     a.download = 'family-treasury-backup-' + todayLocal() + '.json';
     a.click();
     URL.revokeObjectURL(a.href);
     actions.updateSettings({ lastBackup: todayLocal() }); // stops this month's reminder on every phone
+    setBackedUp(true);
     setMsg(t('Backup downloaded. Keep it private — it contains all your figures.'));
   };
 
@@ -159,6 +162,7 @@ export function SettingsTab({ data, formatMoney, currentUser }) {
         )}
         {msg && <Notice text={msg} onClose={() => setMsg('')} />}
       </div>
+      <StartFreshCard data={data} currentUser={currentUser} backedUp={backedUp} onBackup={backup} />
     </div>
   );
 }
@@ -190,6 +194,89 @@ function ProblemsCard({ list }) {
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+// =====================================================================
+// Start fresh (Admin): remove test or old data, list by list. Kept always:
+// people and roles, settings, closed months and the change history (which
+// nobody can erase — it records who removed what). Steps: tick the lists,
+// download a backup (required), type DELETE, then remove.
+// =====================================================================
+const FRESH_LISTS = [
+  ['transactions', 'Entries (income, spending, transfers) and their receipt photos'],
+  ['shopping', 'To buy list (and its photos)'],
+  ['favorites', 'Buy again (usual items)'],
+  ['scanChecks', 'Receipt reading accuracy record'],
+  ['problems', 'Problems on family phones'],
+  ['plans', 'Day plans'],
+  ['goals', 'Savings goals'],
+  ['recurring', 'Recurring payments'],
+  ['accounts', 'Bank and cash accounts'],
+  ['birthdays', 'Birthdays'],
+  ['idDocs', 'ID cards and passports'],
+  ['vaultItems', 'Document vault'],
+  ['vehicles', 'Vehicles'],
+  ['insurances', 'Insurance'],
+  ['properties', 'Property'],
+  ['trips', 'Trips'],
+  ['investments', 'Investments'],
+  ['loans', 'Loans']
+];
+
+function StartFreshCard({ data, currentUser, backedUp, onBackup }) {
+  const present = FRESH_LISTS.filter(([k]) => (data[k] || []).length > 0);
+  const [ticked, setTicked] = useState(() => Object.fromEntries(present.map(([k]) => [k, true])));
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+  const chosen = present.filter(([k]) => ticked[k]);
+  const total = chosen.reduce((n, [k]) => n + (data[k] || []).length, 0);
+  const ready = backedUp && typed.trim().toUpperCase() === 'DELETE' && total > 0 && !busy;
+
+  const run = async () => {
+    if (!ready) return;
+    setBusy(true);
+    const lists = Object.fromEntries(chosen.map(([k]) => [k, data[k] || []]));
+    const out = await actions.clearLists(lists, currentUser, data.lockedMonths || {});
+    setResult(out); setTyped(''); setBusy(false);
+  };
+
+  return (
+    <div className="lg:col-span-2 bg-slate-900 border border-rose-500/30 rounded-2xl p-4 space-y-3">
+      <h2 className="font-semibold text-base flex items-center gap-2"><Eraser className="w-4 h-4 text-rose-300" /> {t('Start fresh — remove test data')}</h2>
+      <p className="text-xs text-slate-400">{t('Removes everything in the lists you tick, for the whole family. People, roles, settings and closed months stay. The change history stays too and records what was removed. This cannot be undone — only a backup file can bring it back.')}</p>
+      {present.length === 0 ? <p className="text-xs text-emerald-300">✓ {t('Nothing to remove.')}</p> : (
+        <>
+          <div className="grid sm:grid-cols-2 gap-1.5">
+            {present.map(([k, label]) => (
+              <label key={k} className="flex items-center gap-2 text-xs bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5">
+                <input type="checkbox" checked={!!ticked[k]} onChange={(e) => setTicked({ ...ticked, [k]: e.target.checked })} />
+                <span className="flex-1">{t(label)}</span>
+                <span className="text-slate-500">{(data[k] || []).length}</span>
+              </label>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={onBackup} className={'text-xs px-3 py-2 rounded-lg font-semibold ' + (backedUp ? 'bg-slate-800 text-emerald-300' : 'bg-sky-500 text-slate-950')}>
+              {backedUp ? '✓ ' + t('Backup downloaded') : t('1. Download backup first')}
+            </button>
+            <input className={input + ' !w-40'} placeholder={t('2. Type DELETE')} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
+            <button type="button" disabled={!ready} onClick={run}
+              className={'text-xs px-3 py-2 rounded-lg font-semibold ' + (ready ? 'bg-rose-500 text-white' : 'bg-slate-800 text-slate-500')}>
+              {busy ? t('Removing…') : t('3. Remove {n} records', { n: total })}
+            </button>
+          </div>
+        </>
+      )}
+      {result && (
+        <p className="text-xs text-slate-300">
+          {t('Removed {n} records.', { n: result.removed })}
+          {result.keptLocked ? ' ' + t('{n} entries in closed months were kept — reopen those months first to remove them.', { n: result.keptLocked }) : ''}
+          {result.failed ? ' ' + t('{n} could not be removed (see the message above).', { n: result.failed }) : ''}
+        </p>
+      )}
     </div>
   );
 }
