@@ -32,7 +32,7 @@ const TOPICS = [
     'More → auto sign-out (or the fingerprint lock) protects a phone others may pick up.']],
   [Users, 'Who sees what', [
     'Admin: everything, including people, settings, investments and net worth.',
-    'Co-Admin: the family money, budgets and plans — not people, settings or investments.',
+    'Co-Admin: the family money, budgets, plans and investments — not people or settings.',
     'Kid: only their own entries, floats and car, plus family plans and the to-buy list.']],
   [CloudOff, 'No signal?', [
     'Keep working: entries are kept on the phone and upload when the signal returns.',

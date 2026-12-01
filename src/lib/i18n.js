@@ -883,7 +883,7 @@ const KM = {
   'More → auto sign-out (or the fingerprint lock) protects a phone others may pick up.': 'ច្រើនទៀត → ចាកចេញស្វ័យប្រវត្តិ (ឬសោស្នាមម្រាមដៃ) ការពារទូរស័ព្ទដែលអ្នកផ្សេងអាចយកប្រើ។',
   'Who sees what': 'អ្នកណាឃើញអ្វី',
   'Admin: everything, including people, settings, investments and net worth.': 'អ្នកគ្រប់គ្រង៖ ឃើញទាំងអស់ រួមទាំងមនុស្ស ការកំណត់ ការវិនិយោគ និងទ្រព្យសុទ្ធ។',
-  'Co-Admin: the family money, budgets and plans — not people, settings or investments.': 'អ្នកគ្រប់គ្រងរង៖ ឃើញលុយគ្រួសារ ថវិកា និងផែនការ — មិនឃើញមនុស្ស ការកំណត់ ឬការវិនិយោគទេ។',
+  'Co-Admin: the family money, budgets, plans and investments — not people or settings.': 'អ្នកគ្រប់គ្រងរង៖ ឃើញលុយគ្រួសារ ថវិកា ផែនការ និងការវិនិយោគ — មិនឃើញមនុស្ស ឬការកំណត់ទេ។',
   'Kid: only their own entries, floats and car, plus family plans and the to-buy list.': 'កូន៖ ឃើញតែកំណត់ត្រា ប្រាក់បម្រុង និងឡានរបស់ខ្លួន ព្រមទាំងផែនការគ្រួសារ និងបញ្ជីរបស់ត្រូវទិញ។',
   'No signal?': 'គ្មានសេវា?',
   'Keep working: entries are kept on the phone and upload when the signal returns.': 'បន្តប្រើបាន៖ កំណត់ត្រារក្សាទុកនៅលើទូរស័ព្ទ ហើយបញ្ជូនពេលមានសេវាវិញ។',

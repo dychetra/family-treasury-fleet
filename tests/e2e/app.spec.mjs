@@ -137,6 +137,7 @@ test('Co-Admin: family view, no Users & Roles', async ({ page }) => {
   await expect(page.getByText('Cash by person')).toBeVisible();
   await expect(page.locator('section').getByRole('button', { name: 'Users & Roles', exact: true })).toHaveCount(0);
   await expect(page.locator('section').getByRole('button', { name: 'Savings goals', exact: true })).toHaveCount(1);
+  await expect(page.locator('section').getByRole('button', { name: 'Investments', exact: true })).toHaveCount(1); // Co-Admin sees investments
 });
 
 test('Fingerprint lock: locks, wrong finger stays locked, right finger opens', async ({ page }) => {
