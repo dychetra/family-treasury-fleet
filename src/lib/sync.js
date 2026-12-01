@@ -393,6 +393,42 @@ export const actions = {
   addGoalEntry(goalId, entry) {
     fire(updateDoc(docIn('goals', goalId), { entries: arrayUnion(entry), updatedAt: serverTimestamp() }));
   },
+  // Admin "Start fresh": remove every record in the chosen lists.
+  // lists = { transactions: [...rows], shopping: [...], ... } (rows as loaded).
+  // Entries are removed the same way as one by one: each with its receipt
+  // photo and a "deleted" line in the change history (the server insists);
+  // entries in a closed month are kept (the server refuses them) and counted.
+  // To-buy items take their photo with them. Waits for the server and
+  // returns { removed, keptLocked, failed }.
+  async clearLists(lists, user, lockedMonths = {}) {
+    const out = { removed: 0, keptLocked: 0, failed: 0 };
+    const ops = [];                     // one op = the writes for one record
+    for (const [name, rows] of Object.entries(lists)) {
+      for (const r of rows || []) {
+        if (!r?.id) continue;
+        if (name === 'transactions') {
+          if (lockedMonths[String(r.date || '').slice(0, 7)]) { out.keptLocked++; continue; }
+          ops.push((b) => {
+            b.delete(docIn('transactions', r.id));
+            if (r.hasReceipt) b.delete(docIn('receipts', r.id));
+            logChange(b, user, 'delete', r.id, r, null);
+          });
+        } else if (name === 'shopping') {
+          ops.push((b) => { b.delete(docIn('shopping', r.id)); if (r.hasPhoto) b.delete(docIn('shoppingPhotos', r.id)); });
+        } else {
+          ops.push((b) => b.delete(docIn(name, r.id)));
+        }
+      }
+    }
+    // At most 150 records (≤ 450 writes) per batch, one batch after another.
+    for (let i = 0; i < ops.length; i += 150) {
+      const part = ops.slice(i, i + 150);
+      const b = writeBatch(db);
+      part.forEach((op) => op(b));
+      try { await b.commit(); out.removed += part.length; } catch (e) { out.failed += part.length; reportError(explain(e)); }
+    }
+    return out;
+  },
   // Admin: clear the problem log (the entries shown).
   clearProblems(list) {
     const b = writeBatch(db);

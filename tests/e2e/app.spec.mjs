@@ -339,3 +339,33 @@ test('Driver: "Float received" (cash received) is saved', async ({ page }) => {
     .some((d) => d.fields.note?.stringValue === 'E2E cash received'), { timeout: 15000 }).toBe(true);
   expect(errors.filter((e) => /permission|Not allowed/i.test(e))).toEqual([]);
 });
+
+// Runs last: it removes data.
+test('Start fresh (Admin): locked until backup + DELETE; removes the ticked lists with history lines', async ({ page }) => {
+  await signIn(page, 'owner');
+  await page.locator('section').getByRole('button', { name: 'Settings & Backup', exact: true }).click();
+  const card = page.locator('div', { has: page.getByRole('heading', { name: 'Start fresh — remove test data' }) }).last();
+  await expect(card).toBeVisible();
+  // keep everything except the entries and the to-buy list
+  for (const box of await card.getByRole('checkbox').all()) await box.uncheck();
+  await card.getByRole('checkbox', { name: /^Entries/ }).check();
+  await card.getByRole('checkbox', { name: /^To buy list/ }).check();
+  const remove = card.getByRole('button', { name: /^3\. Remove \d+ records$/ });
+  await expect(remove).toBeDisabled();                          // no backup yet
+  await card.getByPlaceholder('2. Type DELETE').fill('DELETE');
+  await expect(remove).toBeDisabled();                          // still no backup
+  const dl = page.waitForEvent('download');
+  await card.getByRole('button', { name: '1. Download backup first' }).click();
+  await dl;
+  await expect(remove).toBeEnabled();
+  await remove.click();
+  await expect(card.getByText(/^Removed \d+ records\./)).toBeVisible({ timeout: 20000 });
+  // the server copy: no entries, no to-buy items; each removed entry has its history line
+  const docs = async (path) => (await get(path)).documents || [];
+  await expect.poll(async () => (await docs('households/main/transactions?pageSize=100')).length, { timeout: 15000 }).toBe(0);
+  expect((await docs('households/main/shopping?pageSize=100')).length).toBe(0);
+  const changes = await docs('households/main/changes?pageSize=300');
+  expect(changes.some((d) => d.name.split('/').pop().startsWith('del-'))).toBe(true);
+  // the people are still there
+  expect((await docs('households/main/members?pageSize=20')).length).toBeGreaterThan(0);
+});

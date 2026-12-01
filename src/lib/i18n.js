@@ -909,7 +909,31 @@ const KM = {
   'Could not turn on notifications: {msg}': 'មិនអាចបើកការជូនដំណឹងបានទេ៖ {msg}',
   // To buy for myself
   'For: me': 'សម្រាប់៖ ខ្ញុំ',
-  'for me': 'សម្រាប់ខ្ញុំ'
+  'for me': 'សម្រាប់ខ្ញុំ',
+  // Start fresh (Settings, Admin)
+  'Start fresh — remove test data': 'ចាប់ផ្តើមថ្មី — លុបទិន្នន័យសាកល្បង',
+  'Removes everything in the lists you tick, for the whole family. People, roles, settings and closed months stay. The change history stays too and records what was removed. This cannot be undone — only a backup file can bring it back.': 'លុបទាំងអស់ក្នុងបញ្ជីដែលអ្នកធីក សម្រាប់គ្រួសារទាំងមូល។ មនុស្ស តួនាទី ការកំណត់ និងខែដែលបានបិទ នៅដដែល។ ប្រវត្តិការផ្លាស់ប្តូរក៏នៅដដែល ហើយកត់ត្រាអ្វីដែលបានលុប។ មិនអាចត្រឡប់វិញបានទេ — មានតែឯកសារបម្រុងទុកទេ ដែលអាចយកមកវិញបាន។',
+  'Nothing to remove.': 'គ្មានអ្វីត្រូវលុបទេ។',
+  'Backup downloaded': 'បានទាញយកឯកសារបម្រុងទុក',
+  '1. Download backup first': '១. ទាញយកឯកសារបម្រុងទុកជាមុន',
+  '2. Type DELETE': '២. វាយ DELETE',
+  'Removing…': 'កំពុងលុប…',
+  '3. Remove {n} records': '៣. លុប {n} កំណត់ត្រា',
+  'Removed {n} records.': 'បានលុប {n} កំណត់ត្រា។',
+  '{n} entries in closed months were kept — reopen those months first to remove them.': 'កំណត់ត្រា {n} ក្នុងខែដែលបានបិទ ត្រូវបានរក្សាទុក — សូមបើកខែទាំងនោះវិញជាមុន ដើម្បីលុប។',
+  '{n} could not be removed (see the message above).': '{n} មិនអាចលុបបានទេ (មើលសារខាងលើ)។',
+  'Entries (income, spending, transfers) and their receipt photos': 'កំណត់ត្រា (ចំណូល ចំណាយ ផ្ទេរ) និងរូបវិក្កយបត្រ',
+  'To buy list (and its photos)': 'បញ្ជីត្រូវទិញ (និងរូបភាព)',
+  'Buy again (usual items)': 'ទិញម្តងទៀត (របស់ធម្មតា)',
+  'Receipt reading accuracy record': 'កំណត់ត្រាភាពត្រឹមត្រូវនៃការអានវិក្កយបត្រ',
+  'Problems on family phones': 'បញ្ហាលើទូរស័ព្ទគ្រួសារ',
+  'Day plans': 'ផែនការប្រចាំថ្ងៃ',
+  'Recurring payments': 'ការបង់ប្រាក់ប្រចាំ',
+  'Bank and cash accounts': 'គណនីធនាគារ និងសាច់ប្រាក់',
+  'Birthdays': 'ថ្ងៃកំណើត',
+  'ID cards and passports': 'អត្តសញ្ញាណប័ណ្ណ និងលិខិតឆ្លងដែន',
+  'Document vault': 'ឃ្លាំងឯកសារ',
+  'Trips': 'ដំណើរកម្សាន្ត'
 };
 
 // Used by the check script (scripts/check-i18n.mjs) to find missing lines.
