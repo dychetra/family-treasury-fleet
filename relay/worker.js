@@ -209,6 +209,8 @@ export async function handle(request, env, fetchFn = fetch) {
       console.log('notify error', String(e?.message || e).slice(0, 200));
       return { status: 502, body: { error: 'could not notify' } };
     });
+    // one line per notification for 'wrangler tail': what kind, how many phones, result (no names)
+    console.log('notify', body.kind, 'ring ' + (body.n || 1), 'status ' + out.status, JSON.stringify(out.body).slice(0, 120));
     return json(out.body, out.status, cors);
   }
 
