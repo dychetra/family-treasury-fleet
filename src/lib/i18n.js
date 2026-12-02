@@ -1014,7 +1014,8 @@ const KM = {
   'No one else in the family yet.': 'មិនទាន់មានសមាជិកគ្រួសារផ្សេងទៀតទេ។',
   // Update bar
   'New version ready': 'មានកំណែថ្មីរួចរាល់',
-  'Update': 'ធ្វើបច្ចុប្បន្នភាព'
+  'Update': 'ធ្វើបច្ចុប្បន្នភាព',
+  'Tap for sound and video': 'ចុចដើម្បីបើកសំឡេង និងវីដេអូ'
 };
 
 // Used by the check script (scripts/check-i18n.mjs) to find missing lines.

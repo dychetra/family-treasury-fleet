@@ -30,7 +30,9 @@ import { GoalBar, GoalsTab } from './screens/Goals.jsx';
 import { LockScreen } from './ui/Lock.jsx';
 import { useFingerprint, lockNow } from './lib/fingerprint.js';
 import { refreshPush } from './lib/push.js';
-import { useAskedChime } from './lib/chime.js';
+import { useAskedChime, unlockAudio } from './lib/chime.js';
+// the ring and chimes can be heard after the first tap (phones keep web apps silent until then)
+unlockAudio();
 import { useUpdateReady, updateNow } from './lib/update.js';
 import { CallLayer } from './ui/CallLayer.jsx';
 import { CallFamily } from './screens/CallFamily.jsx';

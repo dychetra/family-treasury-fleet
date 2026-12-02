@@ -12,16 +12,30 @@ import { telHref } from '../lib/phone.js';
 import { useCalls, watchIncoming, acceptCall, declineCall, hangUp, toggleMute, toggleCamera, callClock } from '../lib/calls.js';
 
 // A <video> showing a live stream (the browser needs it set in code).
-function Live({ stream, mirror, muted, className }) {
+// Phones may refuse to start sound/picture on their own: then onBlocked() and
+// the screen shows a "Tap for sound and video" button (which plays them).
+const players = new Set();
+export const playAll = () => players.forEach((el) => el.play?.().catch(() => {}));
+function usePlayer(stream, onBlocked) {
   const ref = useRef(null);
-  useEffect(() => { if (ref.current && stream && ref.current.srcObject !== stream) ref.current.srcObject = stream; }, [stream]);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !stream) return;
+    if (el.srcObject !== stream) el.srcObject = stream;
+    players.add(el);
+    el.play?.().catch(() => onBlocked?.());
+    return () => players.delete(el);
+  }, [stream]);
+  return ref;
+}
+function Live({ stream, mirror, muted, className, onBlocked }) {
+  const ref = usePlayer(stream, muted ? null : onBlocked);
   return <video ref={ref} autoPlay playsInline muted={muted} className={className + (mirror ? ' -scale-x-100' : '')} />;
 }
 // For voice calls: play the other person's sound.
-function LiveAudio({ stream }) {
-  const ref = useRef(null);
-  useEffect(() => { if (ref.current && stream) { ref.current.srcObject = stream; ref.current.play?.().catch(() => {}); } }, [stream]);
-  return <audio ref={ref} autoPlay />;
+function LiveAudio({ stream, onBlocked }) {
+  const ref = usePlayer(stream, onBlocked);
+  return <audio ref={ref} autoPlay playsInline />;
 }
 
 const Big = ({ name }) => (
@@ -39,6 +53,7 @@ const ERRORS = {
 export function CallLayer({ currentUser, users }) {
   const s = useCalls();
   const [, tick] = useState(0);
+  const [blocked, setBlocked] = useState(false); // the phone would not start sound / picture
   useEffect(() => watchIncoming(currentUser), [currentUser?.id]);
   // the call timer
   useEffect(() => {
@@ -90,8 +105,12 @@ export function CallLayer({ currentUser, users }) {
   const phone = phoneOf(c.other.id);
   return (
     <div className="fixed inset-0 z-[60] bg-slate-950 flex flex-col" role="dialog" aria-label={t('Call')}>
-      {c.video && s.remote ? <Live stream={s.remote} className="absolute inset-0 w-full h-full object-cover" /> : null}
-      {!c.video && s.remote ? <LiveAudio stream={s.remote} /> : null}
+      {c.video && s.remote ? <Live stream={s.remote} onBlocked={() => setBlocked(true)} className="absolute inset-0 w-full h-full object-cover" /> : null}
+      {!c.video && s.remote ? <LiveAudio stream={s.remote} onBlocked={() => setBlocked(true)} /> : null}
+      {blocked && c.status !== 'ended' && (
+        <button type="button" onClick={() => { playAll(); setBlocked(false); }}
+          className="absolute inset-x-6 top-1/3 z-10 bg-emerald-500 text-slate-950 font-semibold rounded-2xl py-4 text-base shadow-lg">{t('Tap for sound and video')}</button>
+      )}
       <div className="relative flex-1 flex flex-col items-center justify-center gap-3 p-6">
         {!(c.video && c.status === 'connected') && <Big name={c.other.name} />}
         <p className="text-2xl font-semibold drop-shadow">{c.other.name}</p>

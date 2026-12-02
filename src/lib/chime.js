@@ -17,6 +17,23 @@ export function newlyAskedOfMe(seenIds, list, meId) {
 
 // Two soft notes (no sound file to download).
 let ctx = null;
+// Phones (iPhone above all) keep a web app silent until the person has
+// tapped it once. On the first tap anywhere, open the sound and play a
+// silent moment, so the ring and chimes can be heard later.
+export function unlockAudio() {
+  const go = () => {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      ctx = ctx || new Ctx();
+      ctx.resume?.();
+      const b = ctx.createBuffer(1, 1, 22050), src = ctx.createBufferSource();
+      src.buffer = b; src.connect(ctx.destination); src.start(0);
+    } catch { /* no sound on this phone */ }
+    ['pointerdown', 'touchend', 'keydown'].forEach((e) => window.removeEventListener(e, go, true));
+  };
+  ['pointerdown', 'touchend', 'keydown'].forEach((e) => window.addEventListener(e, go, true));
+}
 export function playChime() {
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext;
