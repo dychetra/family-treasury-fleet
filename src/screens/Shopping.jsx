@@ -13,8 +13,8 @@
 // items already written in the description.
 // =====================================================================
 import React, { useEffect, useState } from 'react';
-import { ShoppingCart, Plus, Trash2, Check, Camera, X, Image as ImageIcon, Star, RotateCcw, ThumbsUp, Phone } from 'lucide-react';
-import { telHref } from '../lib/phone.js';
+import { ShoppingCart, Plus, Trash2, Check, Camera, X, Image as ImageIcon, Star, RotateCcw, ThumbsUp, Phone, Video } from 'lucide-react';
+import { startCall } from '../lib/calls.js';
 import { actions, logProblem } from '../lib/sync.js';
 import { t } from '../lib/i18n.js';
 import { smallPhoto } from '../lib/photo.js';
@@ -121,12 +121,11 @@ export function ShoppingTab({ data, currentUser, canManage, onLogSpending }) {
   // The rest of the list, grouped by where to buy.
   const groups = SHOPS.map((s) => [s, rest.filter((x) => (x.shop || 'Other') === s)]).filter(([, rows]) => rows.length);
 
-  // The other person on an item: who asked me, or who I asked. Their phone, if they saved one.
+  // The other person on an item (who asked me, or who I asked): call them in the app.
   const callFor = (x) => {
     const otherId = x.forMemberId === currentUser.id ? x.addedById : x.addedById === currentUser.id ? x.forMemberId : '';
     const other = otherId && otherId !== currentUser.id ? data.users.find((u) => u.id === otherId) : null;
-    const href = telHref(other?.phone);
-    return href ? { href, name: other.name } : null;
+    return other ? { id: other.id, name: other.name } : null;
   };
   const Row = ({ x }) => (
     <li className={'flex items-center gap-3 bg-slate-950 border rounded-xl px-3 py-2.5 ' + (x.forMemberId === currentUser.id ? 'border-yellow-400/50' : 'border-slate-800')}>
@@ -150,7 +149,10 @@ export function ShoppingTab({ data, currentUser, canManage, onLogSpending }) {
         </button>
       )}
       {callFor(x) && (
-        <a href={callFor(x).href} className="text-emerald-300 p-1" title={t('Call {name}', { name: callFor(x).name })} aria-label={t('Call {name}', { name: callFor(x).name })}><Phone className="w-4 h-4" /></a>
+        <>
+          <button type="button" onClick={() => startCall(currentUser, callFor(x), false)} className="text-emerald-300 p-1" title={t('Call {name}', { name: callFor(x).name })} aria-label={t('Call {name}', { name: callFor(x).name })}><Phone className="w-4 h-4" /></button>
+          <button type="button" onClick={() => startCall(currentUser, callFor(x), true)} className="text-sky-300 p-1" title={t('Video call {name}', { name: callFor(x).name })} aria-label={t('Video call {name}', { name: callFor(x).name })}><Video className="w-4 h-4" /></button>
+        </>
       )}
       {x.hasPhoto && <button type="button" onClick={() => setViewing(x)} className="text-sky-400 p-1" title={t('See photo')}><ImageIcon className="w-4 h-4" /></button>}
       {canRemove(x) && <button type="button" onClick={() => actions.deleteShopping(x)} className="text-slate-500 hover:text-rose-400 p-1" title={t('Delete')}><Trash2 className="w-4 h-4" /></button>}

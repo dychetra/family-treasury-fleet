@@ -28,6 +28,8 @@ export const TEXT = {
 export const BACK = {
   'shopping-accepted': { km: { title: '👍 បានទទួលយក', body: (by, item) => `${by} នឹងទិញ៖ ${item}` }, en: { title: '👍 Accepted', body: (by, item) => `${by} will buy: ${item}` } },
   'shopping-done': { km: { title: '✅ បានទិញហើយ', body: (by, item) => `${by} បានទិញ៖ ${item}` }, en: { title: '✅ Bought', body: (by, item) => `${by} bought: ${item}` } },
+  // an in-app call is ringing (what = 'voice call' / 'video call')
+  call: { km: { title: '📞 ការហៅចូល', body: (by, what) => `${by} កំពុងហៅមក (${what === 'video call' ? 'វីដេអូ' : 'សំឡេង'})` }, en: { title: '📞 Incoming call', body: (by, what) => `${by} is calling (${what})` } },
   // the asker thanks whoever bought it (by = '<name> <emoji>')
   'shopping-thanks': { km: { title: '🙏 អរគុណ', body: (by, item) => `${by} អរគុណសម្រាប់៖ ${item}` }, en: { title: '🙏 Thanks', body: (by, item) => `${by} for buying: ${item}` } }
 };
@@ -63,7 +65,8 @@ export async function notifyShopping({ id, uid, idToken, env, fetchFn = fetch, n
 
   const base = env.FIRESTORE_BASE || 'https://firestore.googleapis.com';
   const root = `${base}/v1/projects/${env.FIREBASE_PROJECT}/databases/(default)/documents/households/main`;
-  const item = await readDoc(`${root}/shopping/${id}`, idToken, fetchFn);
+  // a call record, or a to-buy item
+  const item = await readDoc(`${root}/${kind === 'call' ? 'calls' : 'shopping'}/${id}`, idToken, fetchFn);
   if (!item) return { status: 404, body: { error: 'item not found' } };
   // Who is told, and is it real? (checked against the saved item, not the phone's word)
   let to = '', by = '', fresh = false;
@@ -76,6 +79,10 @@ export async function notifyShopping({ id, uid, idToken, env, fetchFn = fetch, n
   } else if (kind === 'shopping-done') {
     to = String(item.addedById || ''); by = item.doneBy;
     fresh = item.forMemberId === uid && item.done === true && item.doneById === uid && now - Number(item.doneAt || 0) < FRESH_MS;
+  } else if (kind === 'call') {
+    // the caller rings the person called, while it is still ringing (1 minute)
+    to = String(item.toId || ''); by = item.fromName;
+    fresh = item.fromId === uid && item.status === 'ringing' && now - Number(item.createdAt || 0) < 60000;
   } else if (kind === 'shopping-thanks') {
     to = String(item.doneById || ''); by = String(item.addedBy || '?').slice(0, 30) + ' ' + (item.thanks === '👍' ? '👍' : '🙏');
     fresh = item.addedById === uid && item.done === true && ['🙏', '👍'].includes(item.thanks) && now - Number(item.thankedAt || 0) < FRESH_MS;
@@ -92,7 +99,7 @@ export async function notifyShopping({ id, uid, idToken, env, fetchFn = fetch, n
 
   const pass = await fcmPass(env, fetchFn, now);
   by = String(by || '?').slice(0, 40);
-  const what = String(item.item || '').slice(0, 80) + (item.qty ? ' · ' + String(item.qty).slice(0, 30) : '');
+  const what = kind === 'call' ? (item.video ? 'video call' : 'voice call') : String(item.item || '').slice(0, 80) + (item.qty ? ' · ' + String(item.qty).slice(0, 30) : '');
   let sent = 0;
   for (const d of devices) {
     const set = kind === 'shopping' ? TEXT : BACK[kind];
@@ -103,8 +110,8 @@ export async function notifyShopping({ id, uid, idToken, env, fetchFn = fetch, n
       headers: { 'content-type': 'application/json', authorization: 'Bearer ' + pass },
       body: JSON.stringify({ message: {
         token: d.token,
-        data: { title: words.title, body: words.body(by, what), go: 'shopping', tag: kind + '-' + id },
-        webpush: { headers: { Urgency: 'high', TTL: '86400' } }
+        data: { title: words.title, body: words.body(by, what), go: kind === 'call' ? 'home' : 'shopping', tag: kind + '-' + id },
+        webpush: { headers: { Urgency: 'high', TTL: kind === 'call' ? '60' : '86400' } }
       } })
     });
     if (res.ok) sent++;

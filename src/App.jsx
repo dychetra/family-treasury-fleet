@@ -31,6 +31,7 @@ import { LockScreen } from './ui/Lock.jsx';
 import { useFingerprint, lockNow } from './lib/fingerprint.js';
 import { refreshPush } from './lib/push.js';
 import { useAskedChime } from './lib/chime.js';
+import { CallLayer } from './ui/CallLayer.jsx';
 import { investmentTotals, maturityFigures, interestIncome, readyToRecord, nextTerm, daysToMaturity, remindNow, interestRecorded } from './lib/investments.js';
 import { AccountsPanel, BudgetPanel, MonthClosePanel, RecurringPanel, SpendingTab } from './screens/Spending.jsx';
 // Tabs that are opened less often are loaded only when first opened, so
@@ -289,6 +290,8 @@ function Main(props) {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 pb-28">
       <OpenAlert data={data} currentUser={currentUser} onGo={setTab} />
+      {/* in-app voice / video calls: ringing and call screens (lib/calls.js) */}
+      <CallLayer currentUser={currentUser} users={data.users} />
       {/* ---------- header: greeting on Home, back arrow + title elsewhere ---------- */}
       <header className="sticky top-0 z-30 bg-slate-950/90 backdrop-blur border-b border-slate-900">
         <div className={(tab === 'home' || tab === 'more' ? 'max-w-3xl' : 'max-w-6xl') + ' mx-auto px-4 py-3 flex items-center justify-between gap-3'}>

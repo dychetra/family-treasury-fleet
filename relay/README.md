@@ -76,6 +76,22 @@ How it stays safe: the sender's phone calls the relay's `/notify` with the item'
 
 Without these, nothing changes: the person still sees the item at the top of their list, on Home and in the reminder pop-up.
 
+### Voice and video calls in the app
+
+From the to-buy list, 📞 starts a voice call and 🎥 a video call with the other person on the item. The person called sees a ringing screen (and, with the app closed, a phone notification "📞 Incoming call"). The voice and picture go phone to phone, encrypted (WebRTC); the database only carries the ringing and the connection details (`calls/<id>`, readable only by the two people on the call).
+
+On mobile data the two phones often cannot reach each other directly; then **Cloudflare's call relay (TURN)** passes the call along. Without it, calls work on most Wi-Fi but may fail on mobile data. To turn it on (Cloudflare dashboard, free up to 1,000 GB a month, then US$0.05 per GB — a family uses a tiny fraction):
+
+1. dash.cloudflare.com → **Realtime** → **TURN Server** → **Create** (name `family-calls`). It shows a **Key ID** and an **API token** (shown once).
+2. In the Terminal panel, in the `relay` folder (each command asks for the value; paste it):
+   ```powershell
+   npx wrangler secret put TURN_KEY_ID
+   ```
+   ```powershell
+   npx wrangler secret put TURN_KEY_API_TOKEN
+   ```
+The relay's `/turn` then hands signed-in family members short-lived (12-hour) passes. If a call still cannot connect, the call screen offers "Call … by phone instead" (the phone number each person saved under More).
+
 ### Deposit maturity notifications (Admin and Co-Admin)
 
 Every morning at 07:00 (Phnom Penh) the relay checks the investments. A deposit is notified on the day chosen in its **Remind me** setting (30 / 14 / 7 / 60 days before), a week before, the day before and on the day — to every Admin and Co-Admin phone that has notifications turned on. The message holds only the deposit's name and the date, never amounts.

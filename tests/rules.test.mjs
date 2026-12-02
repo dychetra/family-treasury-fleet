@@ -10,7 +10,7 @@ import {
   initializeTestEnvironment, assertSucceeds, assertFails
 } from '@firebase/rules-unit-testing';
 import {
-  doc, setDoc, getDoc, getDocs, collection, query, where, updateDoc, deleteDoc, writeBatch
+  doc, setDoc, getDoc, getDocs, collection, query, where, updateDoc, deleteDoc, writeBatch, addDoc
 } from 'firebase/firestore';
 
 const OWNER = 'owner@family.test';
@@ -577,4 +577,20 @@ test('phone numbers: each person sets only their own; nothing else changes', asy
   await assertFails(updateDoc(doc(d, H, 'members/drv'), { phone: '012 345 678', role: 'Admin' })); // not the role
   await assertFails(updateDoc(doc(d, H, 'members/drv'), { phone: '<script>' }));                // digits only
   await assertSucceeds(updateDoc(doc(owner(), H, 'members/drv'), { phone: '+855 12 000 111' }));   // the Admin may
+});
+
+test('calls: only the two people on a call see it; each writes only their own side', async () => {
+  const d = driver(), k = coadmin(), o = owner();
+  await assertSucceeds(setDoc(doc(k, H, 'calls/c1'), { fromId: 'kam', fromName: 'Kam', toId: 'drv', toName: 'Drv', video: false, status: 'ringing', createdAt: 1 }));
+  await assertFails(setDoc(doc(k, H, 'calls/c2'), { fromId: 'drv', toId: 'kam', video: false, status: 'ringing', createdAt: 1 }));   // not in someone else's name
+  await assertFails(setDoc(doc(k, H, 'calls/c3'), { fromId: 'kam', toId: 'nobody', video: false, status: 'ringing', createdAt: 1 })); // not a member
+  await assertFails(setDoc(doc(k, H, 'calls/c4'), { fromId: 'kam', toId: 'kam', video: false, status: 'ringing', createdAt: 1 }));    // not yourself
+  await assertSucceeds(getDoc(doc(d, H, 'calls/c1')));                                     // the person called
+  await assertFails(getDoc(doc(o, H, 'calls/c1')));                                        // not even the Admin
+  await assertSucceeds(updateDoc(doc(d, H, 'calls/c1'), { status: 'accepted', answer: { type: 'answer', sdp: 'x' } }));
+  await assertFails(updateDoc(doc(d, H, 'calls/c1'), { toId: 'owner' }));                   // who is on the call is fixed
+  await assertSucceeds(addDoc(collection(d, H, 'calls/c1/toCandidates'), { c: 'x' }));      // the person called: "to" side
+  await assertFails(addDoc(collection(d, H, 'calls/c1/fromCandidates'), { c: 'x' }));       // not the caller's side
+  await assertSucceeds(addDoc(collection(k, H, 'calls/c1/fromCandidates'), { c: 'x' }));
+  await assertFails(getDocs(collection(o, H, 'calls/c1/fromCandidates')));                  // outsiders cannot read them
 });

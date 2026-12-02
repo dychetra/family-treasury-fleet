@@ -372,6 +372,35 @@ service cloud.firestore {
           || (isMember(h) && resource.data.addedById == request.auth.uid);
       }
 
+      // ---------- in-app voice / video calls (src/lib/calls.js) ----------
+      // A call record only "rings" and connects the two phones; the voice and
+      // picture then go phone to phone (WebRTC), never through the database.
+      // Only the two people on the call can see or change it.
+      match /calls/{callId} {
+        function onCall(d) { return isMember(h) && (d.fromId == request.auth.uid || d.toId == request.auth.uid); }
+        allow read: if onCall(resource.data);
+        allow create: if isMember(h)
+          && request.resource.data.fromId == request.auth.uid
+          && request.resource.data.toId is string && request.resource.data.toId != request.auth.uid
+          && exists(/databases/$(db)/documents/households/$(h)/members/$(request.resource.data.toId))
+          && request.resource.data.status == 'ringing' && request.resource.data.video is bool;
+        allow update: if onCall(resource.data)
+          && request.resource.data.fromId == resource.data.fromId && request.resource.data.toId == resource.data.toId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'offer', 'answer', 'acceptedAt', 'endedAt', 'updatedAt'])
+          && request.resource.data.status in ['ringing', 'accepted', 'declined', 'ended', 'missed', 'busy'];
+        allow delete: if isAdmin(h);
+        // connection details: the caller writes "from", the person called writes "to"
+        function call() { return get(/databases/$(db)/documents/households/$(h)/calls/$(callId)).data; }
+        match /fromCandidates/{c} {
+          allow read: if onCall(call());
+          allow create: if isMember(h) && call().fromId == request.auth.uid;
+        }
+        match /toCandidates/{c} {
+          allow read: if onCall(call());
+          allow create: if isMember(h) && call().toId == request.auth.uid;
+        }
+      }
+
       // ---------- phones that get notifications (src/lib/push.js) ----------
       // One record per person (id = their uid), listing up to 5 phones.
       // Only that person can change their own list; family members can read

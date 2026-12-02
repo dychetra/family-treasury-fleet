@@ -10,7 +10,12 @@ export default defineConfig({
   timeout: 60000,
   retries: process.env.CI ? 1 : 0,
   workers: 1,
-  use: { baseURL: `http://localhost:${PORT}`, viewport: { width: 390, height: 844 }, trace: 'retain-on-failure' },
+  use: {
+    baseURL: `http://localhost:${PORT}`, viewport: { width: 390, height: 844 }, trace: 'retain-on-failure',
+    // calls: a pretend camera and microphone, already allowed
+    permissions: ['microphone', 'camera'],
+    launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] }
+  },
   webServer: {
     command: `npx vite --mode emulators --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}`,

@@ -984,7 +984,30 @@ const KM = {
   'Saved.': 'បានរក្សាទុក។',
   'Phone': 'ទូរស័ព្ទ',
   'Phone (for the Call button)': 'ទូរស័ព្ទ (សម្រាប់ប៊ូតុងហៅ)',
-  'Call {name}': 'ហៅ {name}'
+  'Call {name}': 'ហៅ {name}',
+  // In-app voice / video calls
+  'Incoming call': 'ការហៅចូល',
+  'Video call…': 'ការហៅជាវីដេអូ…',
+  'Voice call…': 'ការហៅជាសំឡេង…',
+  'Decline': 'បដិសេធ',
+  'Accept call': 'ទទួល',
+  'Calling…': 'កំពុងហៅ…',
+  'Connecting…': 'កំពុងភ្ជាប់…',
+  'Declined': 'បានបដិសេធ',
+  'No answer': 'គ្មានអ្នកលើក',
+  'On another call': 'កំពុងនិយាយទូរស័ព្ទផ្សេង',
+  'Call ended': 'បានបញ្ចប់ការហៅ',
+  'Call': 'ហៅ',
+  'Call {name} by phone instead': 'ហៅ {name} តាមលេខទូរស័ព្ទជំនួសវិញ',
+  'Unmute': 'បើកសំឡេង',
+  'Mute': 'បិទសំឡេង',
+  'Camera on': 'បើកកាមេរ៉ា',
+  'Camera off': 'បិទកាមេរ៉ា',
+  'End call': 'បញ្ចប់ការហៅ',
+  'Video call {name}': 'ហៅជាវីដេអូទៅ {name}',
+  'The microphone is blocked. Allow it for this app in the phone settings.': 'មីក្រូហ្វូនត្រូវបានបិទ។ សូមអនុញ្ញាតសម្រាប់កម្មវិធីនេះក្នុងការកំណត់ទូរស័ព្ទ។',
+  'The camera or microphone is blocked. Allow them for this app in the phone settings.': 'កាមេរ៉ា ឬមីក្រូហ្វូនត្រូវបានបិទ។ សូមអនុញ្ញាតសម្រាប់កម្មវិធីនេះក្នុងការកំណត់ទូរស័ព្ទ។',
+  'Could not connect the call. Check the internet on both phones and try again.': 'មិនអាចភ្ជាប់ការហៅបានទេ។ សូមពិនិត្យអ៊ីនធឺណិតលើទូរស័ព្ទទាំងពីរ ហើយសាកម្តងទៀត។'
 };
 
 // Used by the check script (scripts/check-i18n.mjs) to find missing lines.
