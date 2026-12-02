@@ -38,6 +38,9 @@ function world({ items = {}, devices = {}, fcmStatus = 200 } = {}) {
     if (u.includes('/members/')) return new Response('{}', { status: /members\/(sam\d*|kam)$/.test(u) ? 200 : 403 });
     if (u.includes('/shopping/')) { const x = items[u.split('/shopping/')[1]]; return x ? new Response(docJson(x)) : new Response('{}', { status: 404 }); }
     if (u.includes('/pushDevices/')) { const d = devices[decodeURIComponent(u.split('/pushDevices/')[1])]; return d ? new Response(docJson({ devices: d })) : new Response('{}', { status: 404 }); }
+    if (u.includes('/pushDevices?')) { // everyone's phones
+      return new Response(JSON.stringify({ documents: Object.entries(devices).map(([uid, d]) => ({ ...JSON.parse(docJson({ devices: d })), name: 'x/pushDevices/' + uid })) }));
+    }
     if (u === 'https://oauth2.googleapis.com/token') {
       const claims = JSON.parse(Buffer.from(String(opts.body).split('assertion=')[1].split('.')[1], 'base64url'));
       assert.equal(claims.scope, 'https://www.googleapis.com/auth/firebase.messaging'); // only the notification right
@@ -146,4 +149,13 @@ test('refused: accepting or buying in someone else\'s name, or not really accept
   assert.equal((await handle(req(await token('sam9'), { kind: 'shopping-accepted', id: 'g2' }), env, w.fetchFn)).status, 400);
   assert.equal((await handle(req(await token('sam9'), { kind: 'shopping-done', id: 'g3' }), env, w.fetchFn)).status, 400);
   assert.equal(w.sends.length, 0);
+});
+
+test('a phone signed in as someone else since gets nothing: alerts go only to the assigned person\'s own phone', async () => {
+  // Chetra's phone was once registered for Kam (at 1), then for sam10 (at 5): it is sam10's phone now.
+  const w = world({ items: { h1: item({ addedById: 'sam10', forMemberId: 'kam' }) },
+    devices: { kam: [{ token: 'shared-phone', lang: 'en', at: 1 }, { token: 'kam-own-phone', lang: 'en', at: 2 }], sam10: [{ token: 'shared-phone', lang: 'en', at: 5 }] } });
+  const res = await handle(req(await token('sam10'), { kind: 'shopping', id: 'h1' }), env, w.fetchFn);
+  assert.equal(res.status, 200);
+  assert.deepEqual(w.sends.map((m) => m.token), ['kam-own-phone']); // not the shared phone
 });
