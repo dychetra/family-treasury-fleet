@@ -569,3 +569,12 @@ test('to-buy accept: only the person it is for, in their own name', async () => 
   await assertSucceeds(updateDoc(doc(d, H, 'shopping/a1'), { acceptedById: 'drv', acceptedBy: 'Drv', acceptedAt: 1 }));
   await assertSucceeds(updateDoc(doc(d, H, 'shopping/a1'), { done: true, doneById: 'drv', doneBy: 'Drv', doneAt: 2 })); // then bought
 });
+
+test('phone numbers: each person sets only their own; nothing else changes', async () => {
+  const d = driver();
+  await assertSucceeds(updateDoc(doc(d, H, 'members/drv'), { phone: '012 345 678' }));
+  await assertFails(updateDoc(doc(d, H, 'members/kam'), { phone: '012 345 678' }));           // not someone else's
+  await assertFails(updateDoc(doc(d, H, 'members/drv'), { phone: '012 345 678', role: 'Admin' })); // not the role
+  await assertFails(updateDoc(doc(d, H, 'members/drv'), { phone: '<script>' }));                // digits only
+  await assertSucceeds(updateDoc(doc(owner(), H, 'members/drv'), { phone: '+855 12 000 111' }));   // the Admin may
+});

@@ -13,7 +13,8 @@
 // items already written in the description.
 // =====================================================================
 import React, { useEffect, useState } from 'react';
-import { ShoppingCart, Plus, Trash2, Check, Camera, X, Image as ImageIcon, Star, RotateCcw, ThumbsUp } from 'lucide-react';
+import { ShoppingCart, Plus, Trash2, Check, Camera, X, Image as ImageIcon, Star, RotateCcw, ThumbsUp, Phone } from 'lucide-react';
+import { telHref } from '../lib/phone.js';
 import { actions, logProblem } from '../lib/sync.js';
 import { t } from '../lib/i18n.js';
 import { smallPhoto } from '../lib/photo.js';
@@ -120,6 +121,13 @@ export function ShoppingTab({ data, currentUser, canManage, onLogSpending }) {
   // The rest of the list, grouped by where to buy.
   const groups = SHOPS.map((s) => [s, rest.filter((x) => (x.shop || 'Other') === s)]).filter(([, rows]) => rows.length);
 
+  // The other person on an item: who asked me, or who I asked. Their phone, if they saved one.
+  const callFor = (x) => {
+    const otherId = x.forMemberId === currentUser.id ? x.addedById : x.addedById === currentUser.id ? x.forMemberId : '';
+    const other = otherId && otherId !== currentUser.id ? data.users.find((u) => u.id === otherId) : null;
+    const href = telHref(other?.phone);
+    return href ? { href, name: other.name } : null;
+  };
   const Row = ({ x }) => (
     <li className={'flex items-center gap-3 bg-slate-950 border rounded-xl px-3 py-2.5 ' + (x.forMemberId === currentUser.id ? 'border-yellow-400/50' : 'border-slate-800')}>
       <button type="button" onClick={() => tick(x)} className="h-6 w-6 rounded-full border-2 border-yellow-300 shrink-0" title={t('Mark bought')} />
@@ -140,6 +148,9 @@ export function ShoppingTab({ data, currentUser, canManage, onLogSpending }) {
         <button type="button" onClick={() => accept(x)} className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-emerald-500 text-slate-950" title={t("OK, I'll buy it")}>
           <ThumbsUp className="w-3.5 h-3.5" /> {t('Accept')}
         </button>
+      )}
+      {callFor(x) && (
+        <a href={callFor(x).href} className="text-emerald-300 p-1" title={t('Call {name}', { name: callFor(x).name })} aria-label={t('Call {name}', { name: callFor(x).name })}><Phone className="w-4 h-4" /></a>
       )}
       {x.hasPhoto && <button type="button" onClick={() => setViewing(x)} className="text-sky-400 p-1" title={t('See photo')}><ImageIcon className="w-4 h-4" /></button>}
       {canRemove(x) && <button type="button" onClick={() => actions.deleteShopping(x)} className="text-slate-500 hover:text-rose-400 p-1" title={t('Delete')}><Trash2 className="w-4 h-4" /></button>}

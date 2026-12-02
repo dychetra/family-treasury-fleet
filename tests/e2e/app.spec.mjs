@@ -404,6 +404,23 @@ test('Entry form says why it did not save (no silent "cannot store")', async ({ 
   await expect(page.getByText('Please enter an amount above zero.')).toBeVisible();
 });
 
+test('Phone number: a Kid saves their number; the Admin\'s item for them shows Call', async ({ page, browser }) => {
+  const drv = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await testPage(drv);
+  await signIn(drv, 'drv');
+  await nav(drv, 'More');
+  await drv.getByPlaceholder('012 345 678').fill('012 345 678');
+  await drv.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(drv.getByText('Saved.')).toBeVisible();
+  await signIn(page, 'owner');
+  await page.locator('section').getByRole('button', { name: 'To buy', exact: true }).click();
+  await page.getByPlaceholder('What to buy? (e.g. rice, cooking oil)').fill('E2E call test');
+  await page.locator('main form select').selectOption({ label: 'For: Test Driver' });
+  await page.getByRole('button', { name: 'Add to the list' }).click();
+  const call = page.locator('li', { hasText: 'E2E call test' }).getByRole('link', { name: 'Call Test Driver' });
+  await expect(call).toHaveAttribute('href', 'tel:+85512345678');
+});
+
 // Runs last: it removes data.
 test('Start fresh (Admin): locked until backup + DELETE; removes the ticked lists with history lines', async ({ page }) => {
   await signIn(page, 'owner');

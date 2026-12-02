@@ -54,9 +54,13 @@ service cloud.firestore {
           // first run: the owner makes themself Admin in the same batch that creates the household
           || (signedIn() && uid == request.auth.uid && request.resource.data.role == 'Admin'
               && getAfter(/databases/$(db)/documents/households/$(h)).data.ownerUid == request.auth.uid));
-        allow update: if isAdmin(h) && validRole(request.resource.data.role)
+        allow update: if (isAdmin(h) && validRole(request.resource.data.role)
           // the owner always stays Admin (security review)
-          && (uid != get(/databases/$(db)/documents/households/$(h)).data.ownerUid || request.resource.data.role == 'Admin');
+          && (uid != get(/databases/$(db)/documents/households/$(h)).data.ownerUid || request.resource.data.role == 'Admin'))
+          // each person may set their OWN phone number (for the Call button), nothing else
+          || (isMember(h) && uid == request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['phone', 'updatedAt'])
+              && request.resource.data.phone is string && request.resource.data.phone.matches('^[+]?[0-9 ]{0,19}$'));
         // The owner can never be removed, so the household always has its Admin.
         allow delete: if isAdmin(h) && uid != get(/databases/$(db)/documents/households/$(h)).data.ownerUid;
       }

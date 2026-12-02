@@ -977,7 +977,14 @@ const KM = {
   'Thanks': 'អរគុណ',
   'Thumbs up': 'ល្អណាស់',
   'Sent': 'បានផ្ញើ',
-  '{name} says thanks': '{name} អរគុណ'
+  '{name} says thanks': '{name} អរគុណ',
+  // Voice call from the to-buy list
+  'My phone number (for the Call button)': 'លេខទូរស័ព្ទរបស់ខ្ញុំ (សម្រាប់ប៊ូតុងហៅ)',
+  'Digits and spaces only, e.g. 012 345 678 or +855 12 345 678.': 'តែលេខ និងចន្លោះ ឧ. 012 345 678 ឬ +855 12 345 678។',
+  'Saved.': 'បានរក្សាទុក។',
+  'Phone': 'ទូរស័ព្ទ',
+  'Phone (for the Call button)': 'ទូរស័ព្ទ (សម្រាប់ប៊ូតុងហៅ)',
+  'Call {name}': 'ហៅ {name}'
 };
 
 // Used by the check script (scripts/check-i18n.mjs) to find missing lines.
