@@ -1011,7 +1011,10 @@ const KM = {
   // Call family
   'Call family': 'ហៅគ្រួសារ',
   'Calls go phone to phone over the internet, inside the app. The other person needs the app open or notifications turned on to hear it ring.': 'ការហៅធ្វើឡើងពីទូរស័ព្ទទៅទូរស័ព្ទតាមអ៊ីនធឺណិត ក្នុងកម្មវិធី។ អ្នកម្ខាងទៀតត្រូវបើកកម្មវិធី ឬបើកការជូនដំណឹង ដើម្បីឮវារោទ៍។',
-  'No one else in the family yet.': 'មិនទាន់មានសមាជិកគ្រួសារផ្សេងទៀតទេ។'
+  'No one else in the family yet.': 'មិនទាន់មានសមាជិកគ្រួសារផ្សេងទៀតទេ។',
+  // Update bar
+  'New version ready': 'មានកំណែថ្មីរួចរាល់',
+  'Update': 'ធ្វើបច្ចុប្បន្នភាព'
 };
 
 // Used by the check script (scripts/check-i18n.mjs) to find missing lines.
