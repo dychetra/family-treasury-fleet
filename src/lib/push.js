@@ -91,7 +91,7 @@ export async function disablePush(uid) {
 //   { status: 'sent' | 'no-phones' | 'failed' | 'off', error }
 // kind: 'shopping' (asked of someone), 'shopping-accepted' or 'shopping-done'
 // (back to the person who asked).
-export async function notifyAssigned(itemId, kind = 'shopping') {
+export async function notifyAssigned(itemId, kind = 'shopping', extra = {}) {
   if (!RELAY_URL || !itemId) return { status: 'off' };
   try {
     const token = await auth.currentUser?.getIdToken();
@@ -99,7 +99,7 @@ export async function notifyAssigned(itemId, kind = 'shopping') {
     const res = await fetch(RELAY_URL.replace(/\/$/, '') + '/notify', {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
-      body: JSON.stringify({ kind, id: itemId })
+      body: JSON.stringify({ kind, id: itemId, ...extra })
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) return { status: 'failed', error: 'relay ' + res.status + (body.error ? ' ' + body.error : '') };

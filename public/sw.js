@@ -4,7 +4,7 @@
 // icons). Family data is NOT stored here — Firestore keeps its own offline
 // copy and syncs it. Change VERSION to force phones to refresh the files.
 // =====================================================================
-const VERSION = 'ftf-v7';
+const VERSION = 'ftf-v8';
 const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 
 // Install: save the basic app files AND the built script/style files the
@@ -95,7 +95,8 @@ self.addEventListener('push', (event) => {
     tag: d.tag || undefined,          // the same item notifies once, not twice
     renotify: !!d.tag,                // …but still rings if it replaces an older one
     silent: false,                    // play the phone's notification sound
-    vibrate: [200, 100, 200],         // and buzz (Android; iPhone uses its own setting)
+    vibrate: (d.tag || '').startsWith('call-') ? [500, 250, 500, 250, 500] : [200, 100, 200], // a call buzzes longer
+    requireInteraction: (d.tag || '').startsWith('call-') && (d.title || '').startsWith('📞'), // a ringing call stays until tapped
     data: { go: d.go || 'home' }
   }));
 });
