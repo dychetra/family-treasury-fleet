@@ -147,7 +147,12 @@ test('Driver: only their own things — no income, no family figures, no admin s
 
 test('Co-Admin: family view, no Users & Roles', async ({ page }) => {
   await signIn(page, 'kam');
+  // Recent entries follow the view: "Me" shows only Kam's own, "Family" everyone's
+  const recentBox = page.locator('section', { has: page.getByRole('heading', { name: /^Recent entries/ }) });
+  await expect(recentBox.getByText('E2E owner groceries')).toHaveCount(0);
   await page.getByRole('button', { name: 'Family', exact: true }).click();
+  await expect(recentBox.getByRole('heading', { name: 'Recent entries — family' })).toBeVisible();
+  await expect(recentBox.getByText('E2E owner groceries')).toBeVisible();
   await expect(page.getByText('Cash by person')).toBeVisible();
   await expect(page.locator('section').getByRole('button', { name: 'Users & Roles', exact: true })).toHaveCount(0);
   await expect(page.locator('section').getByRole('button', { name: 'Savings goals', exact: true })).toHaveCount(1);

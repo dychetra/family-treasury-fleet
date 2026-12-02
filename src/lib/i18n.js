@@ -971,7 +971,8 @@ const KM = {
   'accepted': 'បានទទួលយក',
   "OK, I'll buy it": 'យល់ព្រម ខ្ញុំនឹងទិញ',
   'Accept': 'ទទួលយក',
-  'bought by {name}': 'ទិញដោយ {name}'
+  'bought by {name}': 'ទិញដោយ {name}',
+  'Recent entries — family': 'កំណត់ត្រាថ្មីៗ — គ្រួសារ'
 };
 
 // Used by the check script (scripts/check-i18n.mjs) to find missing lines.

@@ -199,8 +199,6 @@ function Main(props) {
   const [quick, setQuick] = useState(null);
   const doQuick = (kind, note = '') => { setEditTx(null); setQuick({ kind, note, n: Date.now() }); setTab('spending'); };
   const types = isDriver ? ['expense', 'transfer'] : ['income', 'expense', 'transfer'];
-  const recent = useMemo(() => [...visible]
-    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 5), [visible]);
 
   const usd = (t) => entryUSD(t, data.fxRate);
   const inMonth = (t) => (t.date || '').slice(0, 7) === month;
@@ -216,6 +214,11 @@ function Main(props) {
   // driver spends from the float is counted once, as an expense.
   const [view, setView] = useState('me'); // 'me' | 'family'
   const showFamily = canManage && view === 'family';
+  // Recent entries on Home follow the same switch: "Me" = entries in my name
+  // or typed by me (e.g. cash I handed to someone); "Family" = everyone's.
+  const recent = useMemo(() => [...visible]
+    .filter((t) => showFamily || t.memberId === currentUser.id || t.enteredById === currentUser.id)
+    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 5), [visible, showFamily, currentUser.id]);
   const figures = useMemo(() => {
     const end = month + '-31'; // "up to the end of the month" (a string compare)
     const fx = data.fxRate;
@@ -368,7 +371,7 @@ function Main(props) {
           ) : (
             <Card label={t('Annual insurance')} value={formatMoney(annualInsurance)} sub={t('{amount}/mo to set aside', { amount: formatMoney(annualInsurance / 12) })} />
           )}
-          <RecentList rows={recent} data={data} isDriver={isDriver} formatMoney={formatMoney} go={setTab} />
+          <RecentList rows={recent} data={data} isDriver={isDriver} formatMoney={formatMoney} go={setTab} family={showFamily} />
           {isAdmin && <SetupChecklist data={data} setTab={setTab} />}
         </div>
       )}
