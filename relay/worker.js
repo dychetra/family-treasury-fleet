@@ -172,7 +172,7 @@ export async function handle(request, env, fetchFn = fetch) {
   // Two addresses: /read-receipt (Claude reads a photo) and /notify (a phone
   // notification to the person a to-buy item is for — see notify.js).
   const path = new URL(request.url).pathname;
-  if (request.method !== 'POST' || !['/read-receipt', '/notify'].includes(path)) return json({ error: 'not found' }, 404, cors);
+  if (request.method !== 'POST' || !['/read-receipt', '/notify', '/turn'].includes(path)) return json({ error: 'not found' }, 404, cors);
   if (path === '/read-receipt' && !env.ANTHROPIC_API_KEY) return json({ error: 'relay not set up' }, 503, cors);
 
   // 1-2. who is asking
@@ -185,8 +185,26 @@ export async function handle(request, env, fetchFn = fetch) {
   let body;
   try { body = await request.json(); } catch { return json({ error: 'bad request' }, 400, cors); }
 
+  // In-app calls: short-lived passes for Cloudflare's call relay (TURN), for
+  // family members only. Without the TURN key: free STUN only (most Wi-Fi works).
+  if (path === '/turn') {
+    const stun = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
+    if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) return json({ iceServers: stun, turn: false }, 200, cors);
+    try {
+      const res = await fetchFn(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`, {
+        method: 'POST', headers: { authorization: 'Bearer ' + env.TURN_KEY_API_TOKEN, 'content-type': 'application/json' }, body: JSON.stringify({ ttl: 43200 })
+      });
+      const out = await res.json();
+      if (!res.ok || !Array.isArray(out.iceServers)) throw new Error('turn ' + res.status);
+      return json({ iceServers: out.iceServers, turn: true }, 200, cors);
+    } catch (e) {
+      console.log('turn failed', String(e?.message || e).slice(0, 120));
+      return json({ iceServers: stun, turn: false }, 200, cors);
+    }
+  }
+
   if (path === '/notify') {
-    if (!['shopping', 'shopping-accepted', 'shopping-done'].includes(body.kind)) return json({ error: 'bad request' }, 400, cors);
+    if (!['shopping', 'shopping-accepted', 'shopping-done', 'shopping-thanks', 'call'].includes(body.kind)) return json({ error: 'bad request' }, 400, cors);
     const out = await notifyShopping({ id: body.id, uid, idToken: token, env, fetchFn, kind: body.kind }).catch((e) => {
       console.log('notify error', String(e?.message || e).slice(0, 200));
       return { status: 502, body: { error: 'could not notify' } };

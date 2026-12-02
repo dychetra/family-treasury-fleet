@@ -377,6 +377,13 @@ export const actions = {
   },
   // The person an item is for accepts it ("OK, I'll buy it").
   // Returns true once the server has it (then the asker is notified).
+  // After Bought, whoever asked says thanks ('🙏') or ('👍'). Only the asker
+  // can (the server lets the person who added an item change it).
+  thankShopping(x, emoji) {
+    const p = updateDoc(docIn('shopping', x.id), { thanks: emoji, thankedAt: Date.now(), updatedAt: serverTimestamp() });
+    fire(p);
+    return p.then(() => true, () => false);
+  },
   acceptShopping(x, user) {
     const p = updateDoc(docIn('shopping', x.id), { acceptedById: user.id, acceptedBy: user.name, acceptedAt: Date.now(), updatedAt: serverTimestamp() });
     fire(p);

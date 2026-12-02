@@ -159,3 +159,67 @@ test('a phone signed in as someone else since gets nothing: alerts go only to th
   assert.equal(res.status, 200);
   assert.deepEqual(w.sends.map((m) => m.token), ['kam-own-phone']); // not the shared phone
 });
+
+test('after Bought, the asker\'s thanks goes to whoever bought it — only from the asker', async () => {
+  const now = Date.now();
+  const w = world({ items: {
+    t1: item({ addedById: 'sam11', addedBy: 'Sam', forMemberId: 'kam', done: true, doneById: 'kam', doneBy: 'Kam', doneAt: now, thanks: '🙏', thankedAt: now }),
+    t2: item({ addedById: 'kam', forMemberId: 'sam11', done: true, doneById: 'sam11', doneAt: now, thanks: '👍', thankedAt: now })
+  }, devices: { kam: [{ token: 'kam-phone', lang: 'en', at: 1 }] } });
+  const ok = await handle(req(await token('sam11'), { kind: 'shopping-thanks', id: 't1' }), env, w.fetchFn);
+  assert.equal(ok.status, 200);
+  assert.equal(w.sends[0].token, 'kam-phone');
+  assert.equal(w.sends[0].data.body, 'Sam 🙏 for buying: Rice · 5 kg');
+  // sam11 did not ask for t2 (Kam did): refused
+  assert.equal((await handle(req(await token('sam11'), { kind: 'shopping-thanks', id: 't2' }), env, w.fetchFn)).status, 400);
+  assert.equal(w.sends.length, 1);
+});
+
+test('incoming call: the caller rings the person called, only while ringing, only as themselves', async () => {
+  const now = Date.now();
+  const calls = { k1: { fromId: 'sam12', fromName: 'Sam', toId: 'kam', video: true, status: 'ringing', createdAt: now },
+                  k2: { fromId: 'sam12', fromName: 'Sam', toId: 'kam', video: false, status: 'ringing', createdAt: now - 120000 }, // stale
+                  k3: { fromId: 'kam', fromName: 'Kam', toId: 'sam12', video: false, status: 'ringing', createdAt: now } };        // not sam12's call
+  const w = world({ devices: { kam: [{ token: 'kam-phone', lang: 'en', at: 1 }] } });
+  const f = async (url, opts) => {
+    const u = String(url);
+    if (u.includes('/calls/')) { const c = calls[u.split('/calls/')[1]]; return c ? new Response(JSON.stringify({ name: 'x', fields: Object.fromEntries(Object.entries(c).map(([k, v]) => [k, typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'number' ? { integerValue: String(v) } : { stringValue: v }])) })) : new Response('{}', { status: 404 }); }
+    return w.fetchFn(url, opts);
+  };
+  const ok = await handle(req(await token('sam12'), { kind: 'call', id: 'k1' }), env, f);
+  assert.equal(ok.status, 200);
+  assert.equal(w.sends[0].token, 'kam-phone');
+  assert.equal(w.sends[0].data.body, 'Sam is calling (video call)');
+  assert.equal(w.sends[0].webpush.headers.TTL, '60'); // a ring is useless later
+  assert.equal((await handle(req(await token('sam12'), { kind: 'call', id: 'k2' }), env, f)).status, 400);
+  assert.equal((await handle(req(await token('sam12'), { kind: 'call', id: 'k3' }), env, f)).status, 400);
+});
+
+test('/turn: family members get call-relay passes; without the key, free STUN only', async () => {
+  const turnReq = async (sub) => new Request('https://relay.test/turn', { method: 'POST', headers: { origin: 'https://app.test', authorization: 'Bearer ' + await token(sub), 'content-type': 'application/json' }, body: '{}' });
+  // no key set up
+  let res = await handle(await turnReq('sam13'), env, world().fetchFn);
+  assert.equal(res.status, 200);
+  let body = await res.json();
+  assert.equal(body.turn, false);
+  assert.match(body.iceServers[0].urls[0], /^stun:/);
+  // with the key: asks Cloudflare, passes the answer on
+  const seen = [];
+  const w = world();
+  const f = async (url, opts) => {
+    if (String(url).startsWith('https://rtc.live.cloudflare.com/')) {
+      seen.push({ url: String(url), auth: new Headers(opts.headers).get('authorization'), body: JSON.parse(opts.body) });
+      return new Response(JSON.stringify({ iceServers: [{ urls: ['turn:turn.cloudflare.com:3478?transport=udp'], username: 'u', credential: 'c' }] }), { status: 201 });
+    }
+    return w.fetchFn(url, opts);
+  };
+  res = await handle(await turnReq('sam13'), { ...env, TURN_KEY_ID: 'key1', TURN_KEY_API_TOKEN: 'secret1' }, f);
+  body = await res.json();
+  assert.equal(body.turn, true);
+  assert.equal(body.iceServers[0].username, 'u');
+  assert.equal(seen[0].url, 'https://rtc.live.cloudflare.com/v1/turn/keys/key1/credentials/generate-ice-servers');
+  assert.equal(seen[0].auth, 'Bearer secret1');
+  assert.equal(seen[0].body.ttl, 43200);
+  // strangers get nothing
+  assert.equal((await handle(await turnReq('stranger'), { ...env, TURN_KEY_ID: 'key1', TURN_KEY_API_TOKEN: 'secret1' }, f)).status, 403);
+});

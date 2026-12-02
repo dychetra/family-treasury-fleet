@@ -9,7 +9,9 @@
 // The look follows the common banking-app pattern; no bank's name, logo
 // or colours are copied.
 // =====================================================================
-import React from 'react';
+import React, { useState } from 'react';
+import { actions } from '../lib/sync.js';
+import { validPhone } from '../lib/phone.js';
 import { Eye, EyeOff, ArrowDownCircle, ArrowUpCircle, ArrowRightLeft, ScanLine, Home as HomeIcon, Wallet, CalendarDays, Plus, Menu, ChevronRight, LogOut, Lock, Languages, AlertTriangle, BookOpen } from 'lucide-react';
 import { t, setLang, getLang, roleName } from '../lib/i18n.js';
 import { fmtDate, fmtMonth, entryUSD } from '../lib/data.js';
@@ -255,6 +257,28 @@ export function BottomBar({ tab, go, onAdd }) {
 }
 
 // ---------- More: every service plus this phone's settings ----------
+// My phone number, so family can call me from the to-buy list (lib/phone.js).
+function MyPhone({ currentUser }) {
+  const [phone, setPhone] = useState(currentUser.phone || '');
+  const [saved, setSaved] = useState('');
+  const ok = validPhone(phone.trim());
+  const save = () => { if (!ok) return; actions.patchRecord('members', currentUser.id, { phone: phone.trim() }); setSaved(t('Saved.')); };
+  return (
+    <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-2">
+      <label className="text-xs text-slate-400 block">{t('My phone number (for the Call button)')}
+        <div className="flex gap-2 mt-1">
+          <input className="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm" inputMode="tel" placeholder="012 345 678"
+            value={phone} onChange={(e) => { setPhone(e.target.value); setSaved(''); }} />
+          <button type="button" onClick={save} disabled={!ok || phone.trim() === (currentUser.phone || '')}
+            className="shrink-0 px-3 py-2 rounded-xl text-sm font-semibold bg-emerald-500 text-slate-950 disabled:opacity-40">{t('Save')}</button>
+        </div>
+      </label>
+      {!ok && <p className="text-[11px] text-rose-300">{t('Digits and spaces only, e.g. 012 345 678 or +855 12 345 678.')}</p>}
+      {saved && <p className="text-[11px] text-emerald-300">{saved}</p>}
+    </div>
+  );
+}
+
 export function MoreScreen({ nav, go, currentUser }) {
   const hidden = useHidden();
   const lockMin = useLockMinutes();
@@ -271,6 +295,7 @@ export function MoreScreen({ nav, go, currentUser }) {
           <p className="text-xs text-slate-400">{roleName(currentUser.role)}{currentUser.vehiclePlate ? ' · ' + currentUser.vehiclePlate : ''}</p>
         </div>
       </div>
+      <MyPhone currentUser={currentUser} />
 
       <div className="bg-slate-900 border border-slate-800 rounded-3xl divide-y divide-slate-800 overflow-hidden">
         {nav.map(({ id, label, icon: Icon }) => (

@@ -118,6 +118,10 @@ test('Admin asks the Driver to buy something; it appears on the Driver\'s screen
   await drv.locator('li', { hasText: 'E2E engine oil' }).getByTitle('Mark bought').click();
   await expect.poll(() => back).toEqual(['shopping-accepted', 'shopping-done']);
   await expect(page.getByText('bought by Test Driver')).toBeVisible();
+  // the Admin says thanks; it goes to the Kid
+  await page.getByRole('button', { name: '🙏 Thanks' }).click();
+  await expect.poll(() => notified.map((n) => n.kind)).toEqual(['shopping', 'shopping-thanks']);
+  await expect(drv.getByTitle('Test Owner says thanks')).toHaveText('🙏');
 });
 
 test('Driver: only their own things — no income, no family figures, no admin screens', async ({ page }) => {
@@ -398,6 +402,45 @@ test('Entry form says why it did not save (no silent "cannot store")', async ({ 
   await page.getByPlaceholder('Amount').fill('0');
   await page.locator('form').getByRole('button', { name: 'Save', exact: true }).click(); // zero amount
   await expect(page.getByText('Please enter an amount above zero.')).toBeVisible();
+});
+
+test('Calls in the app: the Admin calls the Kid from To Buy; it rings, connects and ends', async ({ page, browser }) => {
+  // stand-ins for the relay: no call-relay key (local test), notifications accepted
+  const relay = (pg) => pg.route('http://relay.test/**', (route) => route.fulfill({
+    status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+    body: route.request().url().endsWith('/turn') ? '{"iceServers":[],"turn":false}' : '{"sent":1,"devices":1}'
+  }));
+  const drv = await (await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['microphone', 'camera'] })).newPage();
+  await testPage(drv);
+  await relay(drv);
+  await signIn(drv, 'drv');
+  // the Kid saves a phone number (the fallback if a call cannot connect)
+  await nav(drv, 'More');
+  await drv.getByPlaceholder('012 345 678').fill('012 345 678');
+  await drv.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(drv.getByText('Saved.')).toBeVisible();
+
+  await relay(page);
+  await signIn(page, 'owner');
+  await page.locator('section').getByRole('button', { name: 'To buy', exact: true }).click();
+  await page.getByPlaceholder('What to buy? (e.g. rice, cooking oil)').fill('E2E call test');
+  await page.locator('main form select').selectOption({ label: 'For: Test Driver' });
+  await page.getByRole('button', { name: 'Add to the list' }).click();
+  const row = page.locator('li', { hasText: 'E2E call test' });
+  await expect(row.getByRole('button', { name: 'Video call Test Driver' })).toBeVisible();
+  await row.getByRole('button', { name: 'Call Test Driver', exact: true }).click();
+
+  // the Kid's screen rings; they accept
+  const ringing = drv.getByRole('dialog', { name: 'Incoming call' });
+  await expect(ringing).toBeVisible({ timeout: 15000 });
+  await expect(ringing.getByText('Test Owner')).toBeVisible();
+  await ringing.getByRole('button', { name: 'Accept call' }).click();
+  // both sides connect: the timer runs
+  await expect(drv.getByRole('dialog', { name: 'Call' }).getByRole('status')).toHaveText(/^\d+:\d\d$/, { timeout: 20000 });
+  await expect(page.getByRole('dialog', { name: 'Call' }).getByRole('status')).toHaveText(/^\d+:\d\d$/, { timeout: 20000 });
+  // the Admin hangs up; the Kid sees it end
+  await page.getByRole('button', { name: 'End call' }).click();
+  await expect(drv.getByRole('dialog', { name: 'Call' }).getByRole('status')).toHaveText('Call ended', { timeout: 10000 });
 });
 
 // Runs last: it removes data.

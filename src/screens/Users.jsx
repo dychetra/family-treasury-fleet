@@ -5,6 +5,7 @@
 import React, { useState, useEffect } from 'react';
 import { Trash2, KeyRound, UserPlus } from 'lucide-react';
 import { actions } from '../lib/sync.js';
+import { validPhone } from '../lib/phone.js';
 import { ROLE_TABS, tabsFor } from '../lib/data.js';
 import { t, roleName } from '../lib/i18n.js';
 import { TAB_LABELS, input } from '../ui/shared.jsx';
@@ -101,6 +102,9 @@ export function UsersTab({ data, currentUser }) {
                 <option value="">{t('No vehicle')}</option>
                 {[...new Set([...plates, u.vehiclePlate].filter(Boolean))].map((p) => <option key={p}>{p}</option>)}
               </select>
+              <input defaultValue={u.phone || ''} inputMode="tel" placeholder={t('Phone')} title={t('Phone (for the Call button)')}
+                onBlur={(e) => { const v = e.target.value.trim(); if (v !== (u.phone || '') && validPhone(v)) actions.patchRecord('members', u.id, { phone: v }); }}
+                className="w-28 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs" />
               <button onClick={() => remove(u)} className="p-1.5 text-slate-500 hover:text-rose-400" title={t('Remove')}><Trash2 className="w-4 h-4" /></button>
             </div>
           </div>

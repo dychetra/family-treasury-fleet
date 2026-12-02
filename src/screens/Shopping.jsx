@@ -13,7 +13,8 @@
 // items already written in the description.
 // =====================================================================
 import React, { useEffect, useState } from 'react';
-import { ShoppingCart, Plus, Trash2, Check, Camera, X, Image as ImageIcon, Star, RotateCcw, ThumbsUp } from 'lucide-react';
+import { ShoppingCart, Plus, Trash2, Check, Camera, X, Image as ImageIcon, Star, RotateCcw, ThumbsUp, Phone, Video } from 'lucide-react';
+import { startCall } from '../lib/calls.js';
 import { actions, logProblem } from '../lib/sync.js';
 import { t } from '../lib/i18n.js';
 import { smallPhoto } from '../lib/photo.js';
@@ -103,6 +104,8 @@ export function ShoppingTab({ data, currentUser, canManage, onLogSpending }) {
   const tick = (x) => actions.tickShopping(x, currentUser).then((ok) => {
     if (ok && !x.done && x.forMemberId && x.addedById !== currentUser.id) notifyAssigned(x.id, 'shopping-done');
   });
+  // Thanks / thumbs up for whoever bought it; they get a notification.
+  const thank = (x, emoji) => actions.thankShopping(x, emoji).then((ok) => { if (ok) notifyAssigned(x.id, 'shopping-thanks'); });
   // "OK, I'll buy it": the person who asked is told.
   const accept = (x) => actions.acceptShopping(x, currentUser).then((ok) => {
     if (ok && x.addedById !== currentUser.id) notifyAssigned(x.id, 'shopping-accepted');
@@ -118,6 +121,12 @@ export function ShoppingTab({ data, currentUser, canManage, onLogSpending }) {
   // The rest of the list, grouped by where to buy.
   const groups = SHOPS.map((s) => [s, rest.filter((x) => (x.shop || 'Other') === s)]).filter(([, rows]) => rows.length);
 
+  // The other person on an item (who asked me, or who I asked): call them in the app.
+  const callFor = (x) => {
+    const otherId = x.forMemberId === currentUser.id ? x.addedById : x.addedById === currentUser.id ? x.forMemberId : '';
+    const other = otherId && otherId !== currentUser.id ? data.users.find((u) => u.id === otherId) : null;
+    return other ? { id: other.id, name: other.name } : null;
+  };
   const Row = ({ x }) => (
     <li className={'flex items-center gap-3 bg-slate-950 border rounded-xl px-3 py-2.5 ' + (x.forMemberId === currentUser.id ? 'border-yellow-400/50' : 'border-slate-800')}>
       <button type="button" onClick={() => tick(x)} className="h-6 w-6 rounded-full border-2 border-yellow-300 shrink-0" title={t('Mark bought')} />
@@ -138,6 +147,12 @@ export function ShoppingTab({ data, currentUser, canManage, onLogSpending }) {
         <button type="button" onClick={() => accept(x)} className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-emerald-500 text-slate-950" title={t("OK, I'll buy it")}>
           <ThumbsUp className="w-3.5 h-3.5" /> {t('Accept')}
         </button>
+      )}
+      {callFor(x) && (
+        <>
+          <button type="button" onClick={() => startCall(currentUser, callFor(x), false)} className="text-emerald-300 p-1" title={t('Call {name}', { name: callFor(x).name })} aria-label={t('Call {name}', { name: callFor(x).name })}><Phone className="w-4 h-4" /></button>
+          <button type="button" onClick={() => startCall(currentUser, callFor(x), true)} className="text-sky-300 p-1" title={t('Video call {name}', { name: callFor(x).name })} aria-label={t('Video call {name}', { name: callFor(x).name })}><Video className="w-4 h-4" /></button>
+        </>
       )}
       {x.hasPhoto && <button type="button" onClick={() => setViewing(x)} className="text-sky-400 p-1" title={t('See photo')}><ImageIcon className="w-4 h-4" /></button>}
       {canRemove(x) && <button type="button" onClick={() => actions.deleteShopping(x)} className="text-slate-500 hover:text-rose-400 p-1" title={t('Delete')}><Trash2 className="w-4 h-4" /></button>}
@@ -257,6 +272,16 @@ export function ShoppingTab({ data, currentUser, canManage, onLogSpending }) {
                 </button>
                 <span className="line-through truncate flex-1">{x.item}{x.qty ? ' · ' + x.qty : ''}</span>
                 <span className="text-[11px] shrink-0">{x.doneBy ? t('bought by {name}', { name: x.doneBy }) : ''}</span>
+                {/* I asked, someone else bought it: say thanks (sent to them) */}
+                {x.addedById === currentUser.id && x.doneById && x.doneById !== currentUser.id && !x.thanks && (
+                  <span className="flex gap-1 shrink-0">
+                    {['🙏', '👍'].map((e) => (
+                      <button key={e} type="button" onClick={() => thank(x, e)} title={e === '🙏' ? t('Thanks') : t('Thumbs up')}
+                        className="text-xs px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-200">{e}{e === '🙏' ? ' ' + t('Thanks') : ''}</button>
+                    ))}
+                  </span>
+                )}
+                {x.thanks && <span className="text-sm shrink-0" title={x.addedById === currentUser.id ? t('Sent') : t('{name} says thanks', { name: x.addedBy || '?' })}>{x.thanks}</span>}
               </li>
             ))}
           </ul>
