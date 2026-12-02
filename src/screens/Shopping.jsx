@@ -103,6 +103,8 @@ export function ShoppingTab({ data, currentUser, canManage, onLogSpending }) {
   const tick = (x) => actions.tickShopping(x, currentUser).then((ok) => {
     if (ok && !x.done && x.forMemberId && x.addedById !== currentUser.id) notifyAssigned(x.id, 'shopping-done');
   });
+  // Thanks / thumbs up for whoever bought it; they get a notification.
+  const thank = (x, emoji) => actions.thankShopping(x, emoji).then((ok) => { if (ok) notifyAssigned(x.id, 'shopping-thanks'); });
   // "OK, I'll buy it": the person who asked is told.
   const accept = (x) => actions.acceptShopping(x, currentUser).then((ok) => {
     if (ok && x.addedById !== currentUser.id) notifyAssigned(x.id, 'shopping-accepted');
@@ -257,6 +259,16 @@ export function ShoppingTab({ data, currentUser, canManage, onLogSpending }) {
                 </button>
                 <span className="line-through truncate flex-1">{x.item}{x.qty ? ' · ' + x.qty : ''}</span>
                 <span className="text-[11px] shrink-0">{x.doneBy ? t('bought by {name}', { name: x.doneBy }) : ''}</span>
+                {/* I asked, someone else bought it: say thanks (sent to them) */}
+                {x.addedById === currentUser.id && x.doneById && x.doneById !== currentUser.id && !x.thanks && (
+                  <span className="flex gap-1 shrink-0">
+                    {['🙏', '👍'].map((e) => (
+                      <button key={e} type="button" onClick={() => thank(x, e)} title={e === '🙏' ? t('Thanks') : t('Thumbs up')}
+                        className="text-xs px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-200">{e}{e === '🙏' ? ' ' + t('Thanks') : ''}</button>
+                    ))}
+                  </span>
+                )}
+                {x.thanks && <span className="text-sm shrink-0" title={x.addedById === currentUser.id ? t('Sent') : t('{name} says thanks', { name: x.addedBy || '?' })}>{x.thanks}</span>}
               </li>
             ))}
           </ul>

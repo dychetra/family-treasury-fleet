@@ -27,7 +27,9 @@ export const TEXT = {
 // Back to the person who asked: accepted, then bought.
 export const BACK = {
   'shopping-accepted': { km: { title: '👍 បានទទួលយក', body: (by, item) => `${by} នឹងទិញ៖ ${item}` }, en: { title: '👍 Accepted', body: (by, item) => `${by} will buy: ${item}` } },
-  'shopping-done': { km: { title: '✅ បានទិញហើយ', body: (by, item) => `${by} បានទិញ៖ ${item}` }, en: { title: '✅ Bought', body: (by, item) => `${by} bought: ${item}` } }
+  'shopping-done': { km: { title: '✅ បានទិញហើយ', body: (by, item) => `${by} បានទិញ៖ ${item}` }, en: { title: '✅ Bought', body: (by, item) => `${by} bought: ${item}` } },
+  // the asker thanks whoever bought it (by = '<name> <emoji>')
+  'shopping-thanks': { km: { title: '🙏 អរគុណ', body: (by, item) => `${by} អរគុណសម្រាប់៖ ${item}` }, en: { title: '🙏 Thanks', body: (by, item) => `${by} for buying: ${item}` } }
 };
 
 // One Google pass is good for an hour; keep it for 50 minutes.
@@ -74,6 +76,9 @@ export async function notifyShopping({ id, uid, idToken, env, fetchFn = fetch, n
   } else if (kind === 'shopping-done') {
     to = String(item.addedById || ''); by = item.doneBy;
     fresh = item.forMemberId === uid && item.done === true && item.doneById === uid && now - Number(item.doneAt || 0) < FRESH_MS;
+  } else if (kind === 'shopping-thanks') {
+    to = String(item.doneById || ''); by = String(item.addedBy || '?').slice(0, 30) + ' ' + (item.thanks === '👍' ? '👍' : '🙏');
+    fresh = item.addedById === uid && item.done === true && ['🙏', '👍'].includes(item.thanks) && now - Number(item.thankedAt || 0) < FRESH_MS;
   }
   if (!fresh || !to || to === uid) return { status: 400, body: { error: 'nothing to notify' } };
   done.set(key, now);

@@ -186,7 +186,7 @@ export async function handle(request, env, fetchFn = fetch) {
   try { body = await request.json(); } catch { return json({ error: 'bad request' }, 400, cors); }
 
   if (path === '/notify') {
-    if (!['shopping', 'shopping-accepted', 'shopping-done'].includes(body.kind)) return json({ error: 'bad request' }, 400, cors);
+    if (!['shopping', 'shopping-accepted', 'shopping-done', 'shopping-thanks'].includes(body.kind)) return json({ error: 'bad request' }, 400, cors);
     const out = await notifyShopping({ id: body.id, uid, idToken: token, env, fetchFn, kind: body.kind }).catch((e) => {
       console.log('notify error', String(e?.message || e).slice(0, 200));
       return { status: 502, body: { error: 'could not notify' } };

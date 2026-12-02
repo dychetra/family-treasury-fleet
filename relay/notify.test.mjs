@@ -159,3 +159,18 @@ test('a phone signed in as someone else since gets nothing: alerts go only to th
   assert.equal(res.status, 200);
   assert.deepEqual(w.sends.map((m) => m.token), ['kam-own-phone']); // not the shared phone
 });
+
+test('after Bought, the asker\'s thanks goes to whoever bought it — only from the asker', async () => {
+  const now = Date.now();
+  const w = world({ items: {
+    t1: item({ addedById: 'sam11', addedBy: 'Sam', forMemberId: 'kam', done: true, doneById: 'kam', doneBy: 'Kam', doneAt: now, thanks: '🙏', thankedAt: now }),
+    t2: item({ addedById: 'kam', forMemberId: 'sam11', done: true, doneById: 'sam11', doneAt: now, thanks: '👍', thankedAt: now })
+  }, devices: { kam: [{ token: 'kam-phone', lang: 'en', at: 1 }] } });
+  const ok = await handle(req(await token('sam11'), { kind: 'shopping-thanks', id: 't1' }), env, w.fetchFn);
+  assert.equal(ok.status, 200);
+  assert.equal(w.sends[0].token, 'kam-phone');
+  assert.equal(w.sends[0].data.body, 'Sam 🙏 for buying: Rice · 5 kg');
+  // sam11 did not ask for t2 (Kam did): refused
+  assert.equal((await handle(req(await token('sam11'), { kind: 'shopping-thanks', id: 't2' }), env, w.fetchFn)).status, 400);
+  assert.equal(w.sends.length, 1);
+});

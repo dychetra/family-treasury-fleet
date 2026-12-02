@@ -118,6 +118,10 @@ test('Admin asks the Driver to buy something; it appears on the Driver\'s screen
   await drv.locator('li', { hasText: 'E2E engine oil' }).getByTitle('Mark bought').click();
   await expect.poll(() => back).toEqual(['shopping-accepted', 'shopping-done']);
   await expect(page.getByText('bought by Test Driver')).toBeVisible();
+  // the Admin says thanks; it goes to the Kid
+  await page.getByRole('button', { name: '🙏 Thanks' }).click();
+  await expect.poll(() => notified.map((n) => n.kind)).toEqual(['shopping', 'shopping-thanks']);
+  await expect(drv.getByTitle('Test Owner says thanks')).toHaveText('🙏');
 });
 
 test('Driver: only their own things — no income, no family figures, no admin screens', async ({ page }) => {
