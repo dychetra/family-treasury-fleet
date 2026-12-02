@@ -6,10 +6,10 @@
 // The work is done in lib/calls.js; this only shows it.
 // =====================================================================
 import React, { useEffect, useRef, useState } from 'react';
-import { Phone, PhoneOff, Mic, MicOff, Video, VideoOff } from 'lucide-react';
+import { Phone, PhoneOff, Mic, MicOff, Video, VideoOff, SwitchCamera } from 'lucide-react';
 import { t } from '../lib/i18n.js';
 import { telHref } from '../lib/phone.js';
-import { useCalls, watchIncoming, acceptCall, declineCall, hangUp, toggleMute, toggleCamera, callClock } from '../lib/calls.js';
+import { useCalls, watchIncoming, acceptCall, declineCall, hangUp, toggleMute, toggleCamera, switchCamera, swapViews, callClock } from '../lib/calls.js';
 
 // A <video> showing a live stream (the browser needs it set in code).
 // Phones may refuse to start sound/picture on their own: then onBlocked() and
@@ -103,16 +103,24 @@ export function CallLayer({ currentUser, users }) {
     : c.status === 'connected' ? callClock(Date.now() - (c.startedAt || Date.now()))
     : c.reason === 'declined' ? t('Declined') : c.reason === 'missed' ? t('No answer') : c.reason === 'busy' ? t('On another call') : t('Call ended');
   const phone = phoneOf(c.other.id);
+  // their picture shows only when their camera is on; mine only when mine is on
+  const theirs = s.remoteVideo && s.remote?.getVideoTracks().length ? s.remote : null;
+  const mine = s.camOn && s.local?.getVideoTracks().length ? s.local : null;
+  const bigIsMine = s.swapped ? !!mine : !theirs && !!mine;
+  const bigStream = bigIsMine ? mine : theirs;
+  const smallStream = bigIsMine ? theirs : mine;
   return (
     <div className="fixed inset-0 z-[60] bg-slate-950 flex flex-col" role="dialog" aria-label={t('Call')}>
-      {c.video && s.remote ? <Live stream={s.remote} onBlocked={() => setBlocked(true)} className="absolute inset-0 w-full h-full object-cover" /> : null}
-      {!c.video && s.remote ? <LiveAudio stream={s.remote} onBlocked={() => setBlocked(true)} /> : null}
+      {/* the other person's sound always plays here; pictures below are silent */}
+      {s.remote ? <LiveAudio stream={s.remote} onBlocked={() => setBlocked(true)} /> : null}
+      {/* big picture: theirs (or mine when swapped); small picture: the other one — tap it to swap */}
+      {bigStream && <Live stream={bigStream} muted mirror={bigIsMine && s.facing === 'user'} onBlocked={() => setBlocked(true)} className="absolute inset-0 w-full h-full object-cover" />}
       {blocked && c.status !== 'ended' && (
         <button type="button" onClick={() => { playAll(); setBlocked(false); }}
           className="absolute inset-x-6 top-1/3 z-10 bg-emerald-500 text-slate-950 font-semibold rounded-2xl py-4 text-base shadow-lg">{t('Tap for sound and video')}</button>
       )}
       <div className="relative flex-1 flex flex-col items-center justify-center gap-3 p-6">
-        {!(c.video && c.status === 'connected') && <Big name={c.other.name} />}
+        {!bigStream && <Big name={c.other.name} />}
         <p className="text-2xl font-semibold drop-shadow">{c.other.name}</p>
         <p className="text-sm text-slate-200 drop-shadow" role="status">{status}</p>
         {s.error && <p className="text-xs text-rose-200 text-center max-w-xs">{t(ERRORS[s.error] || s.error)}</p>}
@@ -120,15 +128,23 @@ export function CallLayer({ currentUser, users }) {
           <a href={phone} className="text-xs underline text-emerald-300">{t('Call {name} by phone instead', { name: c.other.name })}</a>
         )}
       </div>
-      {c.video && s.local && <Live stream={s.local} mirror muted className="absolute top-4 right-4 w-28 h-40 rounded-xl object-cover border border-slate-700 bg-black" />}
+      {smallStream && (
+        <button type="button" onClick={swapViews} className="absolute top-4 right-4 w-28 h-40 rounded-xl overflow-hidden border border-slate-600 bg-black z-10" aria-label={t('Swap views')} title={t('Swap views')}>
+          <Live stream={smallStream} muted mirror={!bigIsMine && s.facing === 'user'} className="w-full h-full object-cover" />
+        </button>
+      )}
       {c.status !== 'ended' && (
-        <div className="relative flex justify-center gap-6 pb-10">
+        <div className="relative flex justify-center gap-5 pb-10">
           <button type="button" onClick={toggleMute} className={btn + (s.muted ? ' bg-white text-slate-950' : ' bg-slate-800 text-white')} aria-label={s.muted ? t('Unmute') : t('Mute')}>
             {s.muted ? <MicOff className="w-6 h-6" /> : <Mic className="w-6 h-6" />}
           </button>
-          {c.video && (
-            <button type="button" onClick={toggleCamera} className={btn + (s.camOff ? ' bg-white text-slate-950' : ' bg-slate-800 text-white')} aria-label={s.camOff ? t('Camera on') : t('Camera off')}>
-              {s.camOff ? <VideoOff className="w-6 h-6" /> : <Video className="w-6 h-6" />}
+          {/* any call: turn my video on / off */}
+          <button type="button" onClick={toggleCamera} className={btn + (s.camOn ? ' bg-slate-800 text-white' : ' bg-white text-slate-950')} aria-label={s.camOn ? t('Turn off video') : t('Turn on video')}>
+            {s.camOn ? <Video className="w-6 h-6" /> : <VideoOff className="w-6 h-6" />}
+          </button>
+          {s.camOn && (
+            <button type="button" onClick={switchCamera} className={btn + ' bg-slate-800 text-white'} aria-label={t('Switch camera')}>
+              <SwitchCamera className="w-6 h-6" />
             </button>
           )}
           <button type="button" onClick={hangUp} className={btn + ' bg-rose-500 text-white'} aria-label={t('End call')}><PhoneOff className="w-6 h-6" /></button>

@@ -386,7 +386,7 @@ service cloud.firestore {
           && request.resource.data.status == 'ringing' && request.resource.data.video is bool;
         allow update: if onCall(resource.data)
           && request.resource.data.fromId == resource.data.fromId && request.resource.data.toId == resource.data.toId
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'offer', 'answer', 'acceptedAt', 'endedAt', 'updatedAt'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'offer', 'answer', 'acceptedAt', 'endedAt', 'updatedAt', 'fromVideo', 'toVideo'])
           && request.resource.data.status in ['ringing', 'accepted', 'declined', 'ended', 'missed', 'busy'];
         allow delete: if isAdmin(h);
         // connection details: the caller writes "from", the person called writes "to"

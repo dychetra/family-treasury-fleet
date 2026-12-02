@@ -438,6 +438,13 @@ test('Calls in the app: the Admin calls the Kid from To Buy; it rings, connects 
   // both sides connect: the timer runs
   await expect(drv.getByRole('dialog', { name: 'Call' }).getByRole('status')).toHaveText(/^\d+:\d\d$/, { timeout: 20000 });
   await expect(page.getByRole('dialog', { name: 'Call' }).getByRole('status')).toHaveText(/^\d+:\d\d$/, { timeout: 20000 });
+  // a voice call becomes video: the Kid sees the Admin's picture; then back to voice
+  const drvCall = drv.getByRole('dialog', { name: 'Call' });
+  await expect(drvCall.locator('video')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Turn on video' }).click();
+  await expect(drvCall.locator('video').first()).toBeVisible({ timeout: 10000 });
+  await page.getByRole('button', { name: 'Turn off video' }).click();
+  await expect(drvCall.locator('video')).toHaveCount(0, { timeout: 10000 });
   // the Admin hangs up; the Kid sees it end
   await page.getByRole('button', { name: 'End call' }).click();
   await expect(drv.getByRole('dialog', { name: 'Call' }).getByRole('status')).toHaveText('Call ended', { timeout: 10000 });
@@ -462,7 +469,11 @@ test('Call family: the Kid video-calls the Admin from the Home tile', async ({ p
   await ringing.getByRole('button', { name: 'Accept call' }).click();
   await expect(page.getByRole('dialog', { name: 'Call' }).getByRole('status')).toHaveText(/^\d+:\d\d$/, { timeout: 20000 });
   await expect(drv.getByRole('dialog', { name: 'Call' }).getByRole('status')).toHaveText(/^\d+:\d\d$/, { timeout: 20000 });
-  await expect(drv.getByRole('button', { name: 'Camera off' })).toBeVisible(); // a video call has the camera button
+  await expect(drv.getByRole('button', { name: 'Turn off video' })).toBeVisible(); // my camera is on
+  await drv.getByRole('button', { name: 'Switch camera' }).click();        // front ↔ back
+  await expect(page.getByRole('dialog', { name: 'Call' }).locator('video').first()).toBeVisible(); // the Admin sees the Kid
+  await drv.getByRole('button', { name: 'Swap views' }).click();            // big ↔ small
+  await expect(drv.getByRole('button', { name: 'Swap views' })).toBeVisible();
   await drv.getByRole('button', { name: 'End call' }).click();
   await expect(page.getByRole('dialog', { name: 'Call' }).getByRole('status')).toHaveText('Call ended', { timeout: 10000 });
 });
