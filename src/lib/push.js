@@ -82,19 +82,25 @@ export async function disablePush(uid) {
 }
 
 // After a to-buy item "For" someone is saved: ask the relay to notify them.
-// Best effort — if it fails, the person still sees it in the app as before.
+// If it fails, the person still sees it in the app as before. Returns what
+// happened, so the sender's screen can say so:
+//   { status: 'sent' | 'no-phones' | 'failed' | 'off', error }
 export async function notifyAssigned(itemId) {
-  if (!RELAY_URL || !itemId) return false;
+  if (!RELAY_URL || !itemId) return { status: 'off' };
   try {
     const token = await auth.currentUser?.getIdToken();
-    if (!token) return false;
+    if (!token) return { status: 'failed', error: 'signed out' };
     const res = await fetch(RELAY_URL.replace(/\/$/, '') + '/notify', {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
       body: JSON.stringify({ kind: 'shopping', id: itemId })
     });
-    return res.ok;
-  } catch {
-    return false;
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) return { status: 'failed', error: 'relay ' + res.status + (body.error ? ' ' + body.error : '') };
+    if (body.already || body.sent > 0) return { status: 'sent' };
+    if (!body.devices) return { status: 'no-phones' };
+    return { status: 'failed', error: 'Google did not deliver to ' + body.devices + ' phone(s)' };
+  } catch (e) {
+    return { status: 'failed', error: String(e?.message || e).slice(0, 120) };
   }
 }

@@ -29,3 +29,18 @@ test('turning a phone off removes only that phone', () => {
   assert.deepEqual(removeDevice([{ token: 'a' }, { token: 'b' }], 'a'), [{ token: 'b' }]);
   assert.deepEqual(removeDevice(undefined, 'a'), []);
 });
+
+import { newlyAskedOfMe } from '../src/lib/chime.js';
+
+test('chime only for new items someone else asked of me', () => {
+  const seen = new Set(['old']);
+  const list = [
+    { id: 'old', forMemberId: 'me', addedById: 'kam' },          // already there when the app opened
+    { id: 'n1', forMemberId: 'me', addedById: 'kam' },           // new, asked of me → chime
+    { id: 'n2', forMemberId: 'me', addedById: 'me' },            // my own "For: me" → quiet
+    { id: 'n3', forMemberId: 'kam', addedById: 'me' },           // for someone else → quiet
+    { id: 'n4', forMemberId: '', addedById: 'kam' },             // for anyone → quiet
+    { id: 'n5', forMemberId: 'me', addedById: 'kam', done: true } // already bought → quiet
+  ];
+  assert.deepEqual(newlyAskedOfMe(seen, list, 'me').map((x) => x.id), ['n1']);
+});

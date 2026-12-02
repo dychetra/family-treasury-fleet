@@ -96,6 +96,8 @@ test('Admin asks the Driver to buy something; it appears on the Driver\'s screen
   await expect.poll(() => notified.length).toBe(1);
   expect(notified[0].kind).toBe('shopping');
   expect(Object.keys(notified[0]).sort()).toEqual(['id', 'kind']);
+  // the sender is told what happened (the stand-in relay says: no phones turned on)
+  await expect(page.getByRole('status')).toHaveText('Test Driver has not turned on notifications on any phone yet.');
 
   const drv = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
   await testPage(drv);

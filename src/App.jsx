@@ -30,6 +30,7 @@ import { GoalBar, GoalsTab } from './screens/Goals.jsx';
 import { LockScreen } from './ui/Lock.jsx';
 import { useFingerprint, lockNow } from './lib/fingerprint.js';
 import { refreshPush } from './lib/push.js';
+import { useAskedChime } from './lib/chime.js';
 import { investmentTotals, maturityFigures, interestIncome, readyToRecord, nextTerm, daysToMaturity, remindNow, interestRecorded } from './lib/investments.js';
 import { AccountsPanel, BudgetPanel, MonthClosePanel, RecurringPanel, SpendingTab } from './screens/Spending.jsx';
 // Tabs that are opened less often are loaded only when first opened, so
@@ -89,6 +90,8 @@ export default function App() {
 // Loads the household's live data for this member, then shows the app.
 function SignedIn({ member }) {
   const { data, loaded, offline } = useHousehold(member);
+  // a chime when someone asks me to buy something while the app is open
+  useAskedChime(loaded ? data.shopping : null, member?.id);
   const [notice, setNotice] = useState('');
   useEffect(() => onSyncError(setNotice), []);
   // Crashes in the app itself also go to the Admin's problem log
