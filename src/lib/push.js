@@ -26,6 +26,7 @@ export { MAX_DEVICES } from './pushDevices.js';
 
 const VAPID_KEY = import.meta.env?.VITE_FIREBASE_VAPID_KEY || '';
 const SAVED = 'family_1354_push_token'; // this phone's address, to skip needless saves
+const SAVED_UID = 'family_1354_push_uid'; // whose list it was saved in
 
 // What this phone can do: 'ready' | 'on' | 'blocked' | 'homescreen' (iPhone:
 // add to Home Screen first) | 'unsupported' | 'not-set-up' (no key / relay).
@@ -55,6 +56,7 @@ async function saveToken(uid, token) {
   const devices = mergeDevice(snap.exists() ? snap.data().devices : [], token, getLang(), Date.now());
   await setDoc(devicesRef(uid), { devices, updatedAt: serverTimestamp() });
   localStorage.setItem(SAVED, token);
+  localStorage.setItem(SAVED_UID, uid);
 }
 
 // The "Turn on" button. Must run from a tap (iPhone only asks then).
@@ -68,13 +70,15 @@ export async function enablePush(uid) {
 export async function refreshPush(uid) {
   if (pushState() !== 'on') return;
   const token = await currentToken();
-  if (token && token !== localStorage.getItem(SAVED)) await saveToken(uid, token);
+  // save again if Google changed the address, or another profile is signed in on this phone now
+  if (token && (token !== localStorage.getItem(SAVED) || localStorage.getItem(SAVED_UID) !== uid)) await saveToken(uid, token);
 }
 
 // The "Turn off" button: this phone stops receiving them.
 export async function disablePush(uid) {
   const token = localStorage.getItem(SAVED);
   localStorage.removeItem(SAVED);
+  localStorage.removeItem(SAVED_UID);
   if (!token) return;
   const snap = await getDoc(devicesRef(uid));
   await setDoc(devicesRef(uid), { devices: removeDevice(snap.exists() ? snap.data().devices : [], token), updatedAt: serverTimestamp() });

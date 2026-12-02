@@ -192,12 +192,12 @@ export function ServiceGrid({ nav, go }) {
 }
 
 // ---------- latest entries (newest first) ----------
-export function RecentList({ rows, data, isDriver, formatMoney, go }) {
+export function RecentList({ rows, data, isDriver, formatMoney, go, family = false }) {
   const hidden = useHidden();
   return (
     <section className="bg-slate-900 border border-slate-800 rounded-3xl p-4">
       <div className="flex items-center justify-between mb-2">
-        <h2 className="text-sm font-semibold">{t('Recent entries')}</h2>
+        <h2 className="text-sm font-semibold">{t(family ? 'Recent entries — family' : 'Recent entries')}</h2>
         <button type="button" onClick={() => go('spending')} className="text-xs text-emerald-300 flex items-center">{t('See all')} <ChevronRight className="w-3.5 h-3.5" /></button>
       </div>
       {rows.length === 0 && <p className="text-xs text-slate-500 py-2">{t('No entries yet.')}</p>}

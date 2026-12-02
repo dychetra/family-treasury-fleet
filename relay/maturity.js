@@ -15,6 +15,7 @@
 // =====================================================================
 import { accessToken, readList } from './firestore.js';
 import { fcmPass } from './notify.js';
+import { phonesFor } from './devices.js';
 import { pushDue, daysToMaturity } from '../src/lib/investments.js';
 
 const fmt = (iso) => { const [y, m, d] = iso.split('-'); return `${d}-${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m) - 1]}-${y}`; };
@@ -37,7 +38,9 @@ export async function maturityPush(env, fetchFn = fetch, now = Date.now()) {
   const due = (await read('investments')).filter((iv) => iv.name && pushDue(iv, today));
   if (!due.length) return 'nothing due';
   const managers = new Set((await read('members')).filter((m) => m.role === 'Admin' || m.role === 'Co-Admin').map((m) => m.id));
-  const phones = (await read('pushDevices')).filter((p) => managers.has(p.id)).flatMap((p) => (p.devices || []).slice(0, 5)).filter((d) => d && d.token);
+  // each manager's phones — a phone signed in as someone else since is skipped (devices.js)
+  const all = await read('pushDevices');
+  const phones = [...managers].flatMap((uid) => phonesFor(all, uid));
   if (!phones.length) return 'no phones';
 
   const pass = await fcmPass(env, fetchFn, now);

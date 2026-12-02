@@ -12,6 +12,7 @@ import { todayLocal, thisMonth, fmtDate, daysUntil } from '../lib/data.js';
 import { t, setLang, getLang } from '../lib/i18n.js';
 import { holidayOn, isSila, lunarLabel, eventsBetween, addDays, birthdaysOn } from '../lib/calendar.js';
 import { maturityFigures, remindNow, readyToRecord } from '../lib/investments.js';
+import { disablePush } from '../lib/push.js';
 import { useHidden, isHidden, setHidden, MASK, useLockMinutes, setLockMinutes, LOCK_CHOICES } from '../lib/privacy.js';
 
 // Categories offered in the entry form.
@@ -34,7 +35,13 @@ export const TAB_LABELS = {
 
 export const input = 'w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm';
 
-export const signOut = () => fbSignOut(auth);
+// Signing out also takes this phone off the person's notification list, so
+// the next person to sign in here does not get their alerts (at most 3 s wait).
+export const signOut = async () => {
+  const uid = auth.currentUser?.uid;
+  if (uid) await Promise.race([disablePush(uid).catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+  return fbSignOut(auth);
+};
 
 // " · ABA" / " · ABA → Cash" after an entry, when accounts are in use.
 export function accountLabel(x, accounts = []) {

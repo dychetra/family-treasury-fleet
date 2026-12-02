@@ -14,6 +14,7 @@
 // So a phone cannot send any text it likes, and each item notifies once.
 // =====================================================================
 import { accessToken, plain } from './firestore.js';
+import { phonesFor } from './devices.js';
 
 const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 const FRESH_MS = 15 * 60 * 1000;
@@ -78,8 +79,10 @@ export async function notifyShopping({ id, uid, idToken, env, fetchFn = fetch, n
   done.set(key, now);
   for (const [k, at] of done) if (now - at > FRESH_MS) done.delete(k); // keep the memory small
 
-  const person = await readDoc(`${root}/pushDevices/${encodeURIComponent(to)}`, idToken, fetchFn);
-  const devices = (person?.devices || []).filter((d) => d && typeof d.token === 'string' && d.token).slice(0, 5);
+  // Everyone's phones, so a phone signed in as someone else since is skipped (devices.js).
+  const res0 = await fetchFn(`${root}/pushDevices?pageSize=300`, { headers: { authorization: 'Bearer ' + idToken } });
+  const all = res0.ok ? ((await res0.json()).documents || []).map((d) => ({ id: d.name.split('/').pop(), ...plain({ mapValue: { fields: d.fields || {} } }) })) : [];
+  const devices = phonesFor(all, to);
   if (!devices.length) return { status: 200, body: { sent: 0, devices: 0 } };
 
   const pass = await fcmPass(env, fetchFn, now);
