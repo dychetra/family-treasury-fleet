@@ -958,7 +958,13 @@ const KM = {
   'Please enter an amount above zero.': 'សូមបញ្ចូលចំនួនទឹកប្រាក់ធំជាងសូន្យ។',
   'Please choose a date.': 'សូមជ្រើសរើសកាលបរិច្ឆេទ។',
   'Please choose who receives it.': 'សូមជ្រើសរើសអ្នកទទួល។',
-  'Choose two different accounts.': 'សូមជ្រើសរើសគណនីពីរផ្សេងគ្នា។'
+  'Choose two different accounts.': 'សូមជ្រើសរើសគណនីពីរផ្សេងគ្នា។',
+  // To buy: what happened to the notification
+  'Not saved, so no notification was sent.': 'មិនបានរក្សាទុក ដូច្នេះមិនបានផ្ញើការជូនដំណឹងទេ។',
+  'Notification sent to {name}.': 'បានផ្ញើការជូនដំណឹងទៅ {name}។',
+  '{name} has not turned on notifications on any phone yet.': '{name} មិនទាន់បើកការជូនដំណឹងលើទូរស័ព្ទណាមួយនៅឡើយទេ។',
+  'Could not send the notification: {msg}': 'មិនអាចផ្ញើការជូនដំណឹងបានទេ៖ {msg}',
+  'Saving, then notifying {name}…': 'កំពុងរក្សាទុក រួចជូនដំណឹងទៅ {name}…'
 };
 
 // Used by the check script (scripts/check-i18n.mjs) to find missing lines.

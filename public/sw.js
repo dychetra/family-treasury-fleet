@@ -4,7 +4,7 @@
 // icons). Family data is NOT stored here — Firestore keeps its own offline
 // copy and syncs it. Change VERSION to force phones to refresh the files.
 // =====================================================================
-const VERSION = 'ftf-v6';
+const VERSION = 'ftf-v7';
 const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 
 // Install: save the basic app files AND the built script/style files the
@@ -93,6 +93,9 @@ self.addEventListener('push', (event) => {
     icon: '/icon-192.png',
     badge: '/icon-192.png',
     tag: d.tag || undefined,          // the same item notifies once, not twice
+    renotify: !!d.tag,                // …but still rings if it replaces an older one
+    silent: false,                    // play the phone's notification sound
+    vibrate: [200, 100, 200],         // and buzz (Android; iPhone uses its own setting)
     data: { go: d.go || 'home' }
   }));
 });

@@ -14,7 +14,7 @@
 // =====================================================================
 import React, { useEffect, useState } from 'react';
 import { ShoppingCart, Plus, Trash2, Check, Camera, X, Image as ImageIcon, Star, RotateCcw } from 'lucide-react';
-import { actions } from '../lib/sync.js';
+import { actions, logProblem } from '../lib/sync.js';
 import { t } from '../lib/i18n.js';
 import { smallPhoto } from '../lib/photo.js';
 import { rankFavorites, suggest } from '../lib/favorites.js';
@@ -53,6 +53,7 @@ export function ShoppingTab({ data, currentUser, canManage, onLogSpending }) {
   const [forId, setForId] = useState(''); // '' = anyone
   const [photo, setPhoto] = useState(null); // small photo (data text) waiting to be added
   const [viewing, setViewing] = useState(null);
+  const [sentNote, setSentNote] = useState(''); // what happened to the last notification
   const others = data.users.filter((u) => u.id !== currentUser.id);
   const list = data.shopping || [];
   const open = list.filter((x) => !x.done).sort((a, b) => (a.at || 0) - (b.at || 0));
@@ -86,7 +87,16 @@ export function ShoppingTab({ data, currentUser, canManage, onLogSpending }) {
       item: name.slice(0, 80), qty: qty.trim().slice(0, 30), shop, done: false,
       forMemberId: forWho ? forWho.id : '', forName: forWho ? forWho.name : '',
       addedById: currentUser.id, addedBy: currentUser.name, at: Date.now()
-    }, photo).then((id) => { if (id && forOther) notifyAssigned(id); }); // a phone notification to that person (not to myself)
+    }, photo).then(async (id) => {
+      // a phone notification to that person (not to myself) — and say what happened
+      if (!forOther) return;
+      if (!id) return setSentNote(t('Not saved, so no notification was sent.'));
+      const r = await notifyAssigned(id);
+      if (r.status === 'sent') setSentNote('🔔 ' + t('Notification sent to {name}.', { name: forWho.name }));
+      else if (r.status === 'no-phones') setSentNote(t('{name} has not turned on notifications on any phone yet.', { name: forWho.name }));
+      else if (r.status === 'failed') { setSentNote(t('Could not send the notification: {msg}', { msg: r.error })); logProblem('to-buy notification: ' + r.error); }
+    });
+    if (forOther) setSentNote(t('Saving, then notifying {name}…', { name: forWho.name }));
     setItem(''); setQty(''); setPhoto(null);
   };
   const tick = (x) => actions.patchRecord('shopping', x.id, x.done
@@ -192,6 +202,7 @@ export function ShoppingTab({ data, currentUser, canManage, onLogSpending }) {
           </div>
         )}
         <button className="w-full bg-yellow-400 text-slate-950 font-semibold py-2.5 rounded-xl text-sm flex items-center justify-center gap-1.5"><Plus className="w-4 h-4" /> {t('Add to the list')}</button>
+        {sentNote && <p className="text-xs text-sky-300" role="status">{sentNote}</p>}
       </form>
 
       {forMe.length > 0 && (
