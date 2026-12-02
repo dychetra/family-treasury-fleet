@@ -22,7 +22,7 @@ import { doc, collection, setDoc, updateDoc, getDoc, addDoc, onSnapshot, query, 
 import { auth, db, HOUSEHOLD_ID } from './firebase.js';
 import { RELAY_URL } from './receiptAI.js';
 import { notifyAssigned } from './push.js';
-import { playChime } from './chime.js';
+import { playChime, wakeAudio, playRingback } from './chime.js';
 import { logProblem } from './sync.js';
 
 const RING_MS = 45000;      // unanswered after this → missed
@@ -33,7 +33,9 @@ const FREE_STUN = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google
 // ---------- one shared state, read by the call screens (useCalls) ----------
 // call: { id, role: 'caller'|'callee', other: { id, name }, video, status:
 //         'ringing'|'connecting'|'connected'|'ended', reason, startedAt }
-let state = { call: null, incoming: null, local: null, remote: null, muted: false, camOff: false, error: '' };
+// camOn: my camera is sending; facing: 'user' (front) / 'environment' (back);
+// remoteVideo: the other person's camera is on; swapped: my picture big, theirs small.
+let state = { call: null, incoming: null, local: null, remote: null, muted: false, camOn: false, facing: 'user', remoteVideo: false, swapped: false, error: '' };
 const subs = new Set();
 const set = (patch) => { state = { ...state, ...patch }; subs.forEach((f) => f(state)); };
 export function useCalls() {
@@ -43,7 +45,12 @@ export function useCalls() {
 }
 
 // ---------- the pieces of one call ----------
-let pc = null, unsubs = [], ringTimer = null, pending = [], callRef = null, ringLoop = null;
+let pc = null, unsubs = [], ringTimer = null, pending = [], callRef = null, ringLoop = null, ringbackLoop = null;
+// The caller hears ringing until the other phone answers (or the call ends).
+const ringback = (on) => {
+  if (on && !ringbackLoop) { playRingback(); ringbackLoop = setInterval(playRingback, 3000); }
+  if (!on && ringbackLoop) { clearInterval(ringbackLoop); ringbackLoop = null; }
+};
 
 // Passes for Cloudflare's call relay (TURN), from our relay; free STUN only if unavailable.
 let ice = { at: 0, servers: null };
@@ -61,9 +68,14 @@ async function iceServers() {
   return FREE_STUN;
 }
 
+const camera = (facing) => ({ facingMode: { ideal: facing }, width: { ideal: 640 }, height: { ideal: 480 } });
 async function openMedia(video) {
-  return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: video ? { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } : false });
+  return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: video ? camera('user') : false });
 }
+// The video channel (there is one in every call, so video can be turned on later).
+const videoSender = () => pc?.getTransceivers().find((t) => t.receiver.track?.kind === 'video')?.sender;
+// Tell the other phone whether my camera is on.
+const myVideoKey = () => (state.call?.role === 'caller' ? 'fromVideo' : 'toVideo');
 
 function newConnection(servers, stream, side) {
   const conn = new RTCPeerConnection({ iceServers: servers });
@@ -101,37 +113,43 @@ const flushPending = () => { pending.forEach((c) => pc?.addIceCandidate(c).catch
 // Close everything; show "ended" for a moment.
 function finish(reason) {
   clearTimeout(ringTimer); ringTimer = null;
+  ringback(false);
   unsubs.forEach((u) => u()); unsubs = [];
   state.local?.getTracks().forEach((t) => t.stop());
   try { pc?.close(); } catch { /* already closed */ }
   pc = null; callRef = null; pending = [];
-  if (state.call) set({ call: { ...state.call, status: 'ended', reason }, local: null, remote: null, muted: false, camOff: false });
+  if (state.call) set({ call: { ...state.call, status: 'ended', reason }, local: null, remote: null, muted: false, camOn: false, facing: 'user', remoteVideo: false, swapped: false });
   setTimeout(() => { if (state.call?.status === 'ended') set({ call: null, error: '' }); }, 2500);
 }
 
 // ---------- calling someone ----------
 export async function startCall(me, other, video) {
   if (state.call || state.incoming) return;
-  set({ error: '', call: { id: '', role: 'caller', other, video, status: 'ringing' } });
+  wakeAudio(); // straight from the tap, so the phone allows the ringing tone
+  set({ error: '', camOn: !!video, facing: 'user', remoteVideo: false, swapped: false, call: { id: '', role: 'caller', other, video, status: 'ringing' } });
   let stream;
   try { stream = await openMedia(video); } catch { set({ call: null, error: video ? 'no-camera' : 'no-mic' }); return; }
   try {
     callRef = doc(callsCol());
-    await setDoc(callRef, { fromId: me.id, fromName: me.name, toId: other.id, toName: other.name, video, status: 'ringing', createdAt: Date.now() });
+    await setDoc(callRef, { fromId: me.id, fromName: me.name, toId: other.id, toName: other.name, video, fromVideo: !!video, status: 'ringing', createdAt: Date.now() });
     set({ call: { ...state.call, id: callRef.id } });
     pc = newConnection(await iceServers(), stream, 'fromCandidates');
+    if (!video) pc.addTransceiver('video', { direction: 'sendrecv' }); // so video can be turned on later
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
     await updateDoc(callRef, { offer: { type: offer.type, sdp: offer.sdp } });
     notifyAssigned(callRef.id, 'call'); // their phone rings even if the app is closed
+    ringback(true);                     // and I hear it ringing
     listenCandidates('toCandidates');
     unsubs.push(onSnapshot(callRef, async (snap) => {
       const d = snap.data() || {};
       if (d.answer && pc && !pc.currentRemoteDescription) {
+        ringback(false); // answered
         await pc.setRemoteDescription(d.answer).catch(() => {});
         flushPending();
         set({ call: { ...state.call, status: 'connecting' } });
       }
+      if (!!d.toVideo !== state.remoteVideo) set({ remoteVideo: !!d.toVideo });
       if (['declined', 'ended', 'missed', 'busy'].includes(d.status)) finish(d.status);
     }));
     ringTimer = setTimeout(() => {
@@ -187,8 +205,9 @@ async function ringNotice(on) {
 export async function acceptCall() {
   const inc = state.incoming;
   if (!inc) return;
+  wakeAudio();
   ringing(false);
-  set({ incoming: null, error: '', call: { id: inc.id, role: 'callee', other: { id: inc.fromId, name: inc.fromName }, video: !!inc.video, status: 'connecting' } });
+  set({ incoming: null, error: '', camOn: !!inc.video, facing: 'user', remoteVideo: !!inc.fromVideo, swapped: false, call: { id: inc.id, role: 'callee', other: { id: inc.fromId, name: inc.fromName }, video: !!inc.video, status: 'connecting' } });
   let stream;
   try { stream = await openMedia(!!inc.video); } catch {
     set({ error: inc.video ? 'no-camera' : 'no-mic' });
@@ -204,13 +223,19 @@ export async function acceptCall() {
     for (let i = 0; !offer && i < 20; i++) { await new Promise((r) => setTimeout(r, 250)); offer = (await getDoc(callRef)).data()?.offer; }
     if (!offer) throw new Error('no offer');
     await pc.setRemoteDescription(offer);
+    // the video channel can send too (turned on later in a voice call)
+    pc.getTransceivers().forEach((t) => { if (t.receiver.track?.kind === 'video' && t.direction !== 'sendrecv') t.direction = 'sendrecv'; });
     listenCandidates('fromCandidates');
     flushPending();
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
-    await updateDoc(callRef, { answer: { type: answer.type, sdp: answer.sdp }, status: 'accepted', acceptedAt: Date.now() });
+    await updateDoc(callRef, { answer: { type: answer.type, sdp: answer.sdp }, status: 'accepted', acceptedAt: Date.now(), toVideo: !!inc.video });
     setTimeout(() => { if (pc && state.call?.status === 'connecting') logProblem('call still connecting after 20 s: ice ' + pc.iceConnectionState + ', relay ' + (usingTurn ? 'on' : 'off')); }, 20000);
-    unsubs.push(onSnapshot(callRef, (snap) => { if (['ended', 'missed'].includes(snap.data()?.status)) finish('ended'); }));
+    unsubs.push(onSnapshot(callRef, (snap) => {
+      const d = snap.data() || {};
+      if (!!d.fromVideo !== state.remoteVideo) set({ remoteVideo: !!d.fromVideo });
+      if (['ended', 'missed'].includes(d.status)) finish('ended');
+    }));
   } catch {
     set({ error: 'no-connection' });
     finish('ended');
@@ -235,11 +260,44 @@ export function toggleMute() {
   state.local?.getAudioTracks().forEach((t) => { t.enabled = !on; });
   set({ muted: on });
 }
-export function toggleCamera() {
-  const off = !state.camOff;
-  state.local?.getVideoTracks().forEach((t) => { t.enabled = !off; });
-  set({ camOff: off });
+// Turn my video on or off during the call (a voice call can become video).
+export async function setVideo(on) {
+  const sender = videoSender();
+  if (!sender || !state.local) return;
+  const audio = state.local.getAudioTracks();
+  try {
+    if (on) {
+      const cam = await navigator.mediaDevices.getUserMedia({ video: camera(state.facing) });
+      const track = cam.getVideoTracks()[0];
+      await sender.replaceTrack(track);
+      state.local.getVideoTracks().forEach((t) => t.stop());
+      set({ local: new MediaStream([...audio, track]), camOn: true });
+    } else {
+      await sender.replaceTrack(null);
+      state.local.getVideoTracks().forEach((t) => t.stop());
+      set({ local: new MediaStream(audio), camOn: false, swapped: false });
+    }
+    if (callRef) updateDoc(callRef, { [myVideoKey()]: on }).catch(() => {});
+  } catch { set({ error: 'no-camera' }); }
 }
+export const toggleCamera = () => setVideo(!state.camOn);
+
+// Front ↔ back camera (while my video is on).
+export async function switchCamera() {
+  const sender = videoSender();
+  if (!sender || !state.camOn) return;
+  const facing = state.facing === 'user' ? 'environment' : 'user';
+  try {
+    const cam = await navigator.mediaDevices.getUserMedia({ video: camera(facing) });
+    const track = cam.getVideoTracks()[0];
+    await sender.replaceTrack(track);
+    state.local.getVideoTracks().forEach((t) => t.stop());
+    set({ local: new MediaStream([...state.local.getAudioTracks(), track]), facing });
+  } catch { set({ error: 'no-camera' }); }
+}
+
+// My picture big and theirs small, or the other way round.
+export const swapViews = () => set({ swapped: !state.swapped });
 
 // "m:ss" for the call timer.
 export const callClock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };

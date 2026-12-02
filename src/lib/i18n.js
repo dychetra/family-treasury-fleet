@@ -1015,7 +1015,12 @@ const KM = {
   // Update bar
   'New version ready': 'មានកំណែថ្មីរួចរាល់',
   'Update': 'ធ្វើបច្ចុប្បន្នភាព',
-  'Tap for sound and video': 'ចុចដើម្បីបើកសំឡេង និងវីដេអូ'
+  'Tap for sound and video': 'ចុចដើម្បីបើកសំឡេង និងវីដេអូ',
+  // Video during a call
+  'Turn on video': 'បើកវីដេអូ',
+  'Turn off video': 'បិទវីដេអូ',
+  'Switch camera': 'ប្តូរកាមេរ៉ា',
+  'Swap views': 'ប្តូររូបធំ និងរូបតូច'
 };
 
 // Used by the check script (scripts/check-i18n.mjs) to find missing lines.

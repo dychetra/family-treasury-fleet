@@ -589,6 +589,8 @@ test('calls: only the two people on a call see it; each writes only their own si
   await assertFails(getDoc(doc(o, H, 'calls/c1')));                                        // not even the Admin
   await assertSucceeds(updateDoc(doc(d, H, 'calls/c1'), { status: 'accepted', answer: { type: 'answer', sdp: 'x' } }));
   await assertFails(updateDoc(doc(d, H, 'calls/c1'), { toId: 'owner' }));                   // who is on the call is fixed
+  await assertSucceeds(updateDoc(doc(d, H, 'calls/c1'), { toVideo: true }));                // my camera is on
+  await assertFails(updateDoc(doc(d, H, 'calls/c1'), { note: 'x' }));                       // nothing else
   await assertSucceeds(addDoc(collection(d, H, 'calls/c1/toCandidates'), { c: 'x' }));      // the person called: "to" side
   await assertFails(addDoc(collection(d, H, 'calls/c1/fromCandidates'), { c: 'x' }));       // not the caller's side
   await assertSucceeds(addDoc(collection(k, H, 'calls/c1/fromCandidates'), { c: 'x' }));

@@ -34,6 +34,34 @@ export function unlockAudio() {
   };
   ['pointerdown', 'touchend', 'keydown'].forEach((e) => window.addEventListener(e, go, true));
 }
+// Open the sound now (call this straight from a tap, before anything waits).
+export function wakeAudio() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    ctx = ctx || new Ctx();
+    ctx.resume?.();
+  } catch { /* no sound on this phone */ }
+}
+// The ringback tone the caller hears while the other phone rings:
+// 425 Hz for one second, then quiet (the usual phone ringing sound).
+export function playRingback() {
+  try {
+    if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume();
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 425;
+    const t0 = ctx.currentTime;
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(0.3, t0 + 0.03);
+    gain.gain.setValueAtTime(0.3, t0 + 0.95);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.0);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t0);
+    osc.stop(t0 + 1.05);
+  } catch { /* no sound — fine */ }
+}
 export function playChime() {
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -46,7 +74,7 @@ export function playChime() {
       osc.frequency.value = freq;
       const t0 = ctx.currentTime + at;
       gain.gain.setValueAtTime(0.0001, t0);
-      gain.gain.exponentialRampToValueAtTime(0.25, t0 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.6, t0 + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.35);
       osc.connect(gain).connect(ctx.destination);
       osc.start(t0);
