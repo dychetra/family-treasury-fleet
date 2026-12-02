@@ -29,7 +29,7 @@ export const PAY_METHODS = ['Cash', 'ABA', 'ACLEDA', 'Wing', 'Card'];
 
 // Tab names (English keys; t() shows them in the chosen language).
 export const TAB_LABELS = {
-  spending: 'Income & Spending', shopping: 'To buy', goals: 'Savings goals', guide: 'How to use', history: 'History & Search', calendar: 'Calendar & Day Plan', fleet: 'Fleet & Road Tax', insurance: 'Insurance', investments: 'Investments',
+  spending: 'Income & Spending', shopping: 'To buy', calls: 'Call family', goals: 'Savings goals', guide: 'How to use', history: 'History & Search', calendar: 'Calendar & Day Plan', fleet: 'Fleet & Road Tax', insurance: 'Insurance', investments: 'Investments',
   networth: 'Net Worth', property: 'Property & Trips', vault: 'Documents', users: 'Users & Roles', settings: 'Settings & Backup'
 };
 

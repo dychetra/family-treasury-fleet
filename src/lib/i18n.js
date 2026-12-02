@@ -1007,7 +1007,11 @@ const KM = {
   'Video call {name}': 'ហៅជាវីដេអូទៅ {name}',
   'The microphone is blocked. Allow it for this app in the phone settings.': 'មីក្រូហ្វូនត្រូវបានបិទ។ សូមអនុញ្ញាតសម្រាប់កម្មវិធីនេះក្នុងការកំណត់ទូរស័ព្ទ។',
   'The camera or microphone is blocked. Allow them for this app in the phone settings.': 'កាមេរ៉ា ឬមីក្រូហ្វូនត្រូវបានបិទ។ សូមអនុញ្ញាតសម្រាប់កម្មវិធីនេះក្នុងការកំណត់ទូរស័ព្ទ។',
-  'Could not connect the call. Check the internet on both phones and try again.': 'មិនអាចភ្ជាប់ការហៅបានទេ។ សូមពិនិត្យអ៊ីនធឺណិតលើទូរស័ព្ទទាំងពីរ ហើយសាកម្តងទៀត។'
+  'Could not connect the call. Check the internet on both phones and try again.': 'មិនអាចភ្ជាប់ការហៅបានទេ។ សូមពិនិត្យអ៊ីនធឺណិតលើទូរស័ព្ទទាំងពីរ ហើយសាកម្តងទៀត។',
+  // Call family
+  'Call family': 'ហៅគ្រួសារ',
+  'Calls go phone to phone over the internet, inside the app. The other person needs the app open or notifications turned on to hear it ring.': 'ការហៅធ្វើឡើងពីទូរស័ព្ទទៅទូរស័ព្ទតាមអ៊ីនធឺណិត ក្នុងកម្មវិធី។ អ្នកម្ខាងទៀតត្រូវបើកកម្មវិធី ឬបើកការជូនដំណឹង ដើម្បីឮវារោទ៍។',
+  'No one else in the family yet.': 'មិនទាន់មានសមាជិកគ្រួសារផ្សេងទៀតទេ។'
 };
 
 // Used by the check script (scripts/check-i18n.mjs) to find missing lines.

@@ -32,6 +32,8 @@ import { useFingerprint, lockNow } from './lib/fingerprint.js';
 import { refreshPush } from './lib/push.js';
 import { useAskedChime } from './lib/chime.js';
 import { CallLayer } from './ui/CallLayer.jsx';
+import { CallFamily } from './screens/CallFamily.jsx';
+import { PhoneCall } from 'lucide-react';
 import { investmentTotals, maturityFigures, interestIncome, readyToRecord, nextTerm, daysToMaturity, remindNow, interestRecorded } from './lib/investments.js';
 import { AccountsPanel, BudgetPanel, MonthClosePanel, RecurringPanel, SpendingTab } from './screens/Spending.jsx';
 // Tabs that are opened less often are loaded only when first opened, so
@@ -275,6 +277,7 @@ function Main(props) {
     { id: 'spending', label: 'Income & Spending', icon: Wallet },
     { id: 'history', label: 'History & Search', icon: BarChart3 },
     { id: 'shopping', label: 'To buy', icon: ShoppingCart },
+    { id: 'calls', label: 'Call family', icon: PhoneCall },
     { id: 'goals', label: 'Savings goals', icon: Target },
     { id: 'calendar', label: 'Calendar & Day Plan', icon: CalendarDays },
     { id: 'fleet', label: 'Fleet & Road Tax', icon: Car },
@@ -492,6 +495,7 @@ function Main(props) {
 
         {tab === 'goals' && canManage && <GoalsTab data={data} currentUser={currentUser} formatMoney={formatMoney} />}
         {tab === 'guide' && <GuideTab />}
+        {tab === 'calls' && <CallFamily data={data} currentUser={currentUser} />}
         {tab === 'shopping' && <ShoppingTab data={data} currentUser={currentUser} canManage={canManage} onLogSpending={(note) => doQuick('expense', note)} />}
         {tab === 'calendar' && <CalendarTab month={month} data={data} currentUser={currentUser} canManage={canManage} />}
         {tab === 'vault' && <VaultTab {...props} />}
