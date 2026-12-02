@@ -22,7 +22,7 @@ import { useFingerprint } from '../lib/fingerprint.js';
 
 // One colour per service tile (each item its own colour, as asked).
 const TILE_COLOURS = {
-  spending: 'bg-emerald-500/15 text-emerald-300', history: 'bg-sky-500/15 text-sky-300', calendar: 'bg-violet-500/15 text-violet-300', shopping: 'bg-yellow-500/15 text-yellow-300', goals: 'bg-pink-500/15 text-pink-300',
+  spending: 'bg-emerald-500/15 text-emerald-300', history: 'bg-sky-500/15 text-sky-300', calendar: 'bg-violet-500/15 text-violet-300', shopping: 'bg-yellow-500/15 text-yellow-300', calls: 'bg-teal-500/15 text-teal-300', goals: 'bg-pink-500/15 text-pink-300',
   fleet: 'bg-amber-500/15 text-amber-300', insurance: 'bg-rose-500/15 text-rose-300', investments: 'bg-lime-500/15 text-lime-300',
   networth: 'bg-cyan-500/15 text-cyan-300', property: 'bg-orange-500/15 text-orange-300', vault: 'bg-fuchsia-500/15 text-fuchsia-300',
   users: 'bg-indigo-500/15 text-indigo-300', settings: 'bg-slate-500/20 text-slate-300'

@@ -443,6 +443,30 @@ test('Calls in the app: the Admin calls the Kid from To Buy; it rings, connects 
   await expect(drv.getByRole('dialog', { name: 'Call' }).getByRole('status')).toHaveText('Call ended', { timeout: 10000 });
 });
 
+test('Call family: the Kid video-calls the Admin from the Home tile', async ({ page, browser }) => {
+  const relay = (pg) => pg.route('http://relay.test/**', (route) => route.fulfill({
+    status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+    body: route.request().url().endsWith('/turn') ? '{"iceServers":[],"turn":false}' : '{"sent":1,"devices":1}'
+  }));
+  await relay(page);
+  await signIn(page, 'owner');
+  const drv = await (await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['microphone', 'camera'] })).newPage();
+  await testPage(drv);
+  await relay(drv);
+  await signIn(drv, 'drv');
+  await drv.locator('section').getByRole('button', { name: 'Call family', exact: true }).click();
+  await drv.getByRole('button', { name: 'Video call Test Owner', exact: true }).click();
+  const ringing = page.getByRole('dialog', { name: 'Incoming call' });
+  await expect(ringing).toBeVisible({ timeout: 15000 });
+  await expect(ringing.getByText('Video call…')).toBeVisible();
+  await ringing.getByRole('button', { name: 'Accept call' }).click();
+  await expect(page.getByRole('dialog', { name: 'Call' }).getByRole('status')).toHaveText(/^\d+:\d\d$/, { timeout: 20000 });
+  await expect(drv.getByRole('dialog', { name: 'Call' }).getByRole('status')).toHaveText(/^\d+:\d\d$/, { timeout: 20000 });
+  await expect(drv.getByRole('button', { name: 'Camera off' })).toBeVisible(); // a video call has the camera button
+  await drv.getByRole('button', { name: 'End call' }).click();
+  await expect(page.getByRole('dialog', { name: 'Call' }).getByRole('status')).toHaveText('Call ended', { timeout: 10000 });
+});
+
 // Runs last: it removes data.
 test('Start fresh (Admin): locked until backup + DELETE; removes the ticked lists with history lines', async ({ page }) => {
   await signIn(page, 'owner');
