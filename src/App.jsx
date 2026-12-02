@@ -30,7 +30,10 @@ import { GoalBar, GoalsTab } from './screens/Goals.jsx';
 import { LockScreen } from './ui/Lock.jsx';
 import { useFingerprint, lockNow } from './lib/fingerprint.js';
 import { refreshPush } from './lib/push.js';
-import { useAskedChime } from './lib/chime.js';
+import { useAskedChime, unlockAudio } from './lib/chime.js';
+// the ring and chimes can be heard after the first tap (phones keep web apps silent until then)
+unlockAudio();
+import { useUpdateReady, updateNow } from './lib/update.js';
 import { CallLayer } from './ui/CallLayer.jsx';
 import { CallFamily } from './screens/CallFamily.jsx';
 import { PhoneCall } from 'lucide-react';
@@ -76,6 +79,22 @@ const shiftMonth = (ym, n) => {
 };
 
 export default function App() {
+  // A newer version was published: the Update bar (lib/update.js).
+  const updateReady = useUpdateReady();
+  return (
+    <>
+      {updateReady && (
+        <div className="fixed top-0 inset-x-0 z-[70] bg-emerald-500 text-slate-950 px-4 py-2.5 flex items-center gap-3 text-sm shadow-lg" role="alert">
+          <span className="flex-1 font-medium">{t('New version ready')}</span>
+          <button type="button" onClick={updateNow} className="shrink-0 bg-slate-950 text-emerald-300 font-semibold rounded-lg px-3 py-1.5 text-xs">{t('Update')}</button>
+        </div>
+      )}
+      <AppBody />
+    </>
+  );
+}
+
+function AppBody() {
   // Step 1: who is signed in? Step 2: are they in the household?
   const { ready, user } = useAuthUser();
   const membership = useMembership(user);

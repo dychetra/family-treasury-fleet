@@ -23,6 +23,7 @@ import { auth, db, HOUSEHOLD_ID } from './firebase.js';
 import { RELAY_URL } from './receiptAI.js';
 import { notifyAssigned } from './push.js';
 import { playChime } from './chime.js';
+import { logProblem } from './sync.js';
 
 const RING_MS = 45000;      // unanswered after this → missed
 const FRESH_MS = 60000;     // an incoming call older than this is not shown
@@ -46,6 +47,7 @@ let pc = null, unsubs = [], ringTimer = null, pending = [], callRef = null, ring
 
 // Passes for Cloudflare's call relay (TURN), from our relay; free STUN only if unavailable.
 let ice = { at: 0, servers: null };
+let usingTurn = false; // was Cloudflare's call relay available for this call?
 async function iceServers() {
   if (ice.servers && Date.now() - ice.at < 6 * 3600000) return ice.servers;
   try {
@@ -54,7 +56,7 @@ async function iceServers() {
       method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: '{}'
     });
     const body = await res.json();
-    if (res.ok && Array.isArray(body.iceServers) && body.iceServers.length) { ice = { at: Date.now(), servers: body.iceServers }; return ice.servers; }
+    if (res.ok && Array.isArray(body.iceServers) && body.iceServers.length) { ice = { at: Date.now(), servers: body.iceServers }; usingTurn = !!body.turn; return ice.servers; }
   } catch { /* no relay or no signal: free STUN only */ }
   return FREE_STUN;
 }
@@ -68,11 +70,20 @@ function newConnection(servers, stream, side) {
   const remote = new MediaStream();
   set({ remote, local: stream });
   stream.getTracks().forEach((t) => conn.addTrack(t, stream));
-  conn.ontrack = (e) => { e.streams[0]?.getTracks().forEach((t) => remote.addTrack(t)); set({ remote }); };
+  // the other person's sound / picture: hand the screen a fresh stream each time (Safari
+  // does not show tracks added later to a stream it is already playing)
+  conn.ontrack = (e) => {
+    if (e.streams[0]) set({ remote: e.streams[0] });
+    else { remote.addTrack(e.track); set({ remote: new MediaStream(remote.getTracks()) }); }
+  };
   conn.onicecandidate = (e) => { if (e.candidate && callRef) addDoc(collection(callRef, side), e.candidate.toJSON()).catch(() => {}); };
   conn.onconnectionstatechange = () => {
     if (conn.connectionState === 'connected' && state.call?.status !== 'connected') set({ call: { ...state.call, status: 'connected', startedAt: Date.now() } });
-    if (conn.connectionState === 'failed') { set({ error: 'no-connection' }); hangUp(); }
+    if (conn.connectionState === 'failed') {
+      // to the problem log: why (helps tell Wi-Fi / mobile data / relay problems apart)
+      logProblem('call failed: ice ' + conn.iceConnectionState + ', relay ' + (usingTurn ? 'on' : 'off') + ', ' + (state.call?.video ? 'video' : 'voice'));
+      set({ error: 'no-connection' }); hangUp();
+    }
   };
   return conn;
 }
@@ -152,8 +163,25 @@ export function watchIncoming(me) {
 
 // The ring: a chime every 2.5 seconds while a call is waiting.
 function ringing(on) {
-  if (on && !ringLoop) { playChime(); ringLoop = setInterval(playChime, 2500); }
-  if (!on && ringLoop) { clearInterval(ringLoop); ringLoop = null; }
+  if (on && !ringLoop) { playChime(); ringLoop = setInterval(playChime, 2500); ringNotice(true); }
+  if (!on && ringLoop) { clearInterval(ringLoop); ringLoop = null; ringNotice(false); }
+}
+// The phone's own notification sound for an incoming call (works even when
+// the app's own sound is still locked). Removed when answered or declined.
+async function ringNotice(on) {
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (!reg) return;
+    if (on && state.incoming) {
+      await reg.showNotification('📞 ' + (state.incoming.fromName || ''), {
+        body: state.incoming.video ? 'Video call' : 'Voice call', tag: 'ring', renotify: true, silent: false,
+        requireInteraction: true, vibrate: [400, 200, 400, 200, 400], icon: '/icon-192.png', data: { go: 'home' }
+      });
+    } else {
+      (await reg.getNotifications({ tag: 'ring' })).forEach((n) => n.close());
+    }
+  } catch { /* no notification — the screen still rings */ }
 }
 
 export async function acceptCall() {
@@ -181,6 +209,7 @@ export async function acceptCall() {
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
     await updateDoc(callRef, { answer: { type: answer.type, sdp: answer.sdp }, status: 'accepted', acceptedAt: Date.now() });
+    setTimeout(() => { if (pc && state.call?.status === 'connecting') logProblem('call still connecting after 20 s: ice ' + pc.iceConnectionState + ', relay ' + (usingTurn ? 'on' : 'off')); }, 20000);
     unsubs.push(onSnapshot(callRef, (snap) => { if (['ended', 'missed'].includes(snap.data()?.status)) finish('ended'); }));
   } catch {
     set({ error: 'no-connection' });
