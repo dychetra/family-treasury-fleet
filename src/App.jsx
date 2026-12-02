@@ -30,11 +30,24 @@ import { GoalBar, GoalsTab } from './screens/Goals.jsx';
 import { LockScreen } from './ui/Lock.jsx';
 import { useFingerprint, lockNow } from './lib/fingerprint.js';
 import { refreshPush } from './lib/push.js';
-import { investmentTotals, maturityFigures } from './lib/investments.js';
+import { investmentTotals, maturityFigures, interestIncome, readyToRecord, nextTerm, daysToMaturity, remindNow, interestRecorded } from './lib/investments.js';
 import { AccountsPanel, BudgetPanel, MonthClosePanel, RecurringPanel, SpendingTab } from './screens/Spending.jsx';
 // Tabs that are opened less often are loaded only when first opened, so
 // the app starts faster. (Income & Spending, the first screen, loads at once.)
-const pick = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })));
+// Screens load on demand. After a new version is published, a phone that
+// still shows the old page asks for screen files that no longer exist; then
+// reload once (at most every 30 seconds) to get the new version, instead of
+// showing an error.
+const loadOrReload = (load) => load().catch((err) => {
+  const last = Number(sessionStorage.getItem('family_1354_reloaded_at')) || 0;
+  if (Date.now() - last > 30000) {
+    sessionStorage.setItem('family_1354_reloaded_at', String(Date.now()));
+    window.location.reload();
+    return new Promise(() => {}); // wait for the reload
+  }
+  throw err;
+});
+const pick = (load, name) => lazy(() => loadOrReload(load).then((m) => ({ default: m[name] })));
 const loadHistory = () => import('./screens/History.jsx');
 const HistoryTab = pick(loadHistory, 'HistoryTab');
 const ChangeHistory = pick(loadHistory, 'ChangeHistory');
@@ -421,7 +434,7 @@ function Main(props) {
             rows={[...data.investments].sort((a, b) => String(a.maturity || '9999').localeCompare(String(b.maturity || '9999')))}
             onSave={(r) => actions.saveRecord('investments', r)} onDelete={(r) => actions.deleteRecord('investments', r.id)}
             summary={<InvestmentSummary list={data.investments} formatMoney={formatMoney} />}
-            extra={(r) => <InvestmentFigures inv={r} formatMoney={formatMoney} />}
+            extra={(r) => <InvestmentFigures inv={r} formatMoney={formatMoney} currentUser={currentUser} fxRate={data.fxRate} />}
             fields={[
               { key: 'name', label: 'Name', required: true },
               { key: 'category', label: 'Type', type: 'select', options: ['Fixed Deposit', 'Bond', 'Savings', 'CSX Equity', 'Other'] },
@@ -432,6 +445,7 @@ function Main(props) {
               { key: 'start', label: 'Start date', type: 'date' },
               { key: 'maturity', label: 'Maturity date', type: 'date' },
               { key: 'atMaturity', label: 'At maturity', type: 'select', options: ['Close', 'Auto-renew'] },
+              { key: 'remindDays', label: 'Remind me', type: 'select', options: ['30', '7', '14', '60'].map((n) => ({ value: n, label: t('{n} days before', { n }) })) },
               { key: 'account', label: 'Account (last digits)' },
               { key: 'notes', label: 'Notes', wide: true }
             ]}
@@ -534,15 +548,39 @@ function InvestmentSummary({ list, formatMoney }) {
   );
 }
 
-// Under each holding: interest, tax and what comes back at maturity.
-function InvestmentFigures({ inv, formatMoney }) {
+// Under each holding: interest income after tax, what comes back at
+// maturity, how soon, and — once matured — "Record interest income".
+function InvestmentFigures({ inv, formatMoney, currentUser, fxRate }) {
   const f = maturityFigures(inv);
   if (!f) return null;
+  const today = todayLocal();
+  const income = interestIncome(inv);
+  const left = daysToMaturity(inv, today);
+  const renew = inv.atMaturity === 'Auto-renew';
+  const record = () => {
+    const next = renew ? nextTerm(inv) : null;
+    const msg = t('Record {amount} interest income for {name} on {date}?', { amount: formatMoney(income), name: inv.name, date: fmtDate(inv.maturity) })
+      + (next ? '\n' + t('It then renews: {amount} from {from} to {to}.', { amount: formatMoney(next.principalUSD), from: fmtDate(next.start), to: fmtDate(next.maturity) }) : '');
+    if (window.confirm(msg)) actions.recordInterest(inv, income, currentUser, fxRate, next);
+  };
   return (
-    <p className="text-[11px] text-emerald-300 border-t border-slate-800 pt-1.5">
-      {t('Interest {gross} − tax {tax} → {due} at maturity', { gross: formatMoney(f.interest), tax: formatMoney(f.tax), due: formatMoney(f.net) })}
-      {inv.atMaturity === 'Auto-renew' ? ' · ' + t('renews') : inv.atMaturity === 'Close' ? ' · ' + t('paid out') : ''}
-    </p>
+    <div className="text-[11px] border-t border-slate-800 pt-1.5 space-y-1">
+      <p className="text-emerald-300">
+        {t('Interest {gross} − tax {tax} = income {income}', { gross: formatMoney(f.interest), tax: formatMoney(f.tax), income: formatMoney(income) })}
+      </p>
+      <p className="text-slate-300">
+        {t('{due} at maturity', { due: formatMoney(f.net) })}
+        {renew ? ' · ' + t('renews') : inv.atMaturity === 'Close' ? ' · ' + t('paid out') : ''}
+        {left !== null && left > 0 ? ' · ' + t('in {n} days', { n: left }) : ''}
+      </p>
+      {remindNow(inv, today) && left > 0 && <p className="text-amber-300">⏰ {t('Matures soon — reminder is on.')}</p>}
+      {interestRecorded(inv) && <p className="text-slate-500">✓ {t('Interest for this term recorded.')}</p>}
+      {readyToRecord(inv, today) && (
+        <button type="button" onClick={record} className="w-full mt-1 bg-emerald-500 text-slate-950 font-semibold rounded-lg py-1.5 text-xs">
+          {t('Record interest income {amount}', { amount: formatMoney(income) })}{renew ? ' · ' + t('and renew') : ''}
+        </button>
+      )}
+    </div>
   );
 }
 

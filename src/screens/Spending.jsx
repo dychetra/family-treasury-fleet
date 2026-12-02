@@ -244,15 +244,19 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
   const save = (e) => {
     e.preventDefault();
     const num = parseFloat(amount);
-    if (!note.trim() || !(num > 0) || !date) return;
+    // Show why it was not saved, and scroll up so the message is seen on a phone.
+    const stop = (msg) => { setOcr({ busy: false, msg }); formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    // Say what is missing instead of doing nothing (a silent "cannot save").
+    const missing = !note.trim() ? t('Please write a description (what it was for).') : !(num > 0) ? t('Please enter an amount above zero.') : !date ? t('Please choose a date.') : '';
+    if (missing) return stop(missing);
     // a closed month cannot gain or change entries (the server refuses too)
     if (isLocked(date) || (editTx && isLocked(editTx.date))) return setOcr({ busy: false, msg: t('{month} is closed — reopen it first (Admin).', { month: fmtMonth(date.slice(0, 7)) }) });
     // A transfer is either a float to a family member, or a move between our accounts.
     const toAccountId = type === 'transfer' && !isDriver && tgt.startsWith('a:') ? tgt.slice(2) : '';
     // Transfers belong to the person RECEIVING the float; an account move stays with whoever typed it.
     const member = type === 'transfer' && !isDriver && !toAccountId ? data.users.find((u) => 'm:' + u.id === tgt) : currentUser;
-    if (!member) return;
-    if (toAccountId && toAccountId === accountId) return; // moving money into the same account makes no sense
+    if (!member) return stop(t('Please choose who receives it.'));
+    if (toAccountId && toAccountId === accountId) return stop(t('Choose two different accounts.')); // moving money into the same account makes no sense
     const fields = {
       type, date, note: note.trim(), amount: num, currency,
       category: type === 'transfer' ? (toAccountId ? ACCOUNT_MOVE_CAT : TRANSFER_CAT) : category,

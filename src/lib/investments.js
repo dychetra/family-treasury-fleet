@@ -52,3 +52,62 @@ export function investmentTotals(list) {
   }
   return out;
 }
+
+// ---------- reminders and maturity ----------
+
+// How many days before maturity to start reminding (chosen per holding; 30 if not set).
+export const remindDaysOf = (inv) => Number(inv?.remindDays) > 0 ? Number(inv.remindDays) : 30;
+
+// Whole days from today to the maturity date (negative = already matured), or null.
+export function daysToMaturity(inv, today) {
+  const a = parse(today), b = parse(inv?.maturity);
+  return a && b ? Math.round((b.t - a.t) / 86400000) : null;
+}
+
+// Show it in the reminder pop-up: from the chosen number of days before, up to the day.
+export function remindNow(inv, today) {
+  const n = daysToMaturity(inv, today);
+  return n !== null && n >= 0 && n <= remindDaysOf(inv);
+}
+
+// Send a phone notification today? On the chosen day, a week before, the day
+// before and on the day itself — not every day.
+export function pushDue(inv, today) {
+  const n = daysToMaturity(inv, today);
+  return n !== null && n >= 0 && new Set([remindDaysOf(inv), 7, 1, 0]).has(n);
+}
+
+// Interest income after tax for the term (null if the figures are missing).
+export function interestIncome(inv) {
+  const f = maturityFigures(inv);
+  return f ? round2(f.interest - f.tax) : null;
+}
+
+// Has the interest of the current term been recorded in the ledger?
+export const interestRecorded = (inv) => !!inv?.maturity && inv.interestPostedFor === inv.maturity;
+
+// Matured and the interest not recorded yet → show "Record interest income".
+export const readyToRecord = (inv, today) => {
+  const n = daysToMaturity(inv, today);
+  return n !== null && n <= 0 && interestIncome(inv) > 0 && !interestRecorded(inv);
+};
+
+// Add whole months to a date (the day kept, or the month's last day).
+function addMonthsIso(iso, months) {
+  const a = parse(iso);
+  const y = a.y + Math.floor((a.m - 1 + months) / 12), m = ((a.m - 1 + months) % 12 + 12) % 12 + 1;
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return `${y}-${String(m).padStart(2, '0')}-${String(Math.min(a.d, last)).padStart(2, '0')}`;
+}
+
+// An auto-renewing deposit's next term: principal = what was due (principal +
+// interest − tax), starting on the old maturity date, for the same length.
+export function nextTerm(inv) {
+  const f = maturityFigures(inv);
+  const a = parse(inv?.start), b = parse(inv?.maturity);
+  if (!f || !a || !b) return null;
+  const maturity = a.d === b.d
+    ? addMonthsIso(inv.maturity, (b.y - a.y) * 12 + (b.m - a.m))
+    : new Date(b.t + (b.t - a.t)).toISOString().slice(0, 10);
+  return { principalUSD: f.net, start: inv.maturity, maturity, interestPostedFor: '' };
+}

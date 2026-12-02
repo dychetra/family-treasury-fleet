@@ -50,6 +50,7 @@ Never set `AUTH_EMULATOR`, `ANTHROPIC_BASE` or `FIRESTORE_BASE` online — they 
 | `test.mjs` | Tests: forged / expired sign-ins, strangers, other websites, big photos, what is sent to Claude, Claude down or declining (`npm test` here) |
 | `digest.js`, `firestore.js`, `digest.test.mjs` | The morning Telegram message and its tests |
 | `notify.js`, `notify.test.mjs` | Phone notifications for to-buy items (`/notify`) and their tests |
+| `maturity.js`, `maturity.test.mjs` | Morning notifications to Admin / Co-Admin before a deposit matures, and their tests |
 | `dev-server.mjs` | Runs the relay on this computer against the local test database and a fake Claude, for testing only |
 
 ## Phone notifications for to-buy items (optional)
@@ -74,6 +75,12 @@ How it stays safe: the sender's phone calls the relay's `/notify` with the item'
    ```
 
 Without these, nothing changes: the person still sees the item at the top of their list, on Home and in the reminder pop-up.
+
+### Deposit maturity notifications (Admin and Co-Admin)
+
+Every morning at 07:00 (Phnom Penh) the relay checks the investments. A deposit is notified on the day chosen in its **Remind me** setting (30 / 14 / 7 / 60 days before), a week before, the day before and on the day — to every Admin and Co-Admin phone that has notifications turned on. The message holds only the deposit's name and the date, never amounts.
+
+It reads the investments, members and phones with the `family-push` key, so that account needs **one more role**: Google Cloud Console → **IAM & Admin → IAM** → `family-push@…` → ✏ → **Add another role** → **Cloud Datastore Viewer** (read-only) → **Save**. Nothing else to set up. (A separate read-only key in `FIREBASE_SERVICE_ACCOUNT`, if set, is used instead.)
 
 ## Morning message on Telegram (optional)
 

@@ -15,7 +15,7 @@ import { BirthdayLines, Notice, WEEKDAYS, daysBetween, holidayName, input, plans
 export const SILA_SUGGESTIONS = ['Prepare food offerings for monks', 'Go to the pagoda'];
 
 // One line for a day: date, what it is, its plans, and how far away. Tap to open the day.
-export function EventRow({ e, today, plans = [], birthdays = [], onPick }) {
+export function EventRow({ e, today, plans = [], birthdays = [], investments = [], onPick }) {
   const away = Math.round((new Date(e.iso) - new Date(today)) / 86400000);
   const list = plansOn(plans, e.iso);
   return (
@@ -30,6 +30,9 @@ export function EventRow({ e, today, plans = [], birthdays = [], onPick }) {
         )}
         {e.sila && <p className="text-xs text-amber-300">{t('Sila day')} · {e.lunar}</p>}
         <BirthdayLines list={birthdays} iso={e.iso} />
+        {investments.filter((iv) => iv.maturity === e.iso).map((iv) => (
+          <p key={iv.id} className="text-xs text-emerald-300">💰 {t(iv.atMaturity === 'Auto-renew' ? '{name} renews' : '{name} matures', { name: iv.name })}</p>
+        ))}
         {e.holiday && <p className="text-[11px] text-slate-500">{t('Offices and most banks closed — plan cash and errands ahead.')}</p>}
         {list.map((p) => (
           <p key={p.id} className={'text-xs ' + (p.done ? 'text-slate-500 line-through' : 'text-sky-300')}>
@@ -132,8 +135,9 @@ export function CalendarTab({ month, data, currentUser, canManage }) {
   const first = month + '-01';
   const daysInMonth = new Date(y, m, 0).getDate();
   const last = month + '-' + String(daysInMonth).padStart(2, '0');
-  const upcoming = useMemo(() => daysBetween(today, addDays(today, 30), data.plans, data.birthdays), [today, data.plans, data.birthdays]);
-  const monthEvents = useMemo(() => daysBetween(first, last, data.plans, data.birthdays), [first, last, data.plans, data.birthdays]);
+  const inv = data.investments || []; // deposits (Admin and Co-Admin only)
+  const upcoming = useMemo(() => daysBetween(today, addDays(today, 30), data.plans, data.birthdays, inv), [today, data.plans, data.birthdays, inv]);
+  const monthEvents = useMemo(() => daysBetween(first, last, data.plans, data.birthdays, inv), [first, last, data.plans, data.birthdays, inv]);
   const lead = new Date(y, m - 1, 1).getDay(); // empty boxes before the 1st (week starts Sunday)
   const cells = [...Array(lead).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => month + '-' + String(i + 1).padStart(2, '0'))];
   const published = holidaysPublished(y);
@@ -154,7 +158,7 @@ export function CalendarTab({ month, data, currentUser, canManage }) {
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
           <h2 className="font-semibold text-base">{t('Coming up (next 30 days)')}</h2>
           {upcoming.length === 0 && <p className="text-xs text-slate-500">{t('Nothing in the next 30 days.')}</p>}
-          {upcoming.map((e) => <EventRow key={e.iso} e={e} today={today} plans={data.plans} birthdays={data.birthdays} onPick={pick} />)}
+          {upcoming.map((e) => <EventRow key={e.iso} e={e} today={today} plans={data.plans} birthdays={data.birthdays} investments={inv} onPick={pick} />)}
         </div>
         <BirthdaysCard data={data} canManage={canManage} today={today} />
       </div>
@@ -184,6 +188,7 @@ export function CalendarTab({ month, data, currentUser, canManage }) {
                 <div className="flex items-center gap-1 mt-0.5">
                   {sila && <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />}
                   {bd.length > 0 && <span className="text-[10px] leading-none">🎂</span>}
+                  {inv.some((iv) => iv.maturity === iso) && <span className="text-[10px] leading-none">💰</span>}
                   {n > 0 && <span className="text-[9px] leading-none px-1 rounded bg-sky-500/30 text-sky-200">{n}</span>}
                 </div>
               </button>
@@ -194,6 +199,7 @@ export function CalendarTab({ month, data, currentUser, canManage }) {
           <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded bg-rose-500/40" /> {t('Public holiday')}</span>
           <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-amber-400" /> {t('Sila day')}</span>
           <span className="flex items-center gap-1"><span className="text-[10px]">🎂</span> {t('Birthday')}</span>
+          {inv.length > 0 && <span className="flex items-center gap-1"><span className="text-[10px]">💰</span> {t('Deposit matures')}</span>}
           <span className="flex items-center gap-1"><span className="text-[9px] px-1 rounded bg-sky-500/30 text-sky-200">2</span> {t('Plans not done')}</span>
         </div>
         {!published && (
@@ -201,7 +207,7 @@ export function CalendarTab({ month, data, currentUser, canManage }) {
         )}
         <div className="space-y-2">
           {monthEvents.length === 0 && <p className="text-xs text-slate-500">{t('Nothing this month.')}</p>}
-          {monthEvents.map((e) => <EventRow key={e.iso} e={e} today={today} plans={data.plans} birthdays={data.birthdays} onPick={pick} />)}
+          {monthEvents.map((e) => <EventRow key={e.iso} e={e} today={today} plans={data.plans} birthdays={data.birthdays} investments={inv} onPick={pick} />)}
         </div>
         {published && (
           <p className="text-[11px] text-slate-500">{t('Holidays: {source}. Dates can change by official announcement.', { source: HOLIDAYS[y].source })}</p>

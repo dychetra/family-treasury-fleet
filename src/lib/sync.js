@@ -393,6 +393,23 @@ export const actions = {
   addGoalEntry(goalId, entry) {
     fire(updateDoc(docIn('goals', goalId), { entries: arrayUnion(entry), updatedAt: serverTimestamp() }));
   },
+  // A deposit has matured: add its interest (after tax) as an Income entry,
+  // with its change-history line, and mark the term as recorded. An
+  // auto-renewing deposit also moves on to its next term (principal =
+  // what was due). All in one step, so it can never be recorded twice.
+  recordInterest(inv, amount, user, fxRate, next = null) {
+    const b = writeBatch(db);
+    const ref = doc(col('transactions'));
+    const row = {
+      type: 'income', date: inv.maturity, note: 'Interest — ' + inv.name, amount, currency: 'USD',
+      category: 'Interest / Dividends', accountId: '', toAccountId: '', paidWith: '', fxRate,
+      memberId: user.id, member: user.name, enteredById: user.id, enteredBy: user.name, createdAt: Date.now()
+    };
+    const changeId = logChange(b, user, 'add', ref.id, null, row);
+    b.set(ref, { ...row, changeId, updatedAt: serverTimestamp() });
+    b.update(docIn('investments', inv.id), { interestPostedFor: inv.maturity, ...(next || {}), updatedAt: serverTimestamp() });
+    fire(b.commit());
+  },
   // Admin "Start fresh": remove every record in the chosen lists.
   // lists = { transactions: [...rows], shopping: [...], ... } (rows as loaded).
   // Entries are removed the same way as one by one: each with its receipt

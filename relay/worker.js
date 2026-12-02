@@ -27,6 +27,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { buildDigest } from './digest.js';
 import { accessToken, readHousehold } from './firestore.js';
 import { notifyShopping } from './notify.js';
+import { maturityPush } from './maturity.js';
 
 const MAX_IMAGE_CHARS = 2_000_000;   // ~1.5 MB photo
 const PER_MINUTE = 10;               // scans per person per minute
@@ -233,5 +234,7 @@ export async function morningMessage(env, fetchFn = fetch, now = Date.now()) {
 
 export default {
   fetch: (request, env) => handle(request, env),
-  scheduled: (event, env, ctx) => ctx.waitUntil(morningMessage(env))
+  // Every morning: the Telegram message, and deposit-maturity notifications (maturity.js).
+  scheduled: (event, env, ctx) => ctx.waitUntil(Promise.allSettled([morningMessage(env), maturityPush(env)])
+    .then((r) => console.log('morning', r.map((x) => x.status === 'fulfilled' ? x.value : 'error: ' + String(x.reason?.message || x.reason).slice(0, 120)).join(' | '))))
 };

@@ -50,6 +50,21 @@ export function plain(v) {
 const fields = (f = {}) => Object.fromEntries(Object.entries(f).map(([k, x]) => [k, plain(x)]));
 const docOf = (d) => ({ id: d.name.split('/').pop(), ...fields(d.fields) });
 
+// Reads every record of one list (households/main/<name>), page by page.
+export async function readList(project, token, name, fetchFn = fetch, base = 'https://firestore.googleapis.com') {
+  const root = `${base}/v1/projects/${project}/databases/(default)/documents/households/main`;
+  const out = [];
+  let page = '';
+  do {
+    const res = await fetchFn(`${root}/${name}?pageSize=300${page ? '&pageToken=' + encodeURIComponent(page) : ''}`, { headers: { authorization: 'Bearer ' + token } });
+    if (!res.ok) throw new Error('read ' + name + ' ' + res.status);
+    const body = await res.json();
+    out.push(...(body.documents || []).map(docOf));
+    page = body.nextPageToken || '';
+  } while (page);
+  return out;
+}
+
 // Reads one household's record and the lists the morning message needs.
 export async function readHousehold(project, token, fetchFn = fetch, base = 'https://firestore.googleapis.com') {
   const root = `${base}/v1/projects/${project}/databases/(default)/documents/households/main`;

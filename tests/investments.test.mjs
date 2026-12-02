@@ -48,3 +48,37 @@ test('no tax set: tax is 0; missing figures: nothing worked out, principal still
   assert.deepEqual(investmentTotals([{ principalUSD: 2500, category: 'CSX Equity' }, TD[1]]),
     { principal: 12500, interest: 550, tax: 33, due: 10517, counted: 1 });
 });
+
+import { remindDaysOf, daysToMaturity, remindNow, pushDue, interestIncome, readyToRecord, nextTerm } from '../src/lib/investments.js';
+
+test('interest income after tax', () => {
+  assert.equal(interestIncome(TD[0]), 594.55);   // 632.50 − 37.95
+  assert.equal(interestIncome(TD[2]), 391.48);   // 416.47 − 24.99
+  assert.equal(interestIncome({ principalUSD: 1 }), null);
+});
+
+test('reminders: from the chosen days before up to the day; phone on chosen day, 7, 1 and 0', () => {
+  const td = { ...TD[0], remindDays: '14' };     // matures 2027-01-14
+  assert.equal(remindDaysOf(td), 14);
+  assert.equal(remindDaysOf(TD[0]), 30);           // not set → 30
+  assert.equal(daysToMaturity(td, '2026-12-31'), 14);
+  assert.equal(remindNow(td, '2026-12-30'), false); // 15 days out
+  assert.equal(remindNow(td, '2026-12-31'), true);
+  assert.equal(remindNow(td, '2027-01-14'), true);
+  assert.equal(remindNow(td, '2027-01-15'), false); // matured
+  const pushDays = ['2026-12-31', '2027-01-07', '2027-01-13', '2027-01-14'];
+  for (let d = '2026-12-25'; d <= '2027-01-16'; d = new Date(Date.parse(d) + 86400000).toISOString().slice(0, 10)) {
+    assert.equal(pushDue(td, d), pushDays.includes(d), d);
+  }
+});
+
+test('record interest once, at or after maturity', () => {
+  assert.equal(readyToRecord(TD[0], '2027-01-13'), false);
+  assert.equal(readyToRecord(TD[0], '2027-01-14'), true);
+  assert.equal(readyToRecord({ ...TD[0], interestPostedFor: '2027-01-14' }, '2027-01-20'), false);
+});
+
+test('auto-renew: next term starts at maturity with principal + interest − tax', () => {
+  assert.deepEqual(nextTerm(TD[2]), { principalUSD: 7963.72, start: '2027-03-28', maturity: '2028-03-28', interestPostedFor: '' });
+  assert.equal(nextTerm({ principalUSD: 100, ratePct: 5, start: '2026-08-31', maturity: '2027-02-28' }).maturity, '2027-08-28'); // day kept from maturity
+});
