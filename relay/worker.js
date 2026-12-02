@@ -204,8 +204,8 @@ export async function handle(request, env, fetchFn = fetch) {
   }
 
   if (path === '/notify') {
-    if (!['shopping', 'shopping-accepted', 'shopping-done', 'shopping-thanks', 'call'].includes(body.kind)) return json({ error: 'bad request' }, 400, cors);
-    const out = await notifyShopping({ id: body.id, uid, idToken: token, env, fetchFn, kind: body.kind }).catch((e) => {
+    if (!['shopping', 'shopping-accepted', 'shopping-done', 'shopping-thanks', 'call', 'call-missed'].includes(body.kind)) return json({ error: 'bad request' }, 400, cors);
+    const out = await notifyShopping({ id: body.id, uid, idToken: token, env, fetchFn, kind: body.kind, n: body.n === undefined ? 1 : body.n }).catch((e) => {
       console.log('notify error', String(e?.message || e).slice(0, 200));
       return { status: 502, body: { error: 'could not notify' } };
     });

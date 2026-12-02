@@ -25,8 +25,24 @@ import { notifyAssigned } from './push.js';
 import { playChime, wakeAudio, playRingback } from './chime.js';
 import { logProblem } from './sync.js';
 
-const RING_MS = 45000;      // unanswered after this → missed
-const FRESH_MS = 60000;     // an incoming call older than this is not shown
+const RING_MS = 60000;      // unanswered after this → missed (time to unlock the phone and open the app)
+const FRESH_MS = 75000;     // an incoming call older than this is not shown
+const RE_RING_MS = 10000;   // the ring notification is sent again this often while ringing
+
+// Keep the screen awake during a call (a locked phone freezes a web app and cuts the call).
+let wakeLock = null;
+async function stayAwake(on) {
+  try {
+    if (on && !wakeLock && navigator.wakeLock && document.visibilityState === 'visible') {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener?.('release', () => { wakeLock = null; });
+    }
+    if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch { wakeLock = null; /* not supported: the screen may lock */ }
+}
+// Coming back to the app during a call: keep it awake again.
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (state.call && state.call.status !== 'ended') stayAwake(true); });
+let reRing = null;
 const callsCol = () => collection(db, 'households', HOUSEHOLD_ID, 'calls');
 const FREE_STUN = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
 
@@ -113,7 +129,9 @@ const flushPending = () => { pending.forEach((c) => pc?.addIceCandidate(c).catch
 // Close everything; show "ended" for a moment.
 function finish(reason) {
   clearTimeout(ringTimer); ringTimer = null;
+  clearInterval(reRing); reRing = null;
   ringback(false);
+  stayAwake(false);
   unsubs.forEach((u) => u()); unsubs = [];
   state.local?.getTracks().forEach((t) => t.stop());
   try { pc?.close(); } catch { /* already closed */ }
@@ -138,7 +156,15 @@ export async function startCall(me, other, video) {
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
     await updateDoc(callRef, { offer: { type: offer.type, sdp: offer.sdp } });
-    notifyAssigned(callRef.id, 'call'); // their phone rings even if the app is closed
+    notifyAssigned(callRef.id, 'call', { n: 1 }); // their phone rings even if the app is closed or locked
+    // …and again every 10 seconds while it rings (each ring notification plays the phone's sound)
+    let n = 1;
+    const ringId = callRef.id;
+    reRing = setInterval(() => {
+      if (state.call?.status !== 'ringing' || state.call?.id !== ringId || ++n > 6) { clearInterval(reRing); reRing = null; return; }
+      notifyAssigned(ringId, 'call', { n });
+    }, RE_RING_MS);
+    stayAwake(true);
     ringback(true);                     // and I hear it ringing
     listenCandidates('toCandidates');
     unsubs.push(onSnapshot(callRef, async (snap) => {
@@ -153,7 +179,11 @@ export async function startCall(me, other, video) {
       if (['declined', 'ended', 'missed', 'busy'].includes(d.status)) finish(d.status);
     }));
     ringTimer = setTimeout(() => {
-      if (state.call?.status === 'ringing' && callRef) updateDoc(callRef, { status: 'missed', endedAt: Date.now() }).catch(() => {});
+      if (state.call?.status === 'ringing' && callRef) {
+        const missedId = callRef.id;
+        // tell them they missed it (a notification they will see when they pick the phone up)
+        updateDoc(callRef, { status: 'missed', endedAt: Date.now() }).then(() => notifyAssigned(missedId, 'call-missed')).catch(() => {});
+      }
       if (state.call?.status === 'ringing') finish('missed');
     }, RING_MS);
   } catch {
@@ -207,6 +237,7 @@ export async function acceptCall() {
   if (!inc) return;
   wakeAudio();
   ringing(false);
+  stayAwake(true);
   set({ incoming: null, error: '', camOn: !!inc.video, facing: 'user', remoteVideo: !!inc.fromVideo, swapped: false, call: { id: inc.id, role: 'callee', other: { id: inc.fromId, name: inc.fromName }, video: !!inc.video, status: 'connecting' } });
   let stream;
   try { stream = await openMedia(!!inc.video); } catch {

@@ -190,7 +190,7 @@ test('incoming call: the caller rings the person called, only while ringing, onl
   assert.equal(ok.status, 200);
   assert.equal(w.sends[0].token, 'kam-phone');
   assert.equal(w.sends[0].data.body, 'Sam is calling (video call)');
-  assert.equal(w.sends[0].webpush.headers.TTL, '60'); // a ring is useless later
+  assert.equal(w.sends[0].webpush.headers.TTL, '30'); // a ring is useless later (a new one follows every 10 s)
   assert.equal((await handle(req(await token('sam12'), { kind: 'call', id: 'k2' }), env, f)).status, 400);
   assert.equal((await handle(req(await token('sam12'), { kind: 'call', id: 'k3' }), env, f)).status, 400);
 });
@@ -222,4 +222,28 @@ test('/turn: family members get call-relay passes; without the key, free STUN on
   assert.equal(seen[0].body.ttl, 43200);
   // strangers get nothing
   assert.equal((await handle(await turnReq('stranger'), { ...env, TURN_KEY_ID: 'key1', TURN_KEY_API_TOKEN: 'secret1' }, f)).status, 403);
+});
+
+test('a ringing call rings again (rings 1–6, each once); a missed call is notified once', async () => {
+  const now = Date.now();
+  const calls = { r1: { fromId: 'sam14', fromName: 'Sam', toId: 'kam', video: false, status: 'ringing', createdAt: now },
+                  m1: { fromId: 'sam14', fromName: 'Sam', toId: 'kam', video: false, status: 'missed', createdAt: now - 60000, endedAt: now } };
+  const w = world({ devices: { kam: [{ token: 'kam-phone', lang: 'en', at: 1 }] } });
+  const f = async (url, opts) => {
+    const u = String(url);
+    if (u.includes('/calls/')) { const c = calls[u.split('/calls/')[1]]; return c ? new Response(JSON.stringify({ name: 'x', fields: Object.fromEntries(Object.entries(c).map(([k, v]) => [k, typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'number' ? { integerValue: String(v) } : { stringValue: v }])) })) : new Response('{}', { status: 404 }); }
+    return w.fetchFn(url, opts);
+  };
+  const ring = async (body) => handle(req(await token('sam14'), body), env, f);
+  assert.equal((await ring({ kind: 'call', id: 'r1', n: 1 })).status, 200);
+  assert.equal((await ring({ kind: 'call', id: 'r1', n: 2 })).status, 200);
+  assert.equal((await (await ring({ kind: 'call', id: 'r1', n: 2 })).json()).already, true); // same ring twice: once
+  assert.equal((await ring({ kind: 'call', id: 'r1', n: 7 })).status, 400);                // at most 6 rings
+  assert.equal(w.sends.length, 2);
+  assert.equal(w.sends[0].data.tag, 'call-r1');                                            // each ring replaces the last
+  const missed = await ring({ kind: 'call-missed', id: 'm1' });
+  assert.equal(missed.status, 200);
+  assert.equal(w.sends[2].data.body, 'Missed call from Sam — tap to open the app');
+  assert.equal(w.sends[2].data.tag, 'call-m1');
+  assert.equal((await ring({ kind: 'call-missed', id: 'r1' })).status, 400);              // not missed: refused
 });
