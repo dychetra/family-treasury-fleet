@@ -359,7 +359,11 @@ service cloud.firestore {
         allow update: if isMember(h) && validItem(request.resource.data)
           && request.resource.data.addedById == resource.data.addedById
           && (isManager(h) || resource.data.addedById == request.auth.uid
-              || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done', 'doneById', 'doneBy', 'doneAt', 'updatedAt']));
+              || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done', 'doneById', 'doneBy', 'doneAt', 'updatedAt'])
+              // the person it is for accepts it, in their own name
+              || (resource.data.get('forMemberId', '') == request.auth.uid
+                  && request.resource.data.acceptedById == request.auth.uid
+                  && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['acceptedById', 'acceptedBy', 'acceptedAt', 'updatedAt'])));
         allow delete: if isManager(h)
           || (isMember(h) && resource.data.addedById == request.auth.uid);
       }

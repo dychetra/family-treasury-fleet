@@ -375,6 +375,21 @@ export const actions = {
     fire(saved);
     return saved.then(() => ref.id, () => null);
   },
+  // The person an item is for accepts it ("OK, I'll buy it").
+  // Returns true once the server has it (then the asker is notified).
+  acceptShopping(x, user) {
+    const p = updateDoc(docIn('shopping', x.id), { acceptedById: user.id, acceptedBy: user.name, acceptedAt: Date.now(), updatedAt: serverTimestamp() });
+    fire(p);
+    return p.then(() => true, () => false);
+  },
+  // Tick an item bought (or back to not bought). Returns true once saved.
+  tickShopping(x, user) {
+    const p = updateDoc(docIn('shopping', x.id), x.done
+      ? { done: false, doneById: '', doneBy: '', doneAt: 0, updatedAt: serverTimestamp() }
+      : { done: true, doneById: user.id, doneBy: user.name, doneAt: Date.now(), updatedAt: serverTimestamp() });
+    fire(p);
+    return p.then(() => true, () => false);
+  },
   // ★ pin or unpin a usual item; or take it off the Buy again row.
   pinFavorite(f, pinned) { fire(updateDoc(docIn('favorites', favKey(f.item)), { pinned })); },
   removeFavorite(f) { fire(deleteDoc(docIn('favorites', favKey(f.item)))); },

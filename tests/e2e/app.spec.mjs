@@ -106,6 +106,18 @@ test('Admin asks the Driver to buy something; it appears on the Driver\'s screen
   await drv.getByRole('button', { name: /To buy \(1\) · 1 for you/ }).click(); // the Home strip
   await expect(drv.getByText('For you to buy (1)')).toBeVisible();
   await expect(drv.getByText('Test Owner asked you')).toBeVisible();
+  // the Kid accepts ("OK, I'll buy it"), then buys it; each step goes back to the Admin
+  const back = [];
+  await drv.route('http://relay.test/notify', (route) => {
+    back.push(JSON.parse(route.request().postData() || '{}').kind);
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"sent":1,"devices":1}' });
+  });
+  await drv.getByRole('button', { name: 'Accept', exact: true }).click();
+  await expect.poll(() => back).toEqual(['shopping-accepted']);
+  await expect(page.locator('li', { hasText: 'E2E engine oil' }).getByText(/Test Driver accepted/)).toBeVisible(); // the Admin sees it
+  await drv.locator('li', { hasText: 'E2E engine oil' }).getByTitle('Mark bought').click();
+  await expect.poll(() => back).toEqual(['shopping-accepted', 'shopping-done']);
+  await expect(page.getByText('bought by Test Driver')).toBeVisible();
 });
 
 test('Driver: only their own things — no income, no family figures, no admin screens', async ({ page }) => {

@@ -558,3 +558,14 @@ test('phones that get notifications: only your own list, at most 5; family can r
   await assertFails(deleteDoc(doc(d, H, 'pushDevices/kam')));                                    // not someone else's
   await assertSucceeds(deleteDoc(doc(d, H, 'pushDevices/drv')));                                 // turn all off
 });
+
+test('to-buy accept: only the person it is for, in their own name', async () => {
+  const d = driver(), k = coadmin();
+  await assertSucceeds(setDoc(doc(k, H, 'shopping/a1'), { item: 'Bread', done: false, addedById: 'kam', forMemberId: 'drv', forName: 'Drv', at: 1 }));
+  await assertSucceeds(setDoc(doc(k, H, 'shopping/a2'), { item: 'Milk', done: false, addedById: 'kam', forMemberId: 'owner', forName: 'Owner', at: 1 }));
+  await assertFails(updateDoc(doc(d, H, 'shopping/a1'), { acceptedById: 'kam', acceptedBy: 'Kam', acceptedAt: 1 }));   // not in someone else's name
+  await assertFails(updateDoc(doc(d, H, 'shopping/a2'), { acceptedById: 'drv', acceptedBy: 'Drv', acceptedAt: 1 }));   // not for the driver
+  await assertFails(updateDoc(doc(d, H, 'shopping/a1'), { acceptedById: 'drv', acceptedBy: 'Drv', acceptedAt: 1, item: 'Cake' })); // nothing else
+  await assertSucceeds(updateDoc(doc(d, H, 'shopping/a1'), { acceptedById: 'drv', acceptedBy: 'Drv', acceptedAt: 1 }));
+  await assertSucceeds(updateDoc(doc(d, H, 'shopping/a1'), { done: true, doneById: 'drv', doneBy: 'Drv', doneAt: 2 })); // then bought
+});

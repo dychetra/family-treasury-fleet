@@ -118,3 +118,32 @@ test('receipt reading still works next to it', async () => {
   const res = await handle(new Request('https://relay.test/other', { method: 'POST', headers: { origin: 'https://app.test' } }), env, world().fetchFn);
   assert.equal(res.status, 404);
 });
+
+test('every step goes back to the person who asked: accepted, then bought', async () => {
+  const now = Date.now();
+  const w = world({ items: {
+    f1: item({ addedById: 'kam', addedBy: 'Kam', forMemberId: 'sam7', forName: 'Sam', acceptedById: 'sam7', acceptedBy: 'Sam', acceptedAt: now }),
+    f2: item({ addedById: 'kam', addedBy: 'Kam', forMemberId: 'sam7', forName: 'Sam', done: true, doneById: 'sam7', doneBy: 'Sam', doneAt: now })
+  }, devices: { kam: [{ token: 'kam-phone', lang: 'en', at: 1 }] } });
+  const a = await handle(req(await token('sam7'), { kind: 'shopping-accepted', id: 'f1' }), env, w.fetchFn);
+  assert.equal(a.status, 200);
+  assert.equal(w.sends[0].token, 'kam-phone');
+  assert.equal(w.sends[0].data.body, 'Sam will buy: Rice · 5 kg');
+  const d = await handle(req(await token('sam7'), { kind: 'shopping-done', id: 'f2' }), env, w.fetchFn);
+  assert.equal(d.status, 200);
+  assert.equal(w.sends[1].data.body, 'Sam bought: Rice · 5 kg');
+  assert.equal(w.sends.length, 2);
+});
+
+test('refused: accepting or buying in someone else\'s name, or not really accepted / bought', async () => {
+  const now = Date.now();
+  const w = world({ items: {
+    g1: item({ addedById: 'kam', forMemberId: 'sam8', acceptedById: 'sam8', acceptedBy: 'Sam', acceptedAt: now }), // accepted by sam8…
+    g2: item({ addedById: 'kam', forMemberId: 'sam9' }),                                                           // not accepted
+    g3: item({ addedById: 'kam', forMemberId: 'sam9', done: false })                                               // not bought
+  }, devices: { kam: [{ token: 'kam-phone', lang: 'en', at: 1 }] } });
+  assert.equal((await handle(req(await token('sam9'), { kind: 'shopping-accepted', id: 'g1' }), env, w.fetchFn)).status, 400); // …not by sam9
+  assert.equal((await handle(req(await token('sam9'), { kind: 'shopping-accepted', id: 'g2' }), env, w.fetchFn)).status, 400);
+  assert.equal((await handle(req(await token('sam9'), { kind: 'shopping-done', id: 'g3' }), env, w.fetchFn)).status, 400);
+  assert.equal(w.sends.length, 0);
+});

@@ -85,7 +85,9 @@ export async function disablePush(uid) {
 // If it fails, the person still sees it in the app as before. Returns what
 // happened, so the sender's screen can say so:
 //   { status: 'sent' | 'no-phones' | 'failed' | 'off', error }
-export async function notifyAssigned(itemId) {
+// kind: 'shopping' (asked of someone), 'shopping-accepted' or 'shopping-done'
+// (back to the person who asked).
+export async function notifyAssigned(itemId, kind = 'shopping') {
   if (!RELAY_URL || !itemId) return { status: 'off' };
   try {
     const token = await auth.currentUser?.getIdToken();
@@ -93,7 +95,7 @@ export async function notifyAssigned(itemId) {
     const res = await fetch(RELAY_URL.replace(/\/$/, '') + '/notify', {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
-      body: JSON.stringify({ kind: 'shopping', id: itemId })
+      body: JSON.stringify({ kind, id: itemId })
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) return { status: 'failed', error: 'relay ' + res.status + (body.error ? ' ' + body.error : '') };

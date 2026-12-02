@@ -13,7 +13,7 @@
 // items already written in the description.
 // =====================================================================
 import React, { useEffect, useState } from 'react';
-import { ShoppingCart, Plus, Trash2, Check, Camera, X, Image as ImageIcon, Star, RotateCcw } from 'lucide-react';
+import { ShoppingCart, Plus, Trash2, Check, Camera, X, Image as ImageIcon, Star, RotateCcw, ThumbsUp } from 'lucide-react';
 import { actions, logProblem } from '../lib/sync.js';
 import { t } from '../lib/i18n.js';
 import { smallPhoto } from '../lib/photo.js';
@@ -99,9 +99,14 @@ export function ShoppingTab({ data, currentUser, canManage, onLogSpending }) {
     if (forOther) setSentNote(t('Saving, then notifying {name}…', { name: forWho.name }));
     setItem(''); setQty(''); setPhoto(null);
   };
-  const tick = (x) => actions.patchRecord('shopping', x.id, x.done
-    ? { done: false, doneById: '', doneBy: '', doneAt: 0 }
-    : { done: true, doneById: currentUser.id, doneBy: currentUser.name, doneAt: Date.now() });
+  // Bought (or not yet). An item someone asked of me: tell them it is bought.
+  const tick = (x) => actions.tickShopping(x, currentUser).then((ok) => {
+    if (ok && !x.done && x.forMemberId && x.addedById !== currentUser.id) notifyAssigned(x.id, 'shopping-done');
+  });
+  // "OK, I'll buy it": the person who asked is told.
+  const accept = (x) => actions.acceptShopping(x, currentUser).then((ok) => {
+    if (ok && x.addedById !== currentUser.id) notifyAssigned(x.id, 'shopping-accepted');
+  });
   const canRemove = (x) => canManage || x.addedById === currentUser.id;
   // Bought items I may remove (mine, or everyone's for Admin / Co-Admin).
   const clearable = bought.filter(canRemove);
@@ -123,8 +128,17 @@ export function ShoppingTab({ data, currentUser, canManage, onLogSpending }) {
             ? (x.forMemberId === currentUser.id ? (x.addedById === currentUser.id ? t('for me') : t('{name} asked you', { name: x.addedBy || '?' })) : t('for {name}', { name: x.forName || '?' }) + ' · ' + t('added by {name}', { name: x.addedBy || '?' }))
             : t('added by {name}', { name: x.addedBy || '?' })}
           {x.forMemberId === currentUser.id ? ' · ' + t(x.shop || 'Other') : ''}
+          {/* where it stands: waiting → accepted (bought items move to the Bought list) */}
+          {x.forMemberId && x.forMemberId !== currentUser.id
+            ? ' · ' + (x.acceptedById ? '👍 ' + t('{name} accepted', { name: x.acceptedBy || x.forName || '?' }) : t('waiting for {name}', { name: x.forName || '?' }))
+            : x.forMemberId === currentUser.id && x.acceptedById && x.addedById !== currentUser.id ? ' · 👍 ' + t('accepted') : ''}
         </p>
       </div>
+      {x.forMemberId === currentUser.id && x.addedById !== currentUser.id && !x.acceptedById && (
+        <button type="button" onClick={() => accept(x)} className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-emerald-500 text-slate-950" title={t("OK, I'll buy it")}>
+          <ThumbsUp className="w-3.5 h-3.5" /> {t('Accept')}
+        </button>
+      )}
       {x.hasPhoto && <button type="button" onClick={() => setViewing(x)} className="text-sky-400 p-1" title={t('See photo')}><ImageIcon className="w-4 h-4" /></button>}
       {canRemove(x) && <button type="button" onClick={() => actions.deleteShopping(x)} className="text-slate-500 hover:text-rose-400 p-1" title={t('Delete')}><Trash2 className="w-4 h-4" /></button>}
     </li>
@@ -242,7 +256,7 @@ export function ShoppingTab({ data, currentUser, canManage, onLogSpending }) {
                   <Check className="w-3.5 h-3.5 text-emerald-300" />
                 </button>
                 <span className="line-through truncate flex-1">{x.item}{x.qty ? ' · ' + x.qty : ''}</span>
-                <span className="text-[11px] shrink-0">{x.doneBy}</span>
+                <span className="text-[11px] shrink-0">{x.doneBy ? t('bought by {name}', { name: x.doneBy }) : ''}</span>
               </li>
             ))}
           </ul>
