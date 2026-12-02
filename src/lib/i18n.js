@@ -964,7 +964,14 @@ const KM = {
   'Notification sent to {name}.': 'បានផ្ញើការជូនដំណឹងទៅ {name}។',
   '{name} has not turned on notifications on any phone yet.': '{name} មិនទាន់បើកការជូនដំណឹងលើទូរស័ព្ទណាមួយនៅឡើយទេ។',
   'Could not send the notification: {msg}': 'មិនអាចផ្ញើការជូនដំណឹងបានទេ៖ {msg}',
-  'Saving, then notifying {name}…': 'កំពុងរក្សាទុក រួចជូនដំណឹងទៅ {name}…'
+  'Saving, then notifying {name}…': 'កំពុងរក្សាទុក រួចជូនដំណឹងទៅ {name}…',
+  // To buy: accept and bought
+  '{name} accepted': '{name} បានទទួលយក',
+  'waiting for {name}': 'កំពុងរង់ចាំ {name}',
+  'accepted': 'បានទទួលយក',
+  "OK, I'll buy it": 'យល់ព្រម ខ្ញុំនឹងទិញ',
+  'Accept': 'ទទួលយក',
+  'bought by {name}': 'ទិញដោយ {name}'
 };
 
 // Used by the check script (scripts/check-i18n.mjs) to find missing lines.

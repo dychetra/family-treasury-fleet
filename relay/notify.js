@@ -23,6 +23,11 @@ export const TEXT = {
   km: { title: '🛒 គេសុំឲ្យអ្នកទិញ', body: (by, item) => `${by} សុំឲ្យអ្នកទិញ៖ ${item}` },
   en: { title: '🛒 Asked to buy', body: (by, item) => `${by} asked you to buy: ${item}` }
 };
+// Back to the person who asked: accepted, then bought.
+export const BACK = {
+  'shopping-accepted': { km: { title: '👍 បានទទួលយក', body: (by, item) => `${by} នឹងទិញ៖ ${item}` }, en: { title: '👍 Accepted', body: (by, item) => `${by} will buy: ${item}` } },
+  'shopping-done': { km: { title: '✅ បានទិញហើយ', body: (by, item) => `${by} បានទិញ៖ ${item}` }, en: { title: '✅ Bought', body: (by, item) => `${by} bought: ${item}` } }
+};
 
 // One Google pass is good for an hour; keep it for 50 minutes.
 let pass = { token: '', until: 0 };
@@ -45,20 +50,32 @@ async function readDoc(url, idToken, fetchFn) {
 }
 
 // Returns { status, body } for the relay to send back.
-export async function notifyShopping({ id, uid, idToken, env, fetchFn = fetch, now = Date.now() }) {
+// kind: 'shopping' (sender → the person it is for), 'shopping-accepted' or
+// 'shopping-done' (that person → whoever asked). Each item and kind notifies once.
+export async function notifyShopping({ id, uid, idToken, env, fetchFn = fetch, now = Date.now(), kind = 'shopping' }) {
   if (!env.FCM_SERVICE_ACCOUNT) return { status: 503, body: { error: 'notifications not set up' } };
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(String(id || ''))) return { status: 400, body: { error: 'bad item' } };
-  if (done.has(id)) return { status: 200, body: { sent: 0, already: true } };
+  const key = kind + ':' + id;
+  if (done.has(key)) return { status: 200, body: { sent: 0, already: true } };
 
   const base = env.FIRESTORE_BASE || 'https://firestore.googleapis.com';
   const root = `${base}/v1/projects/${env.FIREBASE_PROJECT}/databases/(default)/documents/households/main`;
   const item = await readDoc(`${root}/shopping/${id}`, idToken, fetchFn);
   if (!item) return { status: 404, body: { error: 'item not found' } };
-  const to = String(item.forMemberId || '');
-  if (item.addedById !== uid || !to || to === uid || item.done === true || !(now - Number(item.at || 0) < FRESH_MS)) {
-    return { status: 400, body: { error: 'nothing to notify' } };
+  // Who is told, and is it real? (checked against the saved item, not the phone's word)
+  let to = '', by = '', fresh = false;
+  if (kind === 'shopping') {
+    to = String(item.forMemberId || ''); by = item.addedBy;
+    fresh = item.addedById === uid && item.done !== true && now - Number(item.at || 0) < FRESH_MS;
+  } else if (kind === 'shopping-accepted') {
+    to = String(item.addedById || ''); by = item.acceptedBy;
+    fresh = item.forMemberId === uid && item.acceptedById === uid && now - Number(item.acceptedAt || 0) < FRESH_MS;
+  } else if (kind === 'shopping-done') {
+    to = String(item.addedById || ''); by = item.doneBy;
+    fresh = item.forMemberId === uid && item.done === true && item.doneById === uid && now - Number(item.doneAt || 0) < FRESH_MS;
   }
-  done.set(id, now);
+  if (!fresh || !to || to === uid) return { status: 400, body: { error: 'nothing to notify' } };
+  done.set(key, now);
   for (const [k, at] of done) if (now - at > FRESH_MS) done.delete(k); // keep the memory small
 
   const person = await readDoc(`${root}/pushDevices/${encodeURIComponent(to)}`, idToken, fetchFn);
@@ -66,18 +83,19 @@ export async function notifyShopping({ id, uid, idToken, env, fetchFn = fetch, n
   if (!devices.length) return { status: 200, body: { sent: 0, devices: 0 } };
 
   const pass = await fcmPass(env, fetchFn, now);
-  const by = String(item.addedBy || '?').slice(0, 40);
+  by = String(by || '?').slice(0, 40);
   const what = String(item.item || '').slice(0, 80) + (item.qty ? ' · ' + String(item.qty).slice(0, 30) : '');
   let sent = 0;
   for (const d of devices) {
-    const words = TEXT[d.lang] || TEXT.km;
+    const set = kind === 'shopping' ? TEXT : BACK[kind];
+    const words = set[d.lang] || set.km;
     // Data only: the app's own service worker (public/sw.js) shows it.
     const res = await fetchFn(`https://fcm.googleapis.com/v1/projects/${env.FIREBASE_PROJECT}/messages:send`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: 'Bearer ' + pass },
       body: JSON.stringify({ message: {
         token: d.token,
-        data: { title: words.title, body: words.body(by, what), go: 'shopping', tag: 'shop-' + id },
+        data: { title: words.title, body: words.body(by, what), go: 'shopping', tag: kind + '-' + id },
         webpush: { headers: { Urgency: 'high', TTL: '86400' } }
       } })
     });
