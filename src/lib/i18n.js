@@ -992,6 +992,8 @@ const KM = {
   'Decline': 'បដិសេធ',
   'Accept call': 'ទទួល',
   'Calling…': 'កំពុងហៅ…',
+  "{name}'s phone can't ring — notifications are off on their phone. They will see the call only if the app is open.": 'ទូរស័ព្ទរបស់ {name} មិនអាចរោទ៍បានទេ — ការជូនដំណឹងត្រូវបានបិទនៅលើទូរស័ព្ទរបស់គាត់។ គាត់នឹងឃើញការហៅតែពេលកម្មវិធីកំពុងបើកប៉ុណ្ណោះ។',
+  "Couldn't reach {name}'s phone. They will see the call only if the app is open.": 'មិនអាចទាក់ទងទូរស័ព្ទរបស់ {name} បានទេ។ គាត់នឹងឃើញការហៅតែពេលកម្មវិធីកំពុងបើកប៉ុណ្ណោះ។',
   'Connecting…': 'កំពុងភ្ជាប់…',
   'Declined': 'បានបដិសេធ',
   'No answer': 'គ្មានអ្នកលើក',

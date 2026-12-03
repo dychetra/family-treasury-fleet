@@ -450,6 +450,26 @@ test('Calls in the app: the Admin calls the Kid from To Buy; it rings, connects 
   await expect(drv.getByRole('dialog', { name: 'Call' }).getByRole('status')).toHaveText('Call ended', { timeout: 10000 });
 });
 
+test("Calls: when the other phone has no notifications, the caller is told it can't ring", async ({ page }) => {
+  // stand-in relay: the person called has no phone registered for notifications
+  await page.route('http://relay.test/**', (route) => route.fulfill({
+    status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+    body: route.request().url().endsWith('/turn') ? '{"iceServers":[],"turn":false}' : '{"sent":0,"devices":0}'
+  }));
+  await signIn(page, 'owner');
+  await page.locator('section').getByRole('button', { name: 'To buy', exact: true }).click();
+  await page.getByPlaceholder('What to buy? (e.g. rice, cooking oil)').fill('E2E no-ring test');
+  await page.locator('main form select').selectOption({ label: 'For: Test Driver' });
+  await page.getByRole('button', { name: 'Add to the list' }).click();
+  const row = page.locator('li', { hasText: 'E2E no-ring test' });
+  await row.getByRole('button', { name: 'Call Test Driver', exact: true }).click();
+  const call = page.getByRole('dialog', { name: 'Call' });
+  await expect(call.getByRole('status')).toHaveText('Calling…');
+  await expect(call.getByRole('note')).toContainText("Test Driver's phone can't ring", { timeout: 10000 });
+  await page.getByRole('button', { name: 'End call' }).click();
+  await expect(call.getByRole('note')).toHaveCount(0);
+});
+
 test('Call family: the Kid video-calls the Admin from the Home tile', async ({ page, browser }) => {
   const relay = (pg) => pg.route('http://relay.test/**', (route) => route.fulfill({
     status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
