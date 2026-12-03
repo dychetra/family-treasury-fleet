@@ -51,7 +51,8 @@ const FREE_STUN = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google
 //         'ringing'|'connecting'|'connected'|'ended', reason, startedAt }
 // camOn: my camera is sending; facing: 'user' (front) / 'environment' (back);
 // remoteVideo: the other person's camera is on; swapped: my picture big, theirs small.
-let state = { call: null, incoming: null, local: null, remote: null, muted: false, camOn: false, facing: 'user', remoteVideo: false, swapped: false, error: '' };
+let state = { call: null, incoming: null, local: null, remote: null, muted: false, camOn: false, facing: 'user', remoteVideo: false, swapped: false, error: '', ringNote: '' };
+// ringNote: '' | 'no-phones' (their phone has no notifications on) | 'failed' (could not reach their phone)
 const subs = new Set();
 const set = (patch) => { state = { ...state, ...patch }; subs.forEach((f) => f(state)); };
 export function useCalls() {
@@ -136,7 +137,7 @@ function finish(reason) {
   state.local?.getTracks().forEach((t) => t.stop());
   try { pc?.close(); } catch { /* already closed */ }
   pc = null; callRef = null; pending = [];
-  if (state.call) set({ call: { ...state.call, status: 'ended', reason }, local: null, remote: null, muted: false, camOn: false, facing: 'user', remoteVideo: false, swapped: false });
+  if (state.call) set({ call: { ...state.call, status: 'ended', reason }, local: null, remote: null, muted: false, camOn: false, facing: 'user', remoteVideo: false, swapped: false, ringNote: '' });
   setTimeout(() => { if (state.call?.status === 'ended') set({ call: null, error: '' }); }, 2500);
 }
 
@@ -144,7 +145,7 @@ function finish(reason) {
 export async function startCall(me, other, video) {
   if (state.call || state.incoming) return;
   wakeAudio(); // straight from the tap, so the phone allows the ringing tone
-  set({ error: '', camOn: !!video, facing: 'user', remoteVideo: false, swapped: false, call: { id: '', role: 'caller', other, video, status: 'ringing' } });
+  set({ error: '', ringNote: '', camOn: !!video, facing: 'user', remoteVideo: false, swapped: false, call: { id: '', role: 'caller', other, video, status: 'ringing' } });
   let stream;
   try { stream = await openMedia(video); } catch { set({ call: null, error: video ? 'no-camera' : 'no-mic' }); return; }
   try {
@@ -156,13 +157,20 @@ export async function startCall(me, other, video) {
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
     await updateDoc(callRef, { offer: { type: offer.type, sdp: offer.sdp } });
-    notifyAssigned(callRef.id, 'call', { n: 1 }); // their phone rings even if the app is closed or locked
+    const ringId = callRef.id;
+    // Each ring's answer says whether their phone could be reached; tell the caller if not
+    // (otherwise a locked phone stays silent and nobody knows why).
+    const ringResult = (r) => {
+      if (state.call?.id !== ringId || state.call?.status !== 'ringing') return;
+      const note = r?.status === 'no-phones' || r?.status === 'failed' ? r.status : '';
+      if (note !== state.ringNote) set({ ringNote: note });
+    };
+    notifyAssigned(ringId, 'call', { n: 1 }).then(ringResult); // their phone rings even if the app is closed or locked
     // …and again every 10 seconds while it rings (each ring notification plays the phone's sound)
     let n = 1;
-    const ringId = callRef.id;
     reRing = setInterval(() => {
       if (state.call?.status !== 'ringing' || state.call?.id !== ringId || ++n > 6) { clearInterval(reRing); reRing = null; return; }
-      notifyAssigned(ringId, 'call', { n });
+      notifyAssigned(ringId, 'call', { n }).then(ringResult);
     }, RE_RING_MS);
     stayAwake(true);
     ringback(true);                     // and I hear it ringing

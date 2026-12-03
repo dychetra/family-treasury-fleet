@@ -123,6 +123,15 @@ export function CallLayer({ currentUser, users }) {
         {!bigStream && <Big name={c.other.name} />}
         <p className="text-2xl font-semibold drop-shadow">{c.other.name}</p>
         <p className="text-sm text-slate-200 drop-shadow" role="status">{status}</p>
+        {c.status === 'ringing' && s.ringNote && (
+          // their phone cannot ring (locked or app closed): say why, and offer the phone number
+          <div className="text-xs text-amber-100 bg-amber-500/15 border border-amber-500/40 rounded-xl p-3 text-center max-w-xs" role="note">
+            {s.ringNote === 'no-phones'
+              ? t("{name}'s phone can't ring — notifications are off on their phone. They will see the call only if the app is open.", { name: c.other.name })
+              : t("Couldn't reach {name}'s phone. They will see the call only if the app is open.", { name: c.other.name })}
+            {phone && <a href={phone} className="block mt-2 underline text-emerald-300">{t('Call {name} by phone instead', { name: c.other.name })}</a>}
+          </div>
+        )}
         {s.error && <p className="text-xs text-rose-200 text-center max-w-xs">{t(ERRORS[s.error] || s.error)}</p>}
         {c.status === 'ended' && phone && (
           <a href={phone} className="text-xs underline text-emerald-300">{t('Call {name} by phone instead', { name: c.other.name })}</a>
