@@ -300,6 +300,16 @@ async function moveOldPrivate(h) {
 
 let currentImporter = null;
 
+// Reopen a closed month (Admin): the writes, as one batch for the caller to commit.
+function reopenBatch(month, user) {
+  const b = writeBatch(db);
+  b.update(hh(), { ['lockedMonths.' + month]: deleteField() });
+  b.set(privNetWorth(), {}, { merge: true });
+  b.update(privNetWorth(), { ['months.' + month]: deleteField() });
+  b.set(doc(col('changes')), { at: serverTimestamp(), atMs: Date.now(), byId: user.id, by: user.name, action: 'unlock', docId: month, before: null, after: null });
+  return b;
+}
+
 export const actions = {
   // ---------- entries, always with a change-history record ----------
   // photo (optional): a small receipt photo (data text from lib/photo.js),
@@ -343,12 +353,7 @@ export const actions = {
     fire(b.commit());
   },
   unlockMonth(month, user) {
-    const b = writeBatch(db);
-    b.update(hh(), { ['lockedMonths.' + month]: deleteField() });
-    b.set(privNetWorth(), {}, { merge: true });
-    b.update(privNetWorth(), { ['months.' + month]: deleteField() });
-    b.set(doc(col('changes')), { at: serverTimestamp(), atMs: Date.now(), byId: user.id, by: user.name, action: 'unlock', docId: month, before: null, after: null });
-    fire(b.commit());
+    fire(reopenBatch(month, user).commit());
   },
 
   // Add (no id) or replace (with id) one record in a list.
@@ -433,14 +438,26 @@ export const actions = {
     fire(b.commit());
   },
   // Admin "Start fresh": remove every record in the chosen lists.
+  // includeClosed: also remove entries in closed months — each such month is
+  // reopened first (recorded in the change history, like Reopen month) and
+  // stays open afterwards, empty.
   // lists = { transactions: [...rows], shopping: [...], ... } (rows as loaded).
   // Entries are removed the same way as one by one: each with its receipt
   // photo and a "deleted" line in the change history (the server insists);
   // entries in a closed month are kept (the server refuses them) and counted.
   // To-buy items take their photo with them. Waits for the server and
   // returns { removed, keptLocked, failed }.
-  async clearLists(lists, user, lockedMonths = {}) {
-    const out = { removed: 0, keptLocked: 0, failed: 0 };
+  async clearLists(lists, user, lockedMonths = {}, { includeClosed = false } = {}) {
+    const out = { removed: 0, keptLocked: 0, failed: 0, reopened: 0 };
+    if (includeClosed) {
+      // the closed months that hold entries being removed: reopen them, one by one, and wait
+      const months = [...new Set((lists.transactions || []).map((r) => String(r?.date || '').slice(0, 7)).filter((m) => lockedMonths[m]))];
+      const still = { ...lockedMonths };
+      for (const m of months) {
+        try { await reopenBatch(m, user).commit(); delete still[m]; out.reopened++; } catch (e) { reportError(explain(e)); }
+      }
+      lockedMonths = still; // a month that would not reopen keeps its entries (counted below)
+    }
     const ops = [];                     // one op = the writes for one record
     for (const [name, rows] of Object.entries(lists)) {
       for (const r of rows || []) {

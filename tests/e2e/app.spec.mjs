@@ -6,7 +6,7 @@
 // These would have caught the "cannot reach December" bug of round 13.
 // =====================================================================
 import { test, expect } from '@playwright/test';
-import seed, { PEOPLE, PASSWORD, get, today } from './seed.mjs';
+import seed, { PEOPLE, PASSWORD, get, put, today } from './seed.mjs';
 
 let ids;
 test.beforeAll(async () => { ids = await seed(); });
@@ -448,6 +448,8 @@ test('Calls in the app: the Admin calls the Kid from To Buy; it rings, connects 
   // the Admin hangs up; the Kid sees it end
   await page.getByRole('button', { name: 'End call' }).click();
   await expect(drv.getByRole('dialog', { name: 'Call' }).getByRole('status')).toHaveText('Call ended', { timeout: 10000 });
+  // close the Kid's screen: left open, it would answer the next test's call as "busy"
+  await drv.context().close();
 });
 
 test("Calls: when the other phone has no notifications, the caller is told it can't ring", async ({ page }) => {
@@ -500,14 +502,20 @@ test('Call family: the Kid video-calls the Admin from the Home tile', async ({ p
 
 // Runs last: it removes data.
 test('Start fresh (Admin): locked until backup + DELETE; removes the ticked lists with history lines', async ({ page }) => {
+  // an old entry in the closed (previous) month: removed only with the extra box ticked
+  const prev = Object.keys((await get('households/main')).fields.lockedMonths.mapValue.fields)[0]; // the seeded closed month
+  await put('households/main/transactions/t-closed', { type: 'expense', amount: 12, currency: 'USD', fxRate: 4000, date: prev + '-15', category: 'Groceries & Dining', note: 'E2E closed-month entry', memberId: ids.uid.owner, member: 'Test Owner', createdAt: Date.now() });
   await signIn(page, 'owner');
   await page.locator('section').getByRole('button', { name: 'Settings & Backup', exact: true }).click();
   const card = page.locator('div', { has: page.getByRole('heading', { name: 'Start fresh — remove test data' }) }).last();
   await expect(card).toBeVisible();
   // keep everything except the entries and the to-buy list
+  // (unticking Entries first hides the closed-months box, so the loop sees only the lists)
+  await card.getByRole('checkbox', { name: /^Entries/ }).uncheck();
   for (const box of await card.getByRole('checkbox').all()) await box.uncheck();
   await card.getByRole('checkbox', { name: /^Entries/ }).check();
   await card.getByRole('checkbox', { name: /^To buy list/ }).check();
+  await card.getByRole('checkbox', { name: /^Also remove the 1 entries in closed months \(1 months\)/ }).check();
   const remove = card.getByRole('button', { name: /^3\. Remove \d+ records$/ });
   await expect(remove).toBeDisabled();                          // no backup yet
   await card.getByPlaceholder('2. Type DELETE').fill('DELETE');
@@ -517,13 +525,17 @@ test('Start fresh (Admin): locked until backup + DELETE; removes the ticked list
   await dl;
   await expect(remove).toBeEnabled();
   await remove.click();
-  await expect(card.getByText(/^Removed \d+ records\./)).toBeVisible({ timeout: 20000 });
+  await expect(card.getByText(/^Removed \d+ records\. 1 closed months were reopened\./)).toBeVisible({ timeout: 20000 });
   // the server copy: no entries, no to-buy items; each removed entry has its history line
   const docs = async (path) => (await get(path)).documents || [];
   await expect.poll(async () => (await docs('households/main/transactions?pageSize=100')).length, { timeout: 15000 }).toBe(0);
   expect((await docs('households/main/shopping?pageSize=100')).length).toBe(0);
   const changes = await docs('households/main/changes?pageSize=300');
   expect(changes.some((d) => d.name.split('/').pop().startsWith('del-'))).toBe(true);
+  // the closed month was reopened, and that is in the change history
+  expect(changes.some((d) => d.fields.action?.stringValue === 'unlock' && d.fields.docId?.stringValue === prev)).toBe(true);
+  const hhDoc = await get('households/main');
+  expect(Object.keys(hhDoc.fields.lockedMonths?.mapValue?.fields || {})).not.toContain(prev);
   // the people are still there
   expect((await docs('households/main/members?pageSize=20')).length).toBeGreaterThan(0);
 });
