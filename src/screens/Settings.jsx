@@ -231,7 +231,12 @@ function StartFreshCard({ data, currentUser, backedUp, onBackup }) {
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
+  const [withClosed, setWithClosed] = useState(false);
   const chosen = present.filter(([k]) => ticked[k]);
+  // entries in closed months: kept unless the Admin ticks the extra box (the months are reopened)
+  const closedMonths = data.lockedMonths || {};
+  const inClosed = (data.transactions || []).filter((r) => closedMonths[String(r.date || '').slice(0, 7)]);
+  const closedCount = new Set(inClosed.map((r) => String(r.date).slice(0, 7))).size;
   const total = chosen.reduce((n, [k]) => n + (data[k] || []).length, 0);
   const ready = backedUp && typed.trim().toUpperCase() === 'DELETE' && total > 0 && !busy;
 
@@ -239,7 +244,7 @@ function StartFreshCard({ data, currentUser, backedUp, onBackup }) {
     if (!ready) return;
     setBusy(true);
     const lists = Object.fromEntries(chosen.map(([k]) => [k, data[k] || []]));
-    const out = await actions.clearLists(lists, currentUser, data.lockedMonths || {});
+    const out = await actions.clearLists(lists, currentUser, data.lockedMonths || {}, { includeClosed: withClosed && !!ticked.transactions });
     setResult(out); setTyped(''); setBusy(false);
   };
 
@@ -258,6 +263,12 @@ function StartFreshCard({ data, currentUser, backedUp, onBackup }) {
               </label>
             ))}
           </div>
+          {inClosed.length > 0 && ticked.transactions && (
+            <label className="flex items-start gap-2 text-xs bg-amber-500/10 border border-amber-500/40 rounded-lg px-2.5 py-2">
+              <input type="checkbox" className="mt-0.5" checked={withClosed} onChange={(e) => setWithClosed(e.target.checked)} />
+              <span>{t('Also remove the {n} entries in closed months ({m} months). Those months are reopened first (recorded in the change history) and stay open.', { n: inClosed.length, m: closedCount })}</span>
+            </label>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" onClick={onBackup} className={'text-xs px-3 py-2 rounded-lg font-semibold ' + (backedUp ? 'bg-slate-800 text-emerald-300' : 'bg-sky-500 text-slate-950')}>
               {backedUp ? '✓ ' + t('Backup downloaded') : t('1. Download backup first')}
@@ -273,6 +284,7 @@ function StartFreshCard({ data, currentUser, backedUp, onBackup }) {
       {result && (
         <p className="text-xs text-slate-300">
           {t('Removed {n} records.', { n: result.removed })}
+          {result.reopened ? ' ' + t('{n} closed months were reopened.', { n: result.reopened }) : ''}
           {result.keptLocked ? ' ' + t('{n} entries in closed months were kept — reopen those months first to remove them.', { n: result.keptLocked }) : ''}
           {result.failed ? ' ' + t('{n} could not be removed (see the message above).', { n: result.failed }) : ''}
         </p>

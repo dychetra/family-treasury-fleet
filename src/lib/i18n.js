@@ -912,6 +912,8 @@ const KM = {
   'for me': 'សម្រាប់ខ្ញុំ',
   // Start fresh (Settings, Admin)
   'Start fresh — remove test data': 'ចាប់ផ្តើមថ្មី — លុបទិន្នន័យសាកល្បង',
+  'Also remove the {n} entries in closed months ({m} months). Those months are reopened first (recorded in the change history) and stay open.': 'លុបកំណត់ត្រា {n} ក្នុងខែដែលបានបិទផងដែរ ({m} ខែ)។ ខែទាំងនោះនឹងត្រូវបើកឡើងវិញជាមុនសិន (កត់ត្រាក្នុងប្រវត្តិការផ្លាស់ប្តូរ) ហើយនៅតែបើក។',
+  '{n} closed months were reopened.': 'ខែដែលបានបិទចំនួន {n} ត្រូវបានបើកឡើងវិញ។',
   'Removes everything in the lists you tick, for the whole family. People, roles, settings and closed months stay. The change history stays too and records what was removed. This cannot be undone — only a backup file can bring it back.': 'លុបទាំងអស់ក្នុងបញ្ជីដែលអ្នកធីក សម្រាប់គ្រួសារទាំងមូល។ មនុស្ស តួនាទី ការកំណត់ និងខែដែលបានបិទ នៅដដែល។ ប្រវត្តិការផ្លាស់ប្តូរក៏នៅដដែល ហើយកត់ត្រាអ្វីដែលបានលុប។ មិនអាចត្រឡប់វិញបានទេ — មានតែឯកសារបម្រុងទុកទេ ដែលអាចយកមកវិញបាន។',
   'Nothing to remove.': 'គ្មានអ្វីត្រូវលុបទេ។',
   'Backup downloaded': 'បានទាញយកឯកសារបម្រុងទុក',
