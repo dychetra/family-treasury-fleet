@@ -68,6 +68,7 @@ const SettingsTab = pick(() => import('./screens/Settings.jsx'), 'SettingsTab');
 const UsersTab = pick(() => import('./screens/Users.jsx'), 'UsersTab');
 const VaultTab = pick(() => import('./screens/Vault.jsx'), 'VaultTab');
 import { Card, Centered, Notice, OpenAlert, Panel, TodayBadge, TAB_LABELS, signOut } from './ui/shared.jsx';
+const FAMILY_VIEW = false; // Home: family balance switch (off for privacy)
 import { BalanceCard, BudgetAlertStrip, ToBuyStrip, GoalsStrip, PeopleBalances, ServiceGrid, RecentList, BottomBar, MoreScreen, Avatar } from './screens/Home.jsx';
 
 // Screens that show one chosen month (they get the ‹ month › switcher).
@@ -237,7 +238,10 @@ function Main(props) {
   // inside the family, so they are NOT income and NOT spending; what the
   // driver spends from the float is counted once, as an expense.
   const [view, setView] = useState('me'); // 'me' | 'family'
-  const showFamily = canManage && view === 'family';
+  // 06-Dec-2026: the Family view (family total + everyone's balance) was taken off Home for
+  // privacy, for every profile. Home shows only the person's own balance and entries.
+  // Set FAMILY_VIEW to true to bring the "My balance / Family" switch back.
+  const showFamily = FAMILY_VIEW && canManage && view === 'family';
   // Recent entries on Home follow the same switch: "Me" = entries in my name
   // or typed by me (e.g. cash I handed to someone); "Family" = everyone's.
   const recent = useMemo(() => [...visible]
@@ -385,7 +389,7 @@ function Main(props) {
       {/* ---------- Home: balance card, quick actions, services, latest entries ---------- */}
       {tab === 'home' && (
         <div className="max-w-3xl mx-auto px-4 pt-4 space-y-4">
-          <BalanceCard {...{ figures, isDriver, month, setMonth, displayCurrency, setDisplayCurrency, formatMoney, types, view, setView }} canSwitch={canManage} onQuick={doQuick} />
+          <BalanceCard {...{ figures, isDriver, month, setMonth, displayCurrency, setDisplayCurrency, formatMoney, types, view, setView }} canSwitch={FAMILY_VIEW && canManage} onQuick={doQuick} />
           {people && <PeopleBalances {...people} formatMoney={formatMoney} />}
           <ToBuyStrip list={data.shopping} meId={currentUser.id} onOpen={() => setTab('shopping')} />
           {canManage && <BudgetAlertStrip alerts={alerts} formatMoney={formatMoney} onOpen={openBudgets} />}
