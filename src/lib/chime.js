@@ -34,6 +34,25 @@ export function unlockAudio() {
   };
   ['pointerdown', 'touchend', 'keydown'].forEach((e) => window.addEventListener(e, go, true));
 }
+// iPhone: a web app's sound is muted by the side "silent" switch unless the app says it is
+// playing something that must be heard. While a call rings (and for the ring test) we say so;
+// afterwards it goes back to normal, so the to-buy chime still respects silent mode.
+// Phones without this setting ignore it.
+export function ringSession(on) {
+  try { if (navigator.audioSession) navigator.audioSession.type = on ? 'playback' : 'auto'; } catch { /* not supported */ }
+}
+// Coming back to the app (for example by tapping the call notification) the phone may have put
+// the sound to sleep: wake it, so the ring is heard without another tap where the phone allows.
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => { try { if (document.visibilityState === 'visible') ctx?.resume?.(); } catch { /* fine */ } });
+}
+// The "Test the ring" link: straight from a tap, so the phone always allows it.
+export function testRing() {
+  wakeAudio();
+  ringSession(true);
+  playRing();
+  setTimeout(() => ringSession(false), 1500);
+}
 // Open the sound now (call this straight from a tap, before anything waits).
 export function wakeAudio() {
   try {

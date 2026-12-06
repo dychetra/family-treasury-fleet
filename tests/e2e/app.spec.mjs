@@ -483,6 +483,9 @@ test('Notifications: one simple switch, the same on More, To buy and Call family
   await expect(card()).toHaveAttribute('aria-checked', 'false');
   await expect(page.getByText(/^Blocked by the phone\./)).toBeVisible();
   await expect(page.getByText('Send a test')).toHaveCount(0); // only when notifications are on
+  // the ring can be tried even while notifications are blocked
+  await page.getByRole('button', { name: 'Test the ring' }).click();
+  await expect(page.getByText(/^This is the ring for a call while the app is open\./)).toBeVisible();
   await nav(page, 'Home');
   await page.locator('section').getByRole('button', { name: 'To buy', exact: true }).click();
   await expect(card()).toBeVisible();
