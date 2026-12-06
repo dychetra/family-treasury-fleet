@@ -37,10 +37,10 @@ test.describe.configure({ mode: 'serial' });
 
 test('Admin: home, moving private figures, adding an expense with its change record', async ({ page }) => {
   await signIn(page, 'owner');
-  // the balance card: family = opening 1,000 + Kam's opening 200 + income 3,000 − spending 280 − 40 = 3,880
+  // the balance card shows only my own balance: the family total (3,880) is not on Home, for privacy
   await expect(page.getByText('My cash balance (to month end)')).toBeVisible();
-  await page.getByRole('button', { name: 'Family', exact: true }).click();
-  await expect(page.getByText('$3,880.00').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Family', exact: true })).toHaveCount(0);
+  await expect(page.getByText('$3,880.00')).toHaveCount(0);
   // the one-time move: private figures leave the shared household record
   await expect.poll(async () => Object.keys((await get('households/main')).fields).filter((k) => ['openingBalanceUSD', 'budgets', 'openingByMember', 'monthlyIncomeUSD'].includes(k)).length, { timeout: 15000 }).toBe(0);
   const priv = (await get('households/main/private/settings')).fields;
@@ -48,8 +48,7 @@ test('Admin: home, moving private figures, adding an expense with its change rec
   expect(priv.budgets.mapValue.fields['Groceries & Dining']).toBeTruthy();
   const nw = (await get('households/main/private/netWorth')).fields;
   expect(Object.keys(nw.months.mapValue.fields).length).toBe(1);
-  // ...and the app still shows the same family balance and the budget alert (280 of 300 = 93 %)
-  await expect(page.getByText('$3,880.00').first()).toBeVisible();
+  // ...and the app still shows the budget alert (280 of 300 = 93 %)
   await expect(page.getByText('Groceries & Dining: 93% of budget')).toBeVisible();
 
   // add an expense with the big + button
@@ -149,15 +148,13 @@ test('Driver: only their own things — no income, no family figures, no admin s
   await expect(page.getByText(/^Kid( · .*)?$/)).toBeVisible();
 });
 
-test('Co-Admin: family view, no Users & Roles', async ({ page }) => {
+test('Co-Admin: no family balance on Home, no Users & Roles', async ({ page }) => {
   await signIn(page, 'kam');
-  // Recent entries follow the view: "Me" shows only Kam's own, "Family" everyone's
+  // Home shows only Kam's own entries and balance; there is no Family switch (privacy)
   const recentBox = page.locator('section', { has: page.getByRole('heading', { name: /^Recent entries/ }) });
   await expect(recentBox.getByText('E2E owner groceries')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Family', exact: true }).click();
-  await expect(recentBox.getByRole('heading', { name: 'Recent entries — family' })).toBeVisible();
-  await expect(recentBox.getByText('E2E owner groceries')).toBeVisible();
-  await expect(page.getByText('Cash by person')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Family', exact: true })).toHaveCount(0);
+  await expect(page.getByText('Cash by person')).toHaveCount(0);
   await expect(page.locator('section').getByRole('button', { name: 'Users & Roles', exact: true })).toHaveCount(0);
   await expect(page.locator('section').getByRole('button', { name: 'Savings goals', exact: true })).toHaveCount(1);
   await expect(page.locator('section').getByRole('button', { name: 'Investments', exact: true })).toHaveCount(1); // Co-Admin sees investments
