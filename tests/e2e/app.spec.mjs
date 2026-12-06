@@ -472,6 +472,23 @@ test("Calls: when the other phone has no notifications, the caller is told it ca
   await expect(call.getByRole('note')).toHaveCount(0);
 });
 
+test('Notifications: one simple switch, the same on More, To buy and Call family', async ({ page }) => {
+  // the test browser blocks notifications, so the card says so and the switch cannot be flipped
+  await signIn(page, 'drv');
+  const card = () => page.getByRole('switch', { name: 'Notifications on this phone' });
+  await nav(page, 'More');
+  await expect(card()).toBeVisible();
+  await expect(card()).toBeDisabled();
+  await expect(card()).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByText(/^Blocked by the phone\./)).toBeVisible();
+  await expect(page.getByText('Send a test')).toHaveCount(0); // only when notifications are on
+  await page.locator('section').getByRole('button', { name: 'To buy', exact: true }).click();
+  await expect(card()).toBeVisible();
+  await nav(page, 'Home');
+  await page.locator('section').getByRole('button', { name: 'Call family', exact: true }).click();
+  await expect(card()).toBeVisible();
+});
+
 test('Call family: the Kid video-calls the Admin from the Home tile', async ({ page, browser }) => {
   const relay = (pg) => pg.route('http://relay.test/**', (route) => route.fulfill({
     status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
