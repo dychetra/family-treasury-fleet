@@ -14,6 +14,7 @@ import { actions } from '../lib/sync.js';
 import { validPhone } from '../lib/phone.js';
 import { Eye, EyeOff, ArrowDownCircle, ArrowUpCircle, ArrowRightLeft, ScanLine, Home as HomeIcon, Wallet, CalendarDays, Plus, Menu, ChevronRight, LogOut, Lock, Languages, AlertTriangle, BookOpen } from 'lucide-react';
 import { t, setLang, getLang, roleName } from '../lib/i18n.js';
+import { NotifyCard } from '../ui/NotifyCard.jsx';
 import { fmtDate, fmtMonth, entryUSD } from '../lib/data.js';
 import { useHidden, setHidden, MASK, useLockMinutes, setLockMinutes, LOCK_CHOICES } from '../lib/privacy.js';
 import { InstallButton, signOut } from '../ui/shared.jsx';
@@ -295,6 +296,7 @@ export function MoreScreen({ nav, go, currentUser }) {
           <p className="text-xs text-slate-400">{roleName(currentUser.role)}{currentUser.vehiclePlate ? ' · ' + currentUser.vehiclePlate : ''}</p>
         </div>
       </div>
+      <NotifyCard currentUser={currentUser} />
       <MyPhone currentUser={currentUser} />
 
       <div className="bg-slate-900 border border-slate-800 rounded-3xl divide-y divide-slate-800 overflow-hidden">

@@ -19,7 +19,7 @@ import { actions, logProblem } from '../lib/sync.js';
 import { t } from '../lib/i18n.js';
 import { smallPhoto } from '../lib/photo.js';
 import { rankFavorites, suggest } from '../lib/favorites.js';
-import { NotifyStrip } from '../ui/NotifyStrip.jsx';
+import { NotifyCard } from '../ui/NotifyCard.jsx';
 import { notifyAssigned } from '../lib/push.js';
 import { input } from '../ui/shared.jsx';
 
@@ -162,7 +162,7 @@ export function ShoppingTab({ data, currentUser, canManage, onLogSpending }) {
   return (
     <div className="max-w-2xl mx-auto space-y-4">
       {viewing && <PhotoViewer x={viewing} onClose={() => setViewing(null)} />}
-      <NotifyStrip currentUser={currentUser} />
+      <NotifyCard currentUser={currentUser} />
       {usual.length > 0 && (
         <section className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
           <h2 className="font-semibold text-sm flex items-center gap-2 mb-2"><RotateCcw className="w-4 h-4 text-yellow-300" /> {t('Buy again')}</h2>

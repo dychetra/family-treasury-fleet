@@ -27,6 +27,10 @@ export { MAX_DEVICES } from './pushDevices.js';
 const VAPID_KEY = import.meta.env?.VITE_FIREBASE_VAPID_KEY || '';
 const SAVED = 'family_1354_push_token'; // this phone's address, to skip needless saves
 const SAVED_UID = 'family_1354_push_uid'; // whose list it was saved in
+const OFF = 'family_1354_push_off';       // the person switched notifications OFF on this phone: do not switch back on by itself
+// Told to the screen whenever this phone's notification state changes (ui/NotifyCard.jsx listens).
+export const PUSH_EVENT = 'ftf-push';
+const changed = () => { try { window.dispatchEvent(new Event(PUSH_EVENT)); } catch { /* no window (tests) */ } };
 
 // What this phone can do: 'ready' | 'on' | 'blocked' | 'homescreen' (iPhone:
 // add to Home Screen first) | 'unsupported' | 'not-set-up' (no key / relay).
@@ -57,18 +61,25 @@ async function saveToken(uid, token) {
   await setDoc(devicesRef(uid), { devices, updatedAt: serverTimestamp() });
   localStorage.setItem(SAVED, token);
   localStorage.setItem(SAVED_UID, uid);
+  changed();
 }
 
 // The "Turn on" button. Must run from a tap (iPhone only asks then).
 export async function enablePush(uid) {
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') throw new Error(permission === 'denied' ? 'blocked' : 'not allowed');
+  localStorage.removeItem(OFF);
   await saveToken(uid, await currentToken());
 }
 
 // When the app opens: Google sometimes changes a phone's address; save the new one.
+// Also: the phone already allows notifications but is not on this person's list (the list was
+// cleared, the app was added again, or another family member used this phone) → put it back by
+// itself, so nobody has to find the switch again. Never after the person switched it OFF here.
 export async function refreshPush(uid) {
-  if (pushState() !== 'on') return;
+  const s = pushState();
+  const allowed = s === 'ready' && globalThis.Notification?.permission === 'granted' && !localStorage.getItem(OFF);
+  if (s !== 'on' && !allowed) return;
   const token = await currentToken();
   // save again if Google changed the address, or another profile is signed in on this phone now
   if (token && (token !== localStorage.getItem(SAVED) || localStorage.getItem(SAVED_UID) !== uid)) await saveToken(uid, token);
@@ -79,10 +90,23 @@ export async function disablePush(uid) {
   const token = localStorage.getItem(SAVED);
   localStorage.removeItem(SAVED);
   localStorage.removeItem(SAVED_UID);
+  localStorage.setItem(OFF, '1');
+  changed();
   if (!token) return;
   const snap = await getDoc(devicesRef(uid));
   await setDoc(devicesRef(uid), { devices: removeDevice(snap.exists() ? snap.data().devices : [], token), updatedAt: serverTimestamp() });
   try { const { getMessaging, deleteToken } = await import('firebase/messaging'); await deleteToken(getMessaging(app)); } catch { /* already gone */ }
+}
+
+// The "Send a test" link: show a notification on THIS phone now, exactly as a real one is
+// shown (same sound and buzz), so the person sees how their phone treats it. Nothing is sent
+// over the internet.
+export async function testPush() {
+  const reg = await navigator.serviceWorker.ready;
+  await reg.showNotification(getLang() === 'en' ? '🔔 Test notification' : '🔔 សាកល្បងការជូនដំណឹង', {
+    body: getLang() === 'en' ? 'Notifications work on this phone.' : 'ការជូនដំណឹងដំណើរការលើទូរស័ព្ទនេះ។',
+    icon: '/icon-192.png', badge: '/icon-192.png', tag: 'test', renotify: true, silent: false, vibrate: [200, 100, 200], data: { go: 'home' }
+  });
 }
 
 // After a to-buy item "For" someone is saved: ask the relay to notify them.

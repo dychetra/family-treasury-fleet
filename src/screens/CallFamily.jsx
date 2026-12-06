@@ -6,6 +6,7 @@
 import React from 'react';
 import { Phone, Video } from 'lucide-react';
 import { t, roleName } from '../lib/i18n.js';
+import { NotifyCard } from '../ui/NotifyCard.jsx';
 import { startCall } from '../lib/calls.js';
 
 export function CallFamily({ data, currentUser }) {
@@ -13,6 +14,7 @@ export function CallFamily({ data, currentUser }) {
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
   return (
     <div className="max-w-md mx-auto space-y-3">
+      <NotifyCard currentUser={currentUser} />
       <p className="text-xs text-slate-400">{t('Calls go phone to phone over the internet, inside the app. The other person needs the app open or notifications turned on to hear it ring.')}</p>
       {people.length === 0 && <p className="text-sm text-slate-500">{t('No one else in the family yet.')}</p>}
       <ul className="bg-slate-900 border border-slate-800 rounded-3xl divide-y divide-slate-800 overflow-hidden">
