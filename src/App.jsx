@@ -248,6 +248,7 @@ function Main(props) {
   // leaving that screen hides them again.
   const [peekTab, setPeekTab] = useState('');
   const peek = peekTab === tab;
+  if (peekTab && !peek) setPeekTab(''); // moved to another screen: forget it, so coming back opens hidden again
   const peekMoney = peek ? formatMoney : () => MASK;
   const togglePeek = () => setPeekTab(peek ? '' : tab);
   // The entry being corrected (opened from the ledger or from search).
