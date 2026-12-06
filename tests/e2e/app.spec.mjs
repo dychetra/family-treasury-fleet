@@ -474,7 +474,8 @@ test("Calls: when the other phone has no notifications, the caller is told it ca
 
 test('Notifications: one simple switch, the same on More, To buy and Call family', async ({ page }) => {
   // the test browser blocks notifications, so the card says so and the switch cannot be flipped
-  await signIn(page, 'drv');
+  // (signed in as the Co-Admin: nobody has asked them to buy anything, so no pop-up covers the menu)
+  await signIn(page, 'kam');
   const card = () => page.getByRole('switch', { name: 'Notifications on this phone' });
   await nav(page, 'More');
   await expect(card()).toBeVisible();
