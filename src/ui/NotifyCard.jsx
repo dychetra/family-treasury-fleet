@@ -64,10 +64,10 @@ export function NotifyCard({ currentUser }) {
           <span className={'absolute top-1 left-1 w-6 h-6 rounded-full bg-white transition-transform ' + (on ? 'translate-x-6' : '')} />
         </button>
       </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1">
-        {on && <button type="button" onClick={test} className="text-xs underline text-emerald-300">{t('Send a test')}</button>}
+      <div className="flex flex-wrap gap-2 pt-1">
+        {on && <button type="button" onClick={test} className="rounded-full border border-emerald-400/50 px-4 py-2 text-sm font-semibold text-emerald-200">{t('Send a test')}</button>}
         {/* the ring heard when a call comes in while the app is open */}
-        <button type="button" onClick={() => { testRing(); setRang(true); }} className="text-xs underline text-emerald-300">{t('Test the ring')}</button>
+        <button type="button" onClick={() => { testRing(); setRang(true); }} className="rounded-full border border-emerald-400/50 px-4 py-2 text-sm font-semibold text-emerald-200">{t('Test the ring')}</button>
       </div>
       {rang && <p className="text-xs text-slate-300">{t("This is the ring for a call while the app is open. Heard nothing? Turn up the phone's media volume.")}</p>}
       {tested && <p className="text-xs text-slate-300">{t("Test sent. If nothing showed or sounded, check the phone's own settings: sound, lock screen and Do Not Disturb.")}</p>}

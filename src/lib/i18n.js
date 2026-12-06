@@ -908,6 +908,7 @@ const KM = {
   'iPhone: tap Share → Add to Home Screen, open the app from that icon, then turn on here.': 'iPhone៖ ចុច Share → Add to Home Screen បើកកម្មវិធីពីរូបតំណាងនោះ រួចបើកនៅទីនេះ។',
   'Send a test': 'សាកល្បងផ្ញើ',
   'Test the ring': 'សាកល្បងសំឡេងរោទ៍',
+  'Version {v} · tap to load the newest': 'កំណែ {v} · ចុចដើម្បីយកកំណែថ្មីបំផុត',
   "This is the ring for a call while the app is open. Heard nothing? Turn up the phone's media volume.": 'នេះជាសំឡេងរោទ៍ពេលមានការហៅ ខណៈកម្មវិធីកំពុងបើក។ មិនឮអ្វីទេ? សូមបង្កើនកម្រិតសំឡេងមេឌៀរបស់ទូរស័ព្ទ។',
   "Test sent. If nothing showed or sounded, check the phone's own settings: sound, lock screen and Do Not Disturb.": 'បានផ្ញើសាកល្បង។ បើមិនឃើញ ឬមិនឮអ្វីទេ សូមពិនិត្យការកំណត់របស់ទូរស័ព្ទ៖ សំឡេង អេក្រង់ចាក់សោ និង Do Not Disturb។',
   'Could not show a test: {msg}': 'មិនអាចបង្ហាញការសាកល្បងបានទេ៖ {msg}',
