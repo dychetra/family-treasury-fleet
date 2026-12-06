@@ -23,6 +23,7 @@ import { auth, db, HOUSEHOLD_ID } from './firebase.js';
 import { RELAY_URL } from './receiptAI.js';
 import { notifyAssigned } from './push.js';
 import { startRing, stopRing, wakeAudio, playRingback } from './chime.js';
+import { missedAfter } from './missed.js';
 import { logProblem } from './sync.js';
 
 const RING_MS = 60000;      // unanswered after this → missed (time to unlock the phone and open the app)
@@ -340,3 +341,21 @@ export const swapViews = () => set({ swapped: !state.swapped });
 
 // "m:ss" for the call timer.
 export const callClock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+// ---------- calls I missed ----------
+// Calls to me that nobody answered in the last 3 days and that I have not cleared
+// yet, newest first (lib/missed.js decides). "Cleared" is remembered on this phone only.
+const MISSED_SEEN = 'family_1354_missed_seen'; // time (ms): missed calls up to here were cleared
+
+export function useMissedCalls(me) {
+  const [all, setAll] = useState([]);
+  const [seenAt, setSeenAt] = useState(() => Number(localStorage.getItem(MISSED_SEEN)) || 0);
+  useEffect(() => {
+    if (!me?.id) return undefined;
+    // every call made to me (a family makes few); missed.js picks the unanswered recent ones
+    const q = query(callsCol(), where('toId', '==', me.id));
+    return onSnapshot(q, (snap) => setAll(snap.docs.map((d) => ({ id: d.id, ...d.data() }))), () => {});
+  }, [me?.id]);
+  const clear = () => { const now = Date.now(); localStorage.setItem(MISSED_SEEN, String(now)); setSeenAt(now); };
+  return { missed: missedAfter(all, seenAt, Date.now()), clear };
+}
