@@ -16,7 +16,7 @@
     "test:balances": "node --test tests/balances.test.mjs",
     "test:dupes": "node --test tests/dupes.test.mjs tests/favorites.test.mjs",
     "test:statement": "node --test tests/statement.test.mjs tests/budgetAlerts.test.mjs tests/scanAccuracy.test.mjs",
-    "test:relay": "node --test tests/receiptCheck.test.mjs relay/test.mjs relay/digest.test.mjs relay/notify.test.mjs relay/maturity.test.mjs tests/push.test.mjs tests/goals.test.mjs tests/investments.test.mjs tests/devices.test.mjs tests/phone.test.mjs tests/update.test.mjs",
+    "test:relay": "node --test tests/receiptCheck.test.mjs relay/test.mjs relay/digest.test.mjs relay/notify.test.mjs relay/maturity.test.mjs tests/push.test.mjs tests/goals.test.mjs tests/investments.test.mjs tests/devices.test.mjs tests/phone.test.mjs tests/update.test.mjs tests/ring.test.mjs",
     "test:e2e": "node scripts/e2e.mjs"
   },
   "dependencies": {

@@ -22,7 +22,7 @@ import { doc, collection, setDoc, updateDoc, getDoc, addDoc, onSnapshot, query, 
 import { auth, db, HOUSEHOLD_ID } from './firebase.js';
 import { RELAY_URL } from './receiptAI.js';
 import { notifyAssigned } from './push.js';
-import { playRing, wakeAudio, playRingback, ringSession } from './chime.js';
+import { startRing, stopRing, wakeAudio, playRingback } from './chime.js';
 import { logProblem } from './sync.js';
 
 const RING_MS = 60000;      // unanswered after this → missed (time to unlock the phone and open the app)
@@ -217,10 +217,10 @@ export function watchIncoming(me) {
   }, () => {});
 }
 
-// The ring: a loud "ring-ring" every 2.5 seconds while a call is waiting.
+// The ring: a loud "ring-ring" every 2.5 seconds while a call is waiting (lib/chime.js startRing).
 function ringing(on) {
-  if (on && !ringLoop) { ringSession(true); playRing(); ringLoop = setInterval(playRing, 2500); ringNotice(true); }
-  if (!on && ringLoop) { clearInterval(ringLoop); ringLoop = null; ringSession(false); ringNotice(false); }
+  if (on && !ringLoop) { ringLoop = true; startRing(); ringNotice(true); }
+  if (!on && ringLoop) { ringLoop = null; stopRing(); ringNotice(false); }
 }
 // The phone's own notification sound for an incoming call (works even when
 // the app's own sound is still locked). Removed when answered or declined.
