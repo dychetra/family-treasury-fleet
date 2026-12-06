@@ -17,16 +17,18 @@
 // Needs VITE_FIREBASE_VAPID_KEY (the public "web push" key from the Firebase
 // console — public by design) and the relay (VITE_RECEIPT_RELAY_URL).
 // =====================================================================
-import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, getDocs, collection, setDoc, serverTimestamp } from 'firebase/firestore';
 import { app, auth, db, HOUSEHOLD_ID } from './firebase.js';
 import { getLang } from './i18n.js';
 import { RELAY_URL } from './receiptAI.js';
-import { mergeDevice, removeDevice } from './pushDevices.js';
+import { mergeDevice, removeDevice, deviceKind } from './pushDevices.js';
 export { MAX_DEVICES } from './pushDevices.js';
 
 const VAPID_KEY = import.meta.env?.VITE_FIREBASE_VAPID_KEY || '';
 const SAVED = 'family_1354_push_token'; // this phone's address, to skip needless saves
 const SAVED_UID = 'family_1354_push_uid'; // whose list it was saved in
+const SAVED_V = 'family_1354_push_v';     // the app version saved with it
+export const APP_VERSION = import.meta.env?.VITE_BUILD_STAMP || ''; // when this version was built (empty while developing)
 const OFF = 'family_1354_push_off';       // the person switched notifications OFF on this phone: do not switch back on by itself
 // Told to the screen whenever this phone's notification state changes (ui/NotifyCard.jsx listens).
 export const PUSH_EVENT = 'ftf-push';
@@ -57,10 +59,12 @@ async function currentToken() {
 
 async function saveToken(uid, token) {
   const snap = await getDoc(devicesRef(uid));
-  const devices = mergeDevice(snap.exists() ? snap.data().devices : [], token, getLang(), Date.now());
+  const kind = deviceKind(navigator.userAgent, navigator.maxTouchPoints);
+  const devices = mergeDevice(snap.exists() ? snap.data().devices : [], token, getLang(), Date.now(), APP_VERSION, kind);
   await setDoc(devicesRef(uid), { devices, updatedAt: serverTimestamp() });
   localStorage.setItem(SAVED, token);
   localStorage.setItem(SAVED_UID, uid);
+  localStorage.setItem(SAVED_V, APP_VERSION);
   changed();
 }
 
@@ -81,8 +85,10 @@ export async function refreshPush(uid) {
   const allowed = s === 'ready' && globalThis.Notification?.permission === 'granted' && !localStorage.getItem(OFF);
   if (s !== 'on' && !allowed) return;
   const token = await currentToken();
-  // save again if Google changed the address, or another profile is signed in on this phone now
-  if (token && (token !== localStorage.getItem(SAVED) || localStorage.getItem(SAVED_UID) !== uid)) await saveToken(uid, token);
+  // save again if Google changed the address, another profile is signed in on this phone now,
+  // or the app was updated (so the Admin's list shows the version this phone really runs)
+  if (token && (token !== localStorage.getItem(SAVED) || localStorage.getItem(SAVED_UID) !== uid
+    || (localStorage.getItem(SAVED_V) || '') !== APP_VERSION)) await saveToken(uid, token);
 }
 
 // The "Turn off" button: this phone stops receiving them.
@@ -133,4 +139,13 @@ export async function notifyAssigned(itemId, kind = 'shopping', extra = {}) {
   } catch (e) {
     return { status: 'failed', error: String(e?.message || e).slice(0, 120) };
   }
+}
+
+// For the Admin (Users & Roles): every person's phones that have notifications on,
+// as { uid: [{ kind, v, at }] }. The phone addresses themselves are left out.
+export async function listPhones() {
+  const snap = await getDocs(collection(db, 'households', HOUSEHOLD_ID, 'pushDevices'));
+  const out = {};
+  snap.forEach((d) => { out[d.id] = (d.data().devices || []).filter((x) => x && x.token).map((x) => ({ kind: x.kind || '', v: x.v || '', at: Number(x.at) || 0 })); });
+  return out;
 }

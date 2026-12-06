@@ -160,7 +160,7 @@ export function ChangeHistory({ data }) {
 // History & Search: income vs spending for 12 months, and a search across
 // every entry this person may see (a driver: only their own).
 // =====================================================================
-export function HistoryTab({ data, isDriver, visible, month, formatMoney, canEditTx, startEdit }) {
+export function HistoryTab({ data, isDriver, visible, scopeSwitch = null, month, formatMoney, canEditTx, startEdit }) {
   const usd = (x) => entryUSD(x, data.fxRate);
   // Same counting as the cards: transfers are not income / spending for the
   // household; for a driver, a float received is money in.
@@ -207,6 +207,8 @@ export function HistoryTab({ data, isDriver, visible, month, formatMoney, canEdi
 
   return (
     <div className="space-y-5">
+      {/* Admin / Co-Admin: my own entries, or everyone's (opens on Mine) */}
+      {scopeSwitch && <div className="flex justify-end">{scopeSwitch}</div>}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
         <h2 className="font-semibold text-base flex items-center gap-2"><BarChart3 className="w-4 h-4 text-emerald-400" />
           {t(isDriver ? 'Money in and spending — 12 months to {month}' : 'Income and spending — 12 months to {month}', { month: fmtMonth(month) })}</h2>

@@ -111,7 +111,7 @@ function ScanResult({ r, onClose, onKeep }) {
 // Three entry types: Income, Expense, and Transfer (a float given to a
 // family member, which moves money but is not income or spending).
 // =====================================================================
-export function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMoney, visible, inMonth, editTx, setEditTx, canEditTx, isLocked, quick }) {
+export function SpendingTab({ data, currentUser, isDriver, canManage, month, formatMoney, visible, listed = visible, scopeSwitch = null, everyone = false, inMonth, editTx, setEditTx, canEditTx, isLocked, quick }) {
   const types = isDriver ? ['expense', 'transfer'] : ['income', 'expense', 'transfer'];
   const [type, setType] = useState('expense');
   const [note, setNote] = useState('');
@@ -305,7 +305,8 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
   };
 
   // Chosen month only, newest first.
-  const rows = visible.filter(inMonth).sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
+  // (listed = what this person chose to see: their own entries, or everyone's)
+  const rows = listed.filter(inMonth).sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
   const label = { income: t('+ Income'), expense: t('− Expense'), transfer: isDriver ? t('Float received') : t('Transfer / Float') };
   const colour = { income: 'bg-emerald-500 text-slate-950', expense: 'bg-rose-500 text-white', transfer: 'bg-sky-500 text-slate-950' };
 
@@ -389,7 +390,8 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
 
       <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-          <h2 className="font-semibold text-base">{t(isDriver ? 'My entries — {month}' : 'Household ledger — {month}', { month: fmtMonth(month) })}</h2>
+          <h2 className="font-semibold text-base">{t(isDriver || !everyone ? 'My entries — {month}' : 'Household ledger — {month}', { month: fmtMonth(month) })}</h2>
+          {scopeSwitch}
           {/* drivers get their own statement; Admin / Co-Admin get everyone's */}
           <StatementButton data={data} month={month} people={canManage ? data.users : [currentUser]} transactions={visible} />
         </div>

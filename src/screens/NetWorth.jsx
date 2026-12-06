@@ -2,8 +2,9 @@
 // NetWorth.jsx — Net Worth tab (Admin): have / owe / net, snapshots, loans.
 // (Moved out of App.jsx unchanged; see App.jsx for how the screens fit.)
 // =====================================================================
-import React from 'react';
-import { Landmark, Scale } from 'lucide-react';
+import React, { useState } from 'react';
+import { Landmark, Scale, Eye, EyeOff } from 'lucide-react';
+import { MASK } from '../lib/privacy.js';
 import { actions } from '../lib/sync.js';
 import { todayLocal, fmtDate, fmtMonth } from '../lib/data.js';
 import { t } from '../lib/i18n.js';
@@ -19,7 +20,10 @@ import { Card } from '../ui/shared.jsx';
 // =====================================================================
 export const NW_LABELS = { Accounts: 'Cash & bank', Investments: 'Investments', Property: 'Property', Vehicles: 'Vehicles', Loans: 'Loans' };
 
-export function NetWorthTab({ data, month, formatMoney }) {
+export function NetWorthTab({ data, month, formatMoney: realMoney }) {
+  // Privacy: every figure on this screen opens hidden (••••) each time; one tap shows them.
+  const [shown, setShown] = useState(false);
+  const formatMoney = shown ? realMoney : () => MASK;
   const today = todayLocal();
   const asOf = monthEnd(month) < today ? monthEnd(month) : today;
   const nw = computeNetWorth(data, asOf);
@@ -31,6 +35,11 @@ export function NetWorthTab({ data, month, formatMoney }) {
 
   return (
     <div className="space-y-5">
+      <button type="button" onClick={() => setShown(!shown)} aria-pressed={shown}
+        className="w-full flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 py-2.5 text-sm font-semibold">
+        {shown ? <EyeOff className="w-4 h-4 text-amber-400" /> : <Eye className="w-4 h-4 text-emerald-400" />}
+        {shown ? t('Hide the amounts') : t('Amounts are hidden — tap to show')}
+      </button>
       <section className="grid grid-cols-3 gap-3">
         <Card label={t('What we have')} value={formatMoney(nw.assets)} tone="text-emerald-400" sub={t('on {date}', { date: fmtDate(asOf) })} />
         <Card label={t('What we owe')} value={formatMoney(nw.liabilities)} tone="text-rose-400" sub={t('{n} loans', { n: (data.loans || []).length })} />

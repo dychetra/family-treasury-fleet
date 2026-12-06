@@ -68,6 +68,18 @@ const SettingsTab = pick(() => import('./screens/Settings.jsx'), 'SettingsTab');
 const UsersTab = pick(() => import('./screens/Users.jsx'), 'UsersTab');
 const VaultTab = pick(() => import('./screens/Vault.jsx'), 'VaultTab');
 import { Card, Centered, Notice, OpenAlert, Panel, TodayBadge, TAB_LABELS, signOut } from './ui/shared.jsx';
+// "Mine / Everyone" for the Ledger and History lists (Admin, Co-Admin).
+function ScopeSwitch({ scope, setScope }) {
+  return (
+    <div className="inline-flex rounded-full border border-slate-700 bg-slate-950 p-0.5 text-xs" role="group" aria-label={t('Whose entries')}>
+      {[['me', 'Mine'], ['all', 'Everyone']].map(([id, label]) => (
+        <button key={id} type="button" aria-pressed={scope === id} onClick={() => setScope(id)}
+          className={'px-3 py-1 rounded-full font-semibold ' + (scope === id ? 'bg-emerald-500 text-slate-950' : 'text-slate-300')}>{t(label)}</button>
+      ))}
+    </div>
+  );
+}
+
 const FAMILY_VIEW = false; // Home: family balance switch (off for privacy)
 import { BalanceCard, BudgetAlertStrip, ToBuyStrip, GoalsStrip, PeopleBalances, ServiceGrid, RecentList, BottomBar, MoreScreen, Avatar } from './screens/Home.jsx';
 
@@ -210,6 +222,15 @@ function Main(props) {
     () => (isDriver ? data.transactions.filter((t) => t.memberId === currentUser.id) : data.transactions),
     [data.transactions, isDriver, currentUser.id]
   );
+  // Privacy (Admin / Co-Admin): the Ledger and History open on "Mine" — entries in my name or
+  // typed by me — and show the whole family's only after a tap on "Everyone". Not remembered:
+  // every time the app opens it is back on "Mine". Totals such as budgets still count everyone.
+  const [scope, setScope] = useState('me'); // 'me' | 'all'
+  const listed = useMemo(
+    () => (isDriver || scope === 'all' ? visible : visible.filter((t) => t.memberId === currentUser.id || t.enteredById === currentUser.id)),
+    [visible, isDriver, scope, currentUser.id]
+  );
+  const scopeSwitch = canManage ? <ScopeSwitch scope={scope} setScope={setScope} /> : null;
   // The entry being corrected (opened from the ledger or from search).
   const [editTx, setEditTx] = useState(null);
   // Managers may edit any entry; anyone may edit what they typed in their
@@ -410,12 +431,12 @@ function Main(props) {
 
       <main className="max-w-6xl mx-auto px-4 mt-4">
         <Suspense fallback={<p className="text-xs text-slate-500 py-6 text-center">{t('Loading…')}</p>}>
-        {tab === 'spending' && <SpendingTab {...props} quick={quick} visible={visible} inMonth={inMonth} editTx={editTx} setEditTx={setEditTx} canEditTx={canEditTx} isLocked={isLocked} />}
+        {tab === 'spending' && <SpendingTab {...props} quick={quick} visible={visible} listed={listed} scopeSwitch={scopeSwitch} everyone={scope === 'all'} inMonth={inMonth} editTx={editTx} setEditTx={setEditTx} canEditTx={canEditTx} isLocked={isLocked} />}
         {tab === 'spending' && canManage && <BudgetPanel {...props} visible={visible} inMonth={inMonth} />}
         {tab === 'spending' && canManage && <AccountsPanel data={data} month={month} currentUser={currentUser} isLocked={isLocked} />}
         {tab === 'spending' && canManage && <MonthClosePanel data={data} month={month} currentUser={currentUser} isAdmin={isAdmin} />}
         {tab === 'spending' && canManage && <RecurringPanel data={data} currentUser={currentUser} />}
-        {tab === 'history' && <HistoryTab data={data} isDriver={isDriver} visible={visible} month={month} formatMoney={formatMoney} canEditTx={canEditTx} startEdit={startEdit} />}
+        {tab === 'history' && <HistoryTab data={data} isDriver={isDriver} visible={listed} scopeSwitch={scopeSwitch} month={month} formatMoney={formatMoney} canEditTx={canEditTx} startEdit={startEdit} />}
         {tab === 'history' && <FloatStatement data={data} currentUser={currentUser} isDriver={isDriver} month={month} formatMoney={formatMoney} isLocked={isLocked} />}
         {tab === 'history' && canManage && <ScanAccuracy data={data} month={month} />}
         {tab === 'history' && canManage && <ChangeHistory data={data} />}
