@@ -2,7 +2,7 @@
 // Run: node --test tests/push.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeDevice, removeDevice, MAX_DEVICES } from '../src/lib/pushDevices.js';
+import { mergeDevice, removeDevice, deviceKind, MAX_DEVICES } from '../src/lib/pushDevices.js';
 
 test('a new phone goes first; the same phone is not listed twice', () => {
   let list = mergeDevice([], 'a', 'km', 1);
@@ -23,6 +23,21 @@ test('at most 5 phones, the oldest dropped', () => {
 test('language is km or en only; bad entries are dropped', () => {
   const list = mergeDevice([null, { lang: 'km' }, { token: 'x', lang: 'km', at: 1 }], 'y', 'fr', 2);
   assert.deepEqual(list, [{ token: 'y', lang: 'km', at: 2 }, { token: 'x', lang: 'km', at: 1 }]);
+});
+
+test('a phone is saved with its app version and kind, for the Admin list', () => {
+  const list = mergeDevice([{ token: 'x', lang: 'km', at: 1 }], 'y', 'en', 2, '06-Dec-2026 12:44', 'iPhone');
+  assert.deepEqual(list[0], { token: 'y', lang: 'en', at: 2, v: '06-Dec-2026 12:44', kind: 'iPhone' });
+  assert.deepEqual(list[1], { token: 'x', lang: 'km', at: 1 }); // older entries are left as they were
+});
+
+test('device kind: iPhone, iPad (also when it calls itself a Mac), Android, computer', () => {
+  assert.equal(deviceKind('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 5), 'iPhone');
+  assert.equal(deviceKind('Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X)', 5), 'iPad');
+  assert.equal(deviceKind('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5), 'iPad');
+  assert.equal(deviceKind('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 0), 'Computer');
+  assert.equal(deviceKind('Mozilla/5.0 (Linux; Android 14; Pixel 8)', 5), 'Android');
+  assert.equal(deviceKind('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 0), 'Computer');
 });
 
 test('turning a phone off removes only that phone', () => {

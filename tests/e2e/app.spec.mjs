@@ -158,6 +158,28 @@ test('Co-Admin: no family balance on Home, no Users & Roles', async ({ page }) =
   await expect(page.locator('section').getByRole('button', { name: 'Users & Roles', exact: true })).toHaveCount(0);
   await expect(page.locator('section').getByRole('button', { name: 'Savings goals', exact: true })).toHaveCount(1);
   await expect(page.locator('section').getByRole('button', { name: 'Investments', exact: true })).toHaveCount(1); // Co-Admin sees investments
+  // the Ledger opens on "Mine": the Admin's groceries appear only after a tap on "Everyone"
+  await nav(page, 'Ledger');
+  await expect(page.getByRole('heading', { name: /^My entries — / })).toBeVisible();
+  await expect(page.getByText('E2E owner groceries')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Everyone', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /^Household ledger — / })).toBeVisible();
+  await expect(page.getByText('E2E owner groceries').first()).toBeVisible();
+});
+
+test('Admin: Net Worth opens with amounts hidden; Users & Roles shows the phone status of each person', async ({ page }) => {
+  await signIn(page, 'owner');
+  await page.locator('section').getByRole('button', { name: 'Net Worth', exact: true }).click();
+  const eye = page.getByRole('button', { name: 'Amounts are hidden — tap to show' });
+  await expect(eye).toBeVisible();
+  await expect(page.locator('main').getByText(/\$-?[\d,]+\.\d\d/)).toHaveCount(0); // not one dollar figure on the screen
+  await eye.click();
+  await expect(page.getByRole('button', { name: 'Hide the amounts' })).toBeVisible();
+  await expect(page.locator('main').getByText(/\$-?[\d,]+\.\d\d/).first()).toBeVisible();
+  // Users & Roles: nobody in the test family has notifications on, and the screen says so
+  await nav(page, 'Home');
+  await page.locator('section').getByRole('button', { name: 'Users & Roles', exact: true }).click();
+  await expect(page.getByText(/^📵 No phone with notifications on/).first()).toBeVisible();
 });
 
 test('Fingerprint lock: locks, wrong finger stays locked, right finger opens', async ({ page }) => {

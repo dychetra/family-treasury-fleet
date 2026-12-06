@@ -9,6 +9,30 @@ import { validPhone } from '../lib/phone.js';
 import { ROLE_TABS, tabsFor } from '../lib/data.js';
 import { t, roleName } from '../lib/i18n.js';
 import { TAB_LABELS, input } from '../ui/shared.jsx';
+import { listPhones, APP_VERSION } from '../lib/push.js';
+import { fmtDate } from '../lib/data.js';
+
+// One line per person: which of their phones have notifications on, and the
+// app version each one runs. Amber = an older version than this phone's
+// (that phone should be opened once so it updates), or no phone at all.
+function PhoneStatus({ phones }) {
+  if (!phones) return null; // still loading, or could not be read
+  if (phones.length === 0) return <p className="text-xs text-amber-300 mt-1">📵 {t('No phone with notifications on — calls and requests will not alert this person.')}</p>;
+  return (
+    <div className="mt-1 space-y-0.5">
+      {phones.map((p, i) => {
+        const day = p.at ? fmtDate(new Date(p.at).toLocaleDateString('en-CA')) : '';
+        const old = !p.v || (APP_VERSION && p.v !== APP_VERSION);
+        return (
+          <p key={i} className={'text-xs ' + (old ? 'text-amber-300' : 'text-emerald-300')}>
+            🔔 {t(p.kind || 'Phone')} · {p.v ? t('version {v}', { v: p.v }) : t('older version (not recorded)')}
+            {old && p.v ? ' · ' + t('not the newest') : ''}{day ? ' · ' + t('saved {date}', { date: day }) : ''}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
 
 // Each person's own opening cash (USD): what they held before their first
 // entry. Starts their personal balance on the Home card. Saved when the
@@ -40,6 +64,9 @@ export function UsersTab({ data, currentUser }) {
   const [choice, setChoice] = useState({}); // per request: { role, plate }
   const pick = (id, patch) => setChoice((c) => ({ ...c, [id]: { role: 'Driver', plate: '', ...c[id], ...patch } }));
   const isOwner = (u) => u.id === data.ownerUid;
+  // everyone's phones with notifications on (read once when this screen opens)
+  const [phones, setPhones] = useState(null);
+  useEffect(() => { let on = true; listPhones().then((p) => on && setPhones(p)).catch(() => {}); return () => { on = false; }; }, []);
 
   const changeRole = (u, role) => {
     if (isOwner(u) && role !== 'Admin') return alert(t('The household owner always stays Admin.'));
@@ -83,6 +110,7 @@ export function UsersTab({ data, currentUser }) {
       </div>
       <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
         <h2 className="font-semibold text-base flex items-center gap-2 mb-2"><KeyRound className="w-4 h-4 text-emerald-400" /> {t('People & permissions')}</h2>
+        {APP_VERSION && <p className="text-[11px] text-slate-400">{t('Newest version: {v}. A phone shown in amber should be opened once, so it updates.', { v: APP_VERSION })}</p>}
         {data.users.map((u) => (
           <div key={u.id} className="bg-slate-950 border border-slate-800 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
@@ -92,6 +120,7 @@ export function UsersTab({ data, currentUser }) {
               </p>
               <p className="text-xs text-slate-400 mt-0.5 break-all">{u.email}</p>
               <p className="text-xs text-slate-500">{t('Can open: {tabs}', { tabs: tabsFor(u).map((id) => t(TAB_LABELS[id])).join(', ') })}</p>
+              <PhoneStatus phones={phones && (phones[u.id] || [])} />
               <OpeningCash u={u} value={(data.openingByMember || {})[u.id]} />
             </div>
             <div className="flex items-center gap-2">
