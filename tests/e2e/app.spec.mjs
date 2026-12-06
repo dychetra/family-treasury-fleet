@@ -351,6 +351,7 @@ test('To buy for myself: shown at the top as "for me", and no notification is se
 test('Investments: a fixed deposit shows interest, tax and what comes back at maturity', async ({ page }) => {
   await signIn(page, 'owner');
   await page.locator('section').getByRole('button', { name: 'Investments', exact: true }).click();
+  await page.getByRole('button', { name: 'Amounts are hidden — tap to show' }).click(); // investments open hidden
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   const form = page.locator('form').filter({ has: page.getByText('Tax on interest %') });
   await form.getByLabel(/^Name/).fill('E2E term deposit');
@@ -389,6 +390,7 @@ test('Investments: a matured auto-renew deposit records its interest income and 
   const yearAgo = (Number(t0.slice(0, 4)) - 1) + t0.slice(4);
   await signIn(page, 'owner');
   await page.locator('section').getByRole('button', { name: 'Investments', exact: true }).click();
+  await page.getByRole('button', { name: 'Amounts are hidden — tap to show' }).click(); // investments open hidden
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   const form = page.locator('form').filter({ has: page.getByText('Tax on interest %') });
   await form.getByLabel(/^Name/).fill('E2E renewing deposit');
@@ -493,6 +495,36 @@ test("Calls: when the other phone has no notifications, the caller is told it ca
   // on the Kid's screen in the next test and cover it
   await expect.poll(async () => ((await get('households/main/calls?pageSize=100')).documents || [])
     .filter((d) => d.fields.status?.stringValue === 'ringing').length, { timeout: 15000 }).toBe(0);
+});
+
+test('Missed call: the person called sees it on Home and can clear it', async ({ page }) => {
+  // the test before: the Admin called the Kid and gave up while it was ringing
+  await signIn(page, 'drv');
+  const card = page.getByRole('alert').filter({ hasText: 'Missed calls (1)' });
+  await expect(card).toBeVisible();
+  await expect(card.getByText(/^Test Owner/)).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Call back' })).toBeVisible();
+  await card.getByRole('button', { name: 'Clear' }).click();
+  await expect(card).toHaveCount(0);
+});
+
+test('Privacy: family totals under the Ledger, and Investments, open hidden', async ({ page }) => {
+  await signIn(page, 'owner');
+  await expect(page.getByText('Open Investments to see the amounts')).toBeVisible(); // Home: holdings count only
+  await nav(page, 'Ledger');
+  const totals = page.getByRole('button', { name: /^Family totals are hidden/ });
+  await expect(totals).toBeVisible();
+  await expect(page.locator('#budget-panel')).toHaveCount(0);
+  await totals.click();
+  await expect(page.locator('#budget-panel')).toBeVisible();
+  // leaving the screen hides them again
+  await nav(page, 'Home');
+  await nav(page, 'Ledger');
+  await expect(page.locator('#budget-panel')).toHaveCount(0);
+  // the budget alert on Home opens the Ledger with the totals shown
+  await nav(page, 'Home');
+  await page.getByText(/% of budget/).first().click();
+  await expect(page.locator('#budget-panel')).toBeVisible();
 });
 
 test('Notifications: one simple switch, the same on More, To buy and Call family', async ({ page }) => {

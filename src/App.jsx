@@ -36,7 +36,8 @@ unlockAudio();
 import { useUpdateReady, updateNow } from './lib/update.js';
 import { CallLayer } from './ui/CallLayer.jsx';
 import { CallFamily } from './screens/CallFamily.jsx';
-import { PhoneCall } from 'lucide-react';
+import { PhoneCall, Eye, EyeOff } from 'lucide-react';
+import { MissedCalls } from './ui/MissedCalls.jsx';
 import { investmentTotals, maturityFigures, interestIncome, readyToRecord, nextTerm, daysToMaturity, remindNow, interestRecorded } from './lib/investments.js';
 import { AccountsPanel, BudgetPanel, MonthClosePanel, RecurringPanel, SpendingTab } from './screens/Spending.jsx';
 // Tabs that are opened less often are loaded only when first opened, so
@@ -77,6 +78,17 @@ function ScopeSwitch({ scope, setScope }) {
           className={'px-3 py-1 rounded-full font-semibold ' + (scope === id ? 'bg-emerald-500 text-slate-950' : 'text-slate-300')}>{t(label)}</button>
       ))}
     </div>
+  );
+}
+
+// The one rule for sensitive screens: amounts open hidden, one tap shows them.
+function PeekButton({ shown, onClick, hiddenText = 'Amounts are hidden — tap to show' }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={shown}
+      className="w-full flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 py-2.5 text-sm font-semibold mb-4">
+      {shown ? <EyeOff className="w-4 h-4 text-amber-400" /> : <Eye className="w-4 h-4 text-emerald-400" />}
+      {shown ? t('Hide the amounts') : t(hiddenText)}
+    </button>
   );
 }
 
@@ -231,6 +243,13 @@ function Main(props) {
     [visible, isDriver, scope, currentUser.id]
   );
   const scopeSwitch = canManage ? <ScopeSwitch scope={scope} setScope={setScope} /> : null;
+  // Privacy: Investments, Savings goals and the family totals under the Ledger (budgets, accounts,
+  // month close, recurring) open hidden. "peekTab" = the screen whose amounts were asked for;
+  // leaving that screen hides them again.
+  const [peekTab, setPeekTab] = useState('');
+  const peek = peekTab === tab;
+  const peekMoney = peek ? formatMoney : () => MASK;
+  const togglePeek = () => setPeekTab(peek ? '' : tab);
   // The entry being corrected (opened from the ledger or from search).
   const [editTx, setEditTx] = useState(null);
   // Managers may edit any entry; anyone may edit what they typed in their
@@ -298,6 +317,7 @@ function Main(props) {
   // (the panel appears a moment after the screen opens, so try a few times)
   const openBudgets = () => {
     setTab('spending');
+    setPeekTab('spending'); // the budget panel is among the hidden family totals: show them
     let tries = 0;
     const scroll = () => {
       const el = document.getElementById('budget-panel');
@@ -412,12 +432,13 @@ function Main(props) {
         <div className="max-w-3xl mx-auto px-4 pt-4 space-y-4">
           <BalanceCard {...{ figures, isDriver, month, setMonth, displayCurrency, setDisplayCurrency, formatMoney, types, view, setView }} canSwitch={FAMILY_VIEW && canManage} onQuick={doQuick} />
           {people && <PeopleBalances {...people} formatMoney={formatMoney} />}
+          <MissedCalls currentUser={currentUser} users={data.users} />
           <ToBuyStrip list={data.shopping} meId={currentUser.id} onOpen={() => setTab('shopping')} />
           {canManage && <BudgetAlertStrip alerts={alerts} formatMoney={formatMoney} onOpen={openBudgets} />}
-          {canManage && <GoalsStrip goals={data.goals} formatMoney={formatMoney} today={todayLocal()} onOpen={() => setTab('goals')} GoalBar={GoalBar} />}
+          {canManage && <GoalsStrip goals={data.goals} formatMoney={() => MASK} today={todayLocal()} onOpen={() => setTab('goals')} GoalBar={GoalBar} />}
           <ServiceGrid nav={nav} go={setTab} />
           {canManage ? (
-            <Card label={t('Investments')} value={formatMoney(totalPortfolio)} sub={t('{n} holdings', { n: data.investments.length })} />
+            <Card label={t('Investments')} value={t('{n} holdings', { n: data.investments.length })} sub={t('Open Investments to see the amounts')} />
           ) : isDriver ? (
             <Card label={t('Assigned vehicle')} value={currentUser.vehiclePlate || '—'} sub={myCar ? myCar.model : t('Not in Fleet list')} />
           ) : (
@@ -432,10 +453,11 @@ function Main(props) {
       <main className="max-w-6xl mx-auto px-4 mt-4">
         <Suspense fallback={<p className="text-xs text-slate-500 py-6 text-center">{t('Loading…')}</p>}>
         {tab === 'spending' && <SpendingTab {...props} quick={quick} visible={visible} listed={listed} scopeSwitch={scopeSwitch} everyone={scope === 'all'} inMonth={inMonth} editTx={editTx} setEditTx={setEditTx} canEditTx={canEditTx} isLocked={isLocked} />}
-        {tab === 'spending' && canManage && <BudgetPanel {...props} visible={visible} inMonth={inMonth} />}
-        {tab === 'spending' && canManage && <AccountsPanel data={data} month={month} currentUser={currentUser} isLocked={isLocked} />}
-        {tab === 'spending' && canManage && <MonthClosePanel data={data} month={month} currentUser={currentUser} isAdmin={isAdmin} />}
-        {tab === 'spending' && canManage && <RecurringPanel data={data} currentUser={currentUser} />}
+        {tab === 'spending' && canManage && <div className="mt-5"><PeekButton shown={peek} onClick={togglePeek} hiddenText="Family totals are hidden (budgets, accounts, month close) — tap to show" /></div>}
+        {tab === 'spending' && canManage && peek && <BudgetPanel {...props} visible={visible} inMonth={inMonth} />}
+        {tab === 'spending' && canManage && peek && <AccountsPanel data={data} month={month} currentUser={currentUser} isLocked={isLocked} />}
+        {tab === 'spending' && canManage && peek && <MonthClosePanel data={data} month={month} currentUser={currentUser} isAdmin={isAdmin} />}
+        {tab === 'spending' && canManage && peek && <RecurringPanel data={data} currentUser={currentUser} />}
         {tab === 'history' && <HistoryTab data={data} isDriver={isDriver} visible={listed} scopeSwitch={scopeSwitch} month={month} formatMoney={formatMoney} canEditTx={canEditTx} startEdit={startEdit} />}
         {tab === 'history' && <FloatStatement data={data} currentUser={currentUser} isDriver={isDriver} month={month} formatMoney={formatMoney} isLocked={isLocked} />}
         {tab === 'history' && canManage && <ScanAccuracy data={data} month={month} />}
@@ -486,13 +508,14 @@ function Main(props) {
           />
         )}
 
+        {tab === 'investments' && canManage && <PeekButton shown={peek} onClick={togglePeek} />}
         {tab === 'investments' && canManage && (
           <RecordList
-            title="Investments & Reserves" icon={TrendingUp} formatMoney={formatMoney} canEdit
+            title="Investments & Reserves" icon={TrendingUp} formatMoney={peekMoney} canEdit
             rows={[...data.investments].sort((a, b) => String(a.maturity || '9999').localeCompare(String(b.maturity || '9999')))}
             onSave={(r) => actions.saveRecord('investments', r)} onDelete={(r) => actions.deleteRecord('investments', r.id)}
-            summary={<InvestmentSummary list={data.investments} formatMoney={formatMoney} />}
-            extra={(r) => <InvestmentFigures inv={r} formatMoney={formatMoney} currentUser={currentUser} fxRate={data.fxRate} />}
+            summary={<InvestmentSummary list={data.investments} formatMoney={peekMoney} />}
+            extra={(r) => <InvestmentFigures inv={r} formatMoney={peekMoney} currentUser={currentUser} fxRate={data.fxRate} />}
             fields={[
               { key: 'name', label: 'Name', required: true },
               { key: 'category', label: 'Type', type: 'select', options: ['Fixed Deposit', 'Bond', 'Savings', 'CSX Equity', 'Other'] },
@@ -539,7 +562,8 @@ function Main(props) {
           </div>
         )}
 
-        {tab === 'goals' && canManage && <GoalsTab data={data} currentUser={currentUser} formatMoney={formatMoney} />}
+        {tab === 'goals' && canManage && <PeekButton shown={peek} onClick={togglePeek} />}
+        {tab === 'goals' && canManage && <GoalsTab data={data} currentUser={currentUser} formatMoney={peekMoney} />}
         {tab === 'guide' && <GuideTab />}
         {tab === 'calls' && <CallFamily data={data} currentUser={currentUser} />}
         {tab === 'shopping' && <ShoppingTab data={data} currentUser={currentUser} canManage={canManage} onLogSpending={(note) => doQuick('expense', note)} />}

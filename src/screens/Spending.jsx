@@ -392,8 +392,8 @@ export function SpendingTab({ data, currentUser, isDriver, canManage, month, for
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
           <h2 className="font-semibold text-base">{t(isDriver || !everyone ? 'My entries — {month}' : 'Household ledger — {month}', { month: fmtMonth(month) })}</h2>
           {scopeSwitch}
-          {/* drivers get their own statement; Admin / Co-Admin get everyone's */}
-          <StatementButton data={data} month={month} people={canManage ? data.users : [currentUser]} transactions={visible} />
+          {/* the statement covers what is listed: my own entries, or (Admin / Co-Admin on "Everyone") the family's */}
+          <StatementButton data={data} month={month} people={canManage && everyone ? data.users : [currentUser]} transactions={listed} />
         </div>
         {isLocked(month + '-01') && (
           <p className="text-xs text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2 flex items-center gap-2">
