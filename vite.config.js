@@ -3,7 +3,13 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { fileURLToPath } from 'node:url';
 
+// When this version was built, in Phnom Penh time, e.g. "06-Dec-2026 14:20".
+// Shown at the bottom of More, so anyone can see which version a phone runs.
+const stamp = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Phnom_Penh', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+  .format(new Date()).replace(/ (\w{3}) (\d{4}),? /, '-$1-$2 ');
+
 export default defineConfig({
+  define: { 'import.meta.env.VITE_BUILD_STAMP': JSON.stringify(stamp) },
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {

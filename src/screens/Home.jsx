@@ -15,6 +15,7 @@ import { validPhone } from '../lib/phone.js';
 import { Eye, EyeOff, ArrowDownCircle, ArrowUpCircle, ArrowRightLeft, ScanLine, Home as HomeIcon, Wallet, CalendarDays, Plus, Menu, ChevronRight, LogOut, Lock, Languages, AlertTriangle, BookOpen } from 'lucide-react';
 import { t, setLang, getLang, roleName } from '../lib/i18n.js';
 import { NotifyCard } from '../ui/NotifyCard.jsx';
+import { updateNow } from '../lib/update.js';
 import { fmtDate, fmtMonth, entryUSD } from '../lib/data.js';
 import { useHidden, setHidden, MASK, useLockMinutes, setLockMinutes, LOCK_CHOICES } from '../lib/privacy.js';
 import { InstallButton, signOut } from '../ui/shared.jsx';
@@ -333,6 +334,10 @@ export function MoreScreen({ nav, go, currentUser }) {
           <LogOut className="w-4 h-4" /><span className="flex-1">{t('Sign out')}</span>
         </button>
       </div>
+      {/* which version this phone is running; a tap fetches the newest one */}
+      <button type="button" onClick={updateNow} className="w-full text-center text-[11px] text-slate-500 underline pb-2">
+        {t('Version {v} · tap to load the newest', { v: import.meta.env.VITE_BUILD_STAMP || 'dev' })}
+      </button>
     </div>
   );
 }

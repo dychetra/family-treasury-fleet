@@ -24,18 +24,26 @@ export function isNewer(runningSrc, liveHtml) {
 // The main script this page is running (none while developing).
 const runningScript = () => document.querySelector('script[type="module"][src*="/assets/index-"]')?.getAttribute('src') || '';
 
+const AUTO = 'family_1354_auto_updated';
+
 export function useUpdateReady() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     const mine = runningScript();
     if (!mine) return; // development: nothing to compare
     let stop = false;
+    let first = true; // the check made as the app opens
     const check = async () => {
       if (stop || document.visibilityState === 'hidden') return;
       try {
         const res = await fetch('/?v=' + Date.now(), { cache: 'no-store' });
-        if (res.ok && isNewer(mine, await res.text())) setReady(true);
+        const newer = res.ok && isNewer(mine, await res.text());
+        // Just opened, nothing typed yet: load the new version straight away, no tap needed.
+        // Once per visit only (the note in sessionStorage), so it can never reload in a circle.
+        if (newer && first && !sessionStorage.getItem(AUTO)) { sessionStorage.setItem(AUTO, '1'); updateNow(); return; }
+        if (newer) setReady(true);
       } catch { /* no signal: try later */ }
+      first = false;
     };
     check();
     const timer = setInterval(check, 10 * 60 * 1000);

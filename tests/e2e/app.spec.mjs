@@ -470,6 +470,10 @@ test("Calls: when the other phone has no notifications, the caller is told it ca
   await expect(call.getByRole('note')).toContainText("Test Driver's phone can't ring", { timeout: 10000 });
   await page.getByRole('button', { name: 'End call' }).click();
   await expect(call.getByRole('note')).toHaveCount(0);
+  // wait until the server copy says the call is over: a call left "ringing" would show
+  // on the Kid's screen in the next test and cover it
+  await expect.poll(async () => ((await get('households/main/calls?pageSize=100')).documents || [])
+    .filter((d) => d.fields.status?.stringValue === 'ringing').length, { timeout: 15000 }).toBe(0);
 });
 
 test('Notifications: one simple switch, the same on More, To buy and Call family', async ({ page }) => {
@@ -483,6 +487,10 @@ test('Notifications: one simple switch, the same on More, To buy and Call family
   await expect(card()).toHaveAttribute('aria-checked', 'false');
   await expect(page.getByText(/^Blocked by the phone\./)).toBeVisible();
   await expect(page.getByText('Send a test')).toHaveCount(0); // only when notifications are on
+  // the ring can be tried even while notifications are blocked
+  await page.getByRole('button', { name: 'Test the ring' }).click();
+  await expect(page.getByRole('button', { name: /^Version .* tap to load the newest$/ })).toBeVisible(); // which version this phone runs
+  await expect(page.getByText(/^This is the ring for a call while the app is open\./)).toBeVisible();
   await nav(page, 'Home');
   await page.locator('section').getByRole('button', { name: 'To buy', exact: true }).click();
   await expect(card()).toBeVisible();

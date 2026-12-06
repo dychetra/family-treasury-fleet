@@ -84,7 +84,9 @@ export default function App() {
   return (
     <>
       {updateReady && (
-        <div className="fixed top-0 inset-x-0 z-[70] bg-emerald-500 text-slate-950 px-4 py-2.5 flex items-center gap-3 text-sm shadow-lg" role="alert">
+        <div className="fixed top-0 inset-x-0 z-[70] bg-emerald-500 text-slate-950 px-4 pb-2.5 flex items-center gap-3 text-sm shadow-lg" role="alert"
+          // an installed iPhone / iPad app draws under the clock and battery: keep the bar below them
+          style={{ paddingTop: 'calc(env(safe-area-inset-top) + 0.625rem)' }}>
           <span className="flex-1 font-medium">{t('New version ready')}</span>
           <button type="button" onClick={updateNow} className="shrink-0 bg-slate-950 text-emerald-300 font-semibold rounded-lg px-3 py-1.5 text-xs">{t('Update')}</button>
         </div>
