@@ -167,7 +167,7 @@ test('monthly interest: twelve equal payments, the last takes the cents and fall
   assert.deepEqual(all[0], { date: '2026-07-15', amount: 548.33, last: false });
   assert.deepEqual(all[11], { date: '2027-06-15', amount: 548.37, last: true });
   assert.equal(Math.round(all.reduce((s, i) => s + i.amount, 0) * 100) / 100, 6580); // adds up to the term's interest exactly
-  assert.deepEqual(instalments({ ...BOND, interestPaid: 'At maturity' }), []);
+  assert.deepEqual(instalments({ ...BOND, interestPaid: 'On maturity date' }), []);
   assert.equal(dueAtMaturity(BOND), 100548.37);                                     // principal + the last month's interest
 });
 

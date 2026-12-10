@@ -96,7 +96,7 @@ export const readyToRecord = (inv, today) => !!interestStatus(inv, today)?.dueNo
 // ---------- interest receivable, and interest paid every month ----------
 // Interest starts as RECEIVABLE: money the bank owes but has not paid yet.
 // It becomes income only when it is recorded as received (a ledger entry).
-//   - "At maturity" (most deposits): one payment, on the maturity date.
+//   - "On maturity date" (most deposits): one payment, on the maturity date.
 //   - "Monthly" (for example a bond, or a monthly-interest deposit): the
 //     term's interest after tax is split into equal payments, one a month
 //     on the start date's day, the last one on the maturity date (it

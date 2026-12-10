@@ -996,6 +996,7 @@ const KM = {
   'next {amount} on {date}': 'បន្ទាប់ {amount} នៅថ្ងៃ {date}',
   'Record interest received {amount}': 'កត់ត្រាការប្រាក់បានទទួល {amount}',
   'Record {amount} interest received for {name} on {date}?': 'កត់ត្រាការប្រាក់បានទទួល {amount} សម្រាប់ {name} នៅថ្ងៃ {date}?',
+  'On maturity date': 'នៅថ្ងៃកាលកំណត់',
   'Interest paid': 'ការបង់ការប្រាក់',
   'At maturity': 'នៅថ្ងៃកាលកំណត់',
   'Monthly': 'ប្រចាំខែ',
