@@ -374,6 +374,13 @@ test('Investments: a fixed deposit shows interest, tax and what comes back at ma
   await expect(pie.getByRole('img', { name: 'Principal by bank' })).toBeVisible();
   await expect(pie.getByRole('button', { name: /Bank not chosen/ })).toContainText('100%');
   await expect(pie.getByRole('button', { name: /Bank not chosen/ })).toContainText('$594.55'); // its net interest income
+  // the columns are named, and the last one is principal + interest income
+  await expect(pie.locator('[data-pie-head]')).toHaveText(/Principal\s*Interest income\s*Total/);
+  await expect(pie.getByRole('button', { name: /Bank not chosen/ })).toContainText('$12,094.55');
+  // maturity ageing: the one deposit is counted once, and the table adds up to it
+  const ageing = page.locator('[data-ageing]');
+  await expect(ageing).toContainText('Maturity ageing');
+  await expect(ageing.locator('li', { hasText: /^Total/ })).toContainText('$12,094.55');
   await expect(page.getByText(/\$12,094\.55 at maturity · paid out/)).toBeVisible();
   await expect(page.getByText(/due at maturity \$12,094\.55/)).toBeVisible();
 });

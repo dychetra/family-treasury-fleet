@@ -138,3 +138,38 @@ export function principalByBank(list, max = 8) {
   const income = round2(rows.reduce((s, r) => s + r.income, 0));
   return { total, income, rows: rows.map((r) => ({ ...r, share: total ? r.usd / total : 0 })) };
 }
+
+// ---------- maturity ageing ----------
+
+// Holdings grouped by how many days are left to maturity, counted from today:
+// how much comes back soon and how much is tied up for longer. Each line
+// gives the number of holdings, their principal and their net interest
+// income to maturity. "Matured" (date already passed) and "No maturity
+// date" appear only when something falls in them; the five time bands
+// always appear, so an empty band shows as nil instead of going missing.
+export const AGEING_BANDS = [
+  { key: 'matured', label: 'Matured', upTo: -1 },
+  { key: 'd30', label: '0–30 days', upTo: 30 },
+  { key: 'd90', label: '31–90 days', upTo: 90 },
+  { key: 'd180', label: '91–180 days', upTo: 180 },
+  { key: 'd365', label: '181–365 days', upTo: 365 },
+  { key: 'over', label: 'Over 1 year', upTo: Infinity },
+  { key: 'none', label: 'No maturity date', upTo: null }
+];
+export function maturityAgeing(list, today) {
+  const rows = AGEING_BANDS.map((b) => ({ key: b.key, label: b.label, count: 0, usd: 0, income: 0 }));
+  for (const inv of list || []) {
+    const p = Number(inv?.principalUSD) || 0;
+    if (!(p > 0)) continue;
+    const d = daysToMaturity(inv, today);
+    const at = d === null ? rows.length - 1 : AGEING_BANDS.findIndex((b) => b.upTo !== null && d <= b.upTo);
+    const f = maturityFigures(inv);
+    const r = rows[at];
+    r.count++;
+    r.usd = round2(r.usd + p);
+    r.income = round2(r.income + (f ? f.interest - f.tax : 0));
+  }
+  const shown = rows.filter((r) => r.count > 0 || (r.key !== 'matured' && r.key !== 'none'));
+  const sum = (k) => round2(rows.reduce((t, r) => t + r[k], 0));
+  return { rows: shown, count: rows.reduce((t, r) => t + r.count, 0), total: sum('usd'), income: sum('income') };
+}

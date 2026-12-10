@@ -62,6 +62,14 @@ export function BankPie({ list, formatMoney }) {
           <text x={C} y={C + 9} textAnchor="middle" className="fill-slate-100" style={{ fontSize: 9, fontWeight: 700 }}>{formatMoney(total)}</text>
         </svg>
         <ul className="flex-1 min-w-[12rem] space-y-1">
+          <li className="hidden sm:flex items-center gap-2 px-2 pb-1 border-b border-slate-800 text-[11px] font-semibold text-slate-400" data-pie-head>
+            <span className="flex-1">{t('Bank / issuer')}</span>
+            <span className="flex gap-3 text-right">
+              <span className="w-24">{t('Principal')}</span>
+              <span className="w-24">{t('Interest income')}</span>
+              <span className="w-24">{t('Total')}</span>
+            </span>
+          </li>
           {slices.map((s) => (
             <li key={s.bank}>
               <button type="button" onClick={() => pick(s.bank)} aria-pressed={picked === s.bank}
@@ -73,6 +81,7 @@ export function BankPie({ list, formatMoney }) {
                 <span className="flex flex-col sm:flex-row items-end sm:items-center sm:gap-3 tabular-nums text-right">
                   <span className="text-slate-400 sm:w-24">{formatMoney(s.usd)}</span>
                   <span className="text-emerald-300 sm:w-24">{formatMoney(s.income)}</span>
+                  <span className="text-slate-100 sm:w-24">{formatMoney(s.usd + s.income)}</span>
                 </span>
               </button>
             </li>
@@ -82,9 +91,10 @@ export function BankPie({ list, formatMoney }) {
             <span className="flex flex-col sm:flex-row items-end sm:items-center sm:gap-3 tabular-nums text-right">
               <span className="text-slate-200 sm:w-24">{formatMoney(total)}</span>
               <span className="text-emerald-300 sm:w-24">{formatMoney(income)}</span>
+              <span className="text-slate-100 sm:w-24">{formatMoney(total + income)}</span>
             </span>
           </li>
-          <li className="px-2 text-[11px] text-slate-500">{t('Grey = principal · green = net interest income to maturity')}</li>
+          <li className="px-2 text-[11px] text-slate-500">{t('Grey = principal · green = net interest income to maturity · white = total of the two')}</li>
         </ul>
       </div>
     </figure>
