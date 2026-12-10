@@ -381,6 +381,20 @@ test('Investments: a fixed deposit shows interest, tax and what comes back at ma
   const ageing = page.locator('[data-ageing]');
   await expect(ageing).toContainText('Maturity ageing');
   await expect(ageing.locator('li', { hasText: /^Total/ })).toContainText('$12,094.55');
+  // a photo of the certificate: added, listed by name, opened, then removed
+  const files = page.locator('[data-inv-files]');
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await files.locator('input[type=file]').setInputFiles({ name: 'certificate.png', mimeType: 'image/png', buffer: PNG });
+  await expect(files.getByRole('button', { name: 'certificate.png' })).toBeVisible();
+  await files.getByRole('button', { name: 'certificate.png' }).click();
+  await expect(page.getByRole('img', { name: 'certificate.png' })).toHaveAttribute('src', /^data:image\/jpeg;base64,/);
+  await page.getByTitle('Close').click();
+  // a spreadsheet is refused, with the reason on the screen
+  await files.locator('input[type=file]').setInputFiles({ name: 'list.xls', mimeType: 'application/vnd.ms-excel', buffer: Buffer.from('x') });
+  await expect(files.getByRole('alert')).toHaveText('Only photos and PDF files can be added.');
+  page.once('dialog', (dlg) => dlg.accept());
+  await files.getByTitle('Remove').click();
+  await expect(files.getByRole('button', { name: 'certificate.png' })).toHaveCount(0);
   await expect(page.getByText(/\$12,094\.55 at maturity · paid out/)).toBeVisible();
   await expect(page.getByText(/due at maturity \$12,094\.55/)).toBeVisible();
 });

@@ -596,3 +596,38 @@ test('calls: only the two people on a call see it; each writes only their own si
   await assertSucceeds(addDoc(collection(k, H, 'calls/c1/fromCandidates'), { c: 'x' }));
   await assertFails(getDocs(collection(o, H, 'calls/c1/fromCandidates')));                  // outsiders cannot read them
 });
+
+// =====================================================================
+// Files / photos kept with an investment (certificates): Admin and
+// Co-Admin only; a JPEG photo or a PDF; under 1 MB; never changed.
+// =====================================================================
+test('investment files: managers add, open and remove; drivers and strangers cannot; only JPEG or PDF', async () => {
+  const o = owner(), k = coadmin(), d = driver();
+  const JPG = 'data:image/jpeg;base64,' + 'D'.repeat(500);
+  const PDF = 'data:application/pdf;base64,' + 'E'.repeat(500);
+  const file = (data, byId) => ({ invId: 'i1', name: 'certificate', data, byId, at: 1 });
+  // the Co-Admin adds a photo together with its name on the investment, in one batch (as the app does)
+  const b = writeBatch(k);
+  b.set(doc(k, H, 'investmentFiles/f1'), file(JPG, 'kam'));
+  b.update(doc(k, H, 'investments/i1'), { files: [{ id: 'f1', name: 'certificate', kind: 'photo', at: 1 }] });
+  await assertSucceeds(b.commit());
+  await assertSucceeds(setDoc(doc(o, H, 'investmentFiles/f2'), file(PDF, 'owner')));   // the Admin adds a PDF
+  await assertSucceeds(getDoc(doc(o, H, 'investmentFiles/f1')));                        // each manager opens the other's file
+  await assertSucceeds(getDoc(doc(k, H, 'investmentFiles/f2')));
+  // a driver or a stranger: nothing
+  await assertFails(getDoc(doc(d, H, 'investmentFiles/f1')));
+  await assertFails(getDocs(collection(d, H, 'investmentFiles')));
+  await assertFails(setDoc(doc(d, H, 'investmentFiles/f3'), file(JPG, 'drv')));
+  await assertFails(deleteDoc(doc(d, H, 'investmentFiles/f1')));
+  await assertFails(getDoc(doc(stranger(), H, 'investmentFiles/f1')));
+  // refused content
+  await assertFails(setDoc(doc(k, H, 'investmentFiles/f4'), file(JPG, 'owner')));                            // not in someone else's name
+  await assertFails(setDoc(doc(k, H, 'investmentFiles/f5'), file('data:text/html;base64,AAAA' + 'A'.repeat(40), 'kam'))); // not a photo or PDF
+  await assertFails(setDoc(doc(k, H, 'investmentFiles/f6'), file('data:image/jpeg;base64,' + 'F'.repeat(1000000), 'kam'))); // too large
+  await assertFails(setDoc(doc(k, H, 'investmentFiles/f7'), { ...file(JPG, 'kam'), extra: 1 }));              // no other fields
+  await assertFails(setDoc(doc(k, H, 'investmentFiles/f8'), { ...file(JPG, 'kam'), name: '' }));              // a name is needed
+  await assertFails(updateDoc(doc(k, H, 'investmentFiles/f1'), { name: 'changed' }));                         // never changed
+  // removed by either manager
+  await assertSucceeds(deleteDoc(doc(o, H, 'investmentFiles/f1')));
+  await assertSucceeds(deleteDoc(doc(k, H, 'investmentFiles/f2')));
+});
