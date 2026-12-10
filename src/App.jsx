@@ -92,6 +92,24 @@ function PeekButton({ shown, onClick, hiddenText = 'Amounts are hidden — tap t
   );
 }
 
+// Where the family's deposits and bonds are held: the drop-down list on the Investments form.
+// Short everyday name first, registered name in brackets. The first line (empty) = not chosen yet.
+// An investment saved earlier with another name keeps it (RecordList adds it to the list).
+const ISSUERS = [
+  { value: '', label: '— choose —' },
+  'ABA Bank (Advanced Bank of Asia Limited)',
+  'ACLEDA Bank Plc.',
+  'AMK Microfinance Institution Plc.',
+  'Chief (Cambodia) Commercial Bank Plc.',
+  'Hattha Bank Plc.',
+  'J Trust Royal Bank Plc.',
+  'KB PRASAC Bank Plc.',
+  'LOLC (Cambodia) Plc.',
+  'Wing Bank (Cambodia) Plc.',
+  'Botum Sakor Energy Co., Ltd. (bond)',
+  'Other (write the name in Notes)'
+];
+
 const FAMILY_VIEW = false; // Home: family balance switch (off for privacy)
 import { BalanceCard, BudgetAlertStrip, ToBuyStrip, GoalsStrip, PeopleBalances, ServiceGrid, RecentList, BottomBar, MoreScreen, Avatar } from './screens/Home.jsx';
 
@@ -518,9 +536,9 @@ function Main(props) {
             summary={<InvestmentSummary list={data.investments} formatMoney={peekMoney} />}
             extra={(r) => <InvestmentFigures inv={r} formatMoney={peekMoney} currentUser={currentUser} fxRate={data.fxRate} />}
             fields={[
-              { key: 'name', label: 'Name', required: true },
+              { key: 'name', label: 'Certificate Number', required: true },
               { key: 'category', label: 'Type', type: 'select', options: ['Fixed Deposit', 'Bond', 'Savings', 'CSX Equity', 'Other'] },
-              { key: 'institution', label: 'Bank / issuer' },
+              { key: 'institution', label: 'Bank / issuer', type: 'select', options: ISSUERS },
               { key: 'principalUSD', label: 'Principal (USD)', type: 'usd' },
               { key: 'ratePct', label: 'Rate % p.a.', type: 'number' },
               { key: 'taxPct', label: 'Tax on interest %', type: 'number' },
