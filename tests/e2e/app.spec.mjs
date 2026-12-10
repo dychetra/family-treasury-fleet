@@ -362,9 +362,13 @@ test('Investments: a fixed deposit shows interest, tax and what comes back at ma
   await form.getByLabel('Maturity date').fill('2027-01-14');
   await form.getByLabel('At maturity').selectOption('Close');
   await form.getByLabel('Account (last digits)').fill('778');
+  // worked out while typing, before anything is saved
+  await expect(form.getByRole('status', { name: 'Net interest income' })).toContainText('$594.55');
   await form.getByRole('button', { name: 'Save' }).click();
   // the bank's own figures: $632.50 interest, $37.95 tax, $12,094.55 back
-  await expect(page.getByText(/Interest \$632\.50 − tax \$37\.95 = income \$594\.55/)).toBeVisible();
+  await expect(page.getByText(/^Net interest income \$594\.55$/)).toBeVisible();
+  await expect(page.getByText(/^\(interest \$632\.50 − tax \$37\.95\)$/)).toBeVisible();
+  await expect(page.getByText(/^Net interest income to maturity \$594\.55$/)).toBeVisible();
   await expect(page.getByText(/\$12,094\.55 at maturity · paid out/)).toBeVisible();
   await expect(page.getByText(/due at maturity \$12,094\.55/)).toBeVisible();
 });
