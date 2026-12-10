@@ -3,7 +3,7 @@
 // Run: node --test tests/investments.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { termYears, maturityFigures, investmentTotals, principalByBank, NO_BANK, OTHER_BANKS } from '../src/lib/investments.js';
+import { termYears, maturityFigures, investmentTotals, principalByBank, NO_BANK, OTHER_BANKS, maturityAgeing } from '../src/lib/investments.js';
 
 // The four term deposits, 5.5% p.a., 6% tax on interest, 12 months.
 const TD = [
@@ -117,4 +117,29 @@ test('pie chart: net interest income per bank = interest less tax, and ties to t
   const tot = investmentTotals(list);
   assert.equal(income, 850);
   assert.equal(income, Math.round((tot.interest - tot.tax) * 100) / 100);
+});
+
+test('maturity ageing: each holding falls in one band by days left, and the bands add up', () => {
+  const inv = (maturity, usd, extra) => ({ principalUSD: usd, maturity, ...extra });
+  const list = [
+    inv('2026-12-09', 100),                     // yesterday: matured
+    inv('2026-12-10', 200),                     // today: 0 days
+    inv('2027-01-09', 300),                     // 30 days
+    inv('2027-01-10', 400),                     // 31 days
+    inv('2027-06-08', 500),                     // 180 days
+    inv('2027-12-10', 600, { ratePct: 6, taxPct: 6, start: '2026-12-10' }), // 365 days, one year of interest
+    inv('2027-12-11', 700),                     // 366 days
+    inv('', 800),                               // no date
+    inv('2027-01-01', 0)                        // nothing held: left out
+  ];
+  const a = maturityAgeing(list, '2026-12-10');
+  assert.deepEqual(a.rows.map((r) => [r.key, r.count, r.usd, r.income]), [
+    ['matured', 1, 100, 0], ['d30', 2, 500, 0], ['d90', 1, 400, 0], ['d180', 1, 500, 0],
+    ['d365', 1, 600, 33.84], ['over', 1, 700, 0], ['none', 1, 800, 0]
+  ]);
+  assert.deepEqual([a.count, a.total, a.income], [8, 3600, 33.84]);
+  // empty time bands stay on the list as nil; "Matured" and "No maturity date" only when used
+  const one = maturityAgeing([inv('2027-01-01', 1000)], '2026-12-10');
+  assert.deepEqual(one.rows.map((r) => [r.key, r.count]), [['d30', 1], ['d90', 0], ['d180', 0], ['d365', 0], ['over', 0]]);
+  assert.deepEqual(maturityAgeing([], '2026-12-10').count, 0);
 });

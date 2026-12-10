@@ -39,6 +39,7 @@ import { CallFamily } from './screens/CallFamily.jsx';
 import { PhoneCall, Eye, EyeOff } from 'lucide-react';
 import { MissedCalls } from './ui/MissedCalls.jsx';
 import { BankPie } from './ui/BankPie.jsx';
+import { MaturityAgeing } from './ui/MaturityAgeing.jsx';
 import { round2, investmentTotals, maturityFigures, interestIncome, readyToRecord, nextTerm, daysToMaturity, remindNow, interestRecorded } from './lib/investments.js';
 import { AccountsPanel, BudgetPanel, MonthClosePanel, RecurringPanel, SpendingTab } from './screens/Spending.jsx';
 // Tabs that are opened less often are loaded only when first opened, so
@@ -669,6 +670,7 @@ function InvestmentSummary({ list, formatMoney }) {
         </>
       )}
       <BankPie list={list} formatMoney={formatMoney} />
+      <MaturityAgeing list={list} today={todayLocal()} formatMoney={formatMoney} />
     </div>
   );
 }
