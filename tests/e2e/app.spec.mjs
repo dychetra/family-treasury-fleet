@@ -76,6 +76,11 @@ test('Admin: month switcher reaches next month and next year (the round-13 bug)'
     await page.getByTitle('Next month').click();
     await expect(page.locator('header label')).toHaveText(monthLabel(addMonths(now, i)));
   }
+  // the big buttons right above the days do the same
+  await page.locator('button[aria-label="Next month"]').click();
+  await expect(page.locator('header label')).toHaveText(monthLabel(addMonths(now, 3)));
+  await page.locator('button[aria-label="Previous month"]').click();
+  await expect(page.locator('header label')).toHaveText(monthLabel(addMonths(now, 2)));
 });
 
 test('Admin asks the Driver to buy something; it appears on the Driver\'s screen', async ({ page, browser }) => {
