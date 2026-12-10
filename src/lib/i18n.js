@@ -987,6 +987,7 @@ const KM = {
   'Other banks': 'ធនាគារផ្សេងទៀត',
   'Net interest income {income}': 'ចំណូលការប្រាក់សុទ្ធ {income}',
   '(interest {gross} − tax {tax})': '(ការប្រាក់ {gross} − ពន្ធ {tax})',
+  'Grey = principal · green = net interest income to maturity': 'ពណ៌ប្រផេះ = ប្រាក់ដើម · ពណ៌បៃតង = ចំណូលការប្រាក់សុទ្ធដល់កាលកំណត់',
   'Net interest income to maturity {net}': 'ចំណូលការប្រាក់សុទ្ធដល់កាលកំណត់ {net}',
   'Interest {gross} − tax {tax} · due at maturity {due}': 'ការប្រាក់ {gross} − ពន្ធ {tax} · ទទួលបាននៅកាលកំណត់ {due}',
   'Fill in principal, rate, start date and maturity date to see it.': 'បំពេញប្រាក់ដើម អត្រា ថ្ងៃចាប់ផ្តើម និងថ្ងៃកាលកំណត់ ដើម្បីមើល។',

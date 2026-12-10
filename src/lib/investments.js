@@ -125,13 +125,16 @@ export function principalByBank(list, max = 8) {
     const p = Number(inv?.principalUSD) || 0;
     if (!(p > 0)) continue;
     const bank = String(inv.institution || '').trim() || NO_BANK;
-    sums.set(bank, round2((sums.get(bank) || 0) + p));
+    const f = maturityFigures(inv); // null when rate or dates are missing: no income counted
+    const was = sums.get(bank) || { usd: 0, income: 0 };
+    sums.set(bank, { usd: round2(was.usd + p), income: round2(was.income + (f ? f.interest - f.tax : 0)) });
   }
-  let rows = [...sums].map(([bank, usd]) => ({ bank, usd })).sort((a, b) => b.usd - a.usd || a.bank.localeCompare(b.bank));
+  let rows = [...sums].map(([bank, v]) => ({ bank, usd: v.usd, income: v.income })).sort((a, b) => b.usd - a.usd || a.bank.localeCompare(b.bank));
   if (rows.length > max) {
     const rest = rows.slice(max - 1);
-    rows = [...rows.slice(0, max - 1), { bank: OTHER_BANKS, usd: round2(rest.reduce((s, r) => s + r.usd, 0)), count: rest.length }];
+    rows = [...rows.slice(0, max - 1), { bank: OTHER_BANKS, usd: round2(rest.reduce((s, r) => s + r.usd, 0)), income: round2(rest.reduce((s, r) => s + r.income, 0)), count: rest.length }];
   }
   const total = round2(rows.reduce((s, r) => s + r.usd, 0));
-  return { total, rows: rows.map((r) => ({ ...r, share: total ? r.usd / total : 0 })) };
+  const income = round2(rows.reduce((s, r) => s + r.income, 0));
+  return { total, income, rows: rows.map((r) => ({ ...r, share: total ? r.usd / total : 0 })) };
 }
