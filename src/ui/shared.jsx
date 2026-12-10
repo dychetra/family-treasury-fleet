@@ -11,7 +11,7 @@ import { auth } from '../lib/firebase.js';
 import { todayLocal, thisMonth, fmtDate, daysUntil } from '../lib/data.js';
 import { t, setLang, getLang } from '../lib/i18n.js';
 import { holidayOn, isSila, lunarLabel, eventsBetween, addDays, birthdaysOn } from '../lib/calendar.js';
-import { maturityFigures, remindNow, readyToRecord } from '../lib/investments.js';
+import { maturityFigures, remindNow, readyToRecord, paysMonthly, daysToMaturity } from '../lib/investments.js';
 import { disablePush } from '../lib/push.js';
 import { useHidden, isHidden, setHidden, MASK, useLockMinutes, setLockMinutes, LOCK_CHOICES } from '../lib/privacy.js';
 
@@ -170,7 +170,7 @@ export function OpenAlert({ data, currentUser, onGo }) {
   // reminder days chosen for each, what comes back or that it renews; and
   // matured ones whose interest is not recorded yet.
   for (const iv of data.investments || []) {
-    if (readyToRecord(iv, today)) { items.push({ tone: 'text-emerald-300', go: 'investments', text: '💰 ' + t('{name} has matured — record its interest income.', { name: iv.name }) }); continue; }
+    if (readyToRecord(iv, today)) { items.push({ tone: 'text-emerald-300', go: 'investments', text: '💰 ' + (paysMonthly(iv) && daysToMaturity(iv, today) > 0 ? t('{name}: monthly interest is due — record it as received.', { name: iv.name }) : t('{name} has matured — record its interest income.', { name: iv.name })) }); continue; }
     if (!remindNow(iv, today)) continue;
     const f = maturityFigures(iv);
     const amount = isHidden() ? MASK : '$' + Number(f ? f.net : iv.principalUSD || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

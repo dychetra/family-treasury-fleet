@@ -3,7 +3,7 @@
 // Run: node --test tests/investments.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { termYears, maturityFigures, investmentTotals, principalByBank, NO_BANK, OTHER_BANKS, maturityAgeing } from '../src/lib/investments.js';
+import { termYears, maturityFigures, investmentTotals, principalByBank, NO_BANK, OTHER_BANKS, maturityAgeing, interestStatus, instalments, afterPayment, dueAtMaturity } from '../src/lib/investments.js';
 
 // The four term deposits, 5.5% p.a., 6% tax on interest, 12 months.
 const TD = [
@@ -29,7 +29,7 @@ test('each deposit matches the bank statement to the cent', () => {
 });
 
 test('totals of the four', () => {
-  assert.deepEqual(investmentTotals(TD), { principal: 35382.44, interest: 1946.03, tax: 116.76, due: 37211.71, counted: 4 });
+  assert.deepEqual(investmentTotals(TD), { principal: 35382.44, interest: 1946.03, tax: 116.76, due: 37211.71, counted: 4, received: 0, receivable: 1829.27 });
 });
 
 test('term: 12 months is exactly one year; 6 months half; odd dates by days', () => {
@@ -46,7 +46,7 @@ test('no tax set: tax is 0; missing figures: nothing worked out, principal still
   assert.equal(maturityFigures({ principalUSD: 1000, ratePct: 5 }), null);
   assert.equal(maturityFigures({ principalUSD: 1000, start: '2026-01-01', maturity: '2027-01-01' }), null);
   assert.deepEqual(investmentTotals([{ principalUSD: 2500, category: 'CSX Equity' }, TD[1]]),
-    { principal: 12500, interest: 550, tax: 33, due: 10517, counted: 1 });
+    { principal: 12500, interest: 550, tax: 33, due: 10517, counted: 1, received: 0, receivable: 517 });
 });
 
 import { remindDaysOf, daysToMaturity, remindNow, pushDue, interestIncome, readyToRecord, nextTerm } from '../src/lib/investments.js';
@@ -79,7 +79,7 @@ test('record interest once, at or after maturity', () => {
 });
 
 test('auto-renew: next term starts at maturity with principal + interest − tax', () => {
-  assert.deepEqual(nextTerm(TD[2]), { principalUSD: 7963.72, start: '2027-03-28', maturity: '2028-03-28', interestPostedFor: '' });
+  assert.deepEqual(nextTerm(TD[2]), { principalUSD: 7963.72, start: '2027-03-28', maturity: '2028-03-28', interestPostedFor: '', interestPaidTo: '' });
   assert.equal(nextTerm({ principalUSD: 100, ratePct: 5, start: '2026-08-31', maturity: '2027-02-28' }).maturity, '2027-08-28'); // day kept from maturity
 });
 
@@ -101,22 +101,22 @@ test('pie chart: more than 8 banks, the smallest are added together as "Other ba
   const { total, rows } = principalByBank(list);
   assert.equal(rows.length, 8);
   assert.equal(total, 5500);
-  assert.deepEqual(rows[7], { bank: OTHER_BANKS, usd: 600, income: 0, count: 3, share: 600 / 5500 });
-  assert.deepEqual(principalByBank([]), { total: 0, income: 0, rows: [] });
+  assert.deepEqual(rows[7], { bank: OTHER_BANKS, usd: 600, receivable: 0, count: 3, share: 600 / 5500 });
+  assert.deepEqual(principalByBank([]), { total: 0, receivable: 0, rows: [] });
 });
 
-test('pie chart: net interest income per bank = interest less tax, and ties to the screen total', () => {
+test('pie chart: interest receivable per bank = interest less tax not yet received, and ties to the screen total', () => {
   const list = [
     { institution: 'A', principalUSD: 10000, ratePct: 6, taxPct: 6, start: '2026-01-01', maturity: '2027-01-01' },
     { institution: 'A', principalUSD: 5000, ratePct: 4, taxPct: 0, start: '2026-01-01', maturity: '2027-01-01' },
     { institution: 'B', principalUSD: 2000, ratePct: 5, taxPct: 14, start: '2026-01-01', maturity: '2027-01-01' },
     { institution: 'B', principalUSD: 1000 } // no rate or dates: principal counted, no income
   ];
-  const { income, rows } = principalByBank(list);
-  assert.deepEqual(rows.map((r) => [r.bank, r.usd, r.income]), [['A', 15000, 764], ['B', 3000, 86]]);
+  const { receivable, rows } = principalByBank(list);
+  assert.deepEqual(rows.map((r) => [r.bank, r.usd, r.receivable]), [['A', 15000, 764], ['B', 3000, 86]]);
   const tot = investmentTotals(list);
-  assert.equal(income, 850);
-  assert.equal(income, Math.round((tot.interest - tot.tax) * 100) / 100);
+  assert.equal(receivable, 850);
+  assert.equal(receivable, tot.receivable);
 });
 
 test('maturity ageing: each holding falls in one band by days left, and the bands add up', () => {
@@ -133,13 +133,67 @@ test('maturity ageing: each holding falls in one band by days left, and the band
     inv('2027-01-01', 0)                        // nothing held: left out
   ];
   const a = maturityAgeing(list, '2026-12-10');
-  assert.deepEqual(a.rows.map((r) => [r.key, r.count, r.usd, r.income]), [
+  assert.deepEqual(a.rows.map((r) => [r.key, r.count, r.usd, r.receivable]), [
     ['matured', 1, 100, 0], ['d30', 2, 500, 0], ['d90', 1, 400, 0], ['d180', 1, 500, 0],
     ['d365', 1, 600, 33.84], ['over', 1, 700, 0], ['none', 1, 800, 0]
   ]);
-  assert.deepEqual([a.count, a.total, a.income], [8, 3600, 33.84]);
+  assert.deepEqual([a.count, a.total, a.receivable], [8, 3600, 33.84]);
   // empty time bands stay on the list as nil; "Matured" and "No maturity date" only when used
   const one = maturityAgeing([inv('2027-01-01', 1000)], '2026-12-10');
   assert.deepEqual(one.rows.map((r) => [r.key, r.count]), [['d30', 1], ['d90', 0], ['d180', 0], ['d365', 0], ['over', 0]]);
   assert.deepEqual(maturityAgeing([], '2026-12-10').count, 0);
+});
+
+// ---------- interest receivable, and interest paid monthly ----------
+// A bond of $100,000 at 7% for one year, 6% tax: $7,000 − $420 = $6,580 for the term.
+const BOND = { name: 'Bond', principalUSD: 100000, ratePct: 7, taxPct: 6, start: '2026-06-15', maturity: '2027-06-15', interestPaid: 'Monthly', atMaturity: 'Close' };
+
+test('interest starts as receivable; paid at maturity it is received in one payment', () => {
+  const td = { principalUSD: 10000, ratePct: 5.5, taxPct: 6, start: '2026-01-14', maturity: '2027-01-14', atMaturity: 'Close' };
+  let st = interestStatus(td, '2026-12-10');
+  assert.deepEqual([st.net, st.received, st.receivable, st.paid, st.count, st.dueNow], [517, 0, 517, 0, 1, false]);
+  assert.deepEqual(st.next, { date: '2027-01-14', amount: 517, last: true });
+  assert.equal(interestStatus(td, '2027-01-14').dueNow, true);                    // due on the maturity date
+  assert.deepEqual(afterPayment(td, st.next), { interestPostedFor: '2027-01-14' });
+  st = interestStatus({ ...td, interestPostedFor: '2027-01-14' }, '2027-01-20');   // recorded: nothing left receivable
+  assert.deepEqual([st.received, st.receivable, st.next, st.dueNow], [517, 0, null, false]);
+  assert.equal(dueAtMaturity(td), 10517);
+  assert.equal(interestStatus({ principalUSD: 1000 }, '2026-12-10'), null);        // no rate or dates
+});
+
+test('monthly interest: twelve equal payments, the last takes the cents and falls on maturity', () => {
+  const all = instalments(BOND);
+  assert.equal(all.length, 12);
+  assert.deepEqual(all[0], { date: '2026-07-15', amount: 548.33, last: false });
+  assert.deepEqual(all[11], { date: '2027-06-15', amount: 548.37, last: true });
+  assert.equal(Math.round(all.reduce((s, i) => s + i.amount, 0) * 100) / 100, 6580); // adds up to the term's interest exactly
+  assert.deepEqual(instalments({ ...BOND, interestPaid: 'At the end of the term' }), []);
+  assert.equal(dueAtMaturity(BOND), 100548.37);                                     // principal + the last month's interest
+});
+
+test('monthly interest: received up to a date; the rest stays receivable; the next one is due on its day', () => {
+  let st = interestStatus(BOND, '2026-07-14');
+  assert.deepEqual([st.received, st.receivable, st.paid, st.count, st.dueNow], [0, 6580, 0, 12, false]);
+  assert.equal(interestStatus(BOND, '2026-07-15').dueNow, true);
+  // six payments already received (typed in the form, or recorded month by month)
+  const six = { ...BOND, interestPaidTo: '2026-12-15' };
+  st = interestStatus(six, '2026-12-20');
+  assert.deepEqual([st.received, st.receivable, st.paid, st.dueNow], [3289.98, 3290.02, 6, false]);
+  assert.deepEqual(st.next, { date: '2027-01-15', amount: 548.33, last: false });
+  assert.deepEqual(afterPayment(six, st.next), { interestPaidTo: '2027-01-15' });  // recording moves the date on one month
+  // the last payment closes the term
+  const eleven = { ...BOND, interestPaidTo: '2027-05-15' };
+  st = interestStatus(eleven, '2027-06-15');
+  assert.deepEqual([st.receivable, st.next.amount, st.next.last, st.dueNow], [548.37, 548.37, true, true]);
+  assert.deepEqual(afterPayment(eleven, st.next), { interestPaidTo: '2027-06-15', interestPostedFor: '2027-06-15' });
+  st = interestStatus({ ...eleven, interestPaidTo: '2027-06-15', interestPostedFor: '2027-06-15' }, '2027-06-20');
+  assert.deepEqual([st.received, st.receivable, st.next], [6580, 0, null]);
+  // auto-renew after monthly interest: the same principal again (the interest was paid out), nothing received yet
+  assert.deepEqual(afterPayment({ ...eleven, atMaturity: 'Auto-renew' }, st.next || instalments(BOND)[11]),
+    { interestPaidTo: '', interestPostedFor: '', principalUSD: 100000, start: '2027-06-15', maturity: '2028-06-15' });
+  // totals and the pie follow: received and receivable add up to the term's interest
+  const tot = investmentTotals([six]);
+  assert.deepEqual([tot.received, tot.receivable, tot.due], [3289.98, 3290.02, 100548.37]);
+  assert.equal(principalByBank([six]).receivable, 3290.02);
+  assert.equal(maturityAgeing([six], '2026-12-20').receivable, 3290.02);
 });

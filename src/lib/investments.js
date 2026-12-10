@@ -40,14 +40,17 @@ export function maturityFigures(inv) {
 // Totals for the list: principal of all holdings, and interest / tax / amount
 // due over the ones that have the figures.
 export function investmentTotals(list) {
-  const out = { principal: 0, interest: 0, tax: 0, due: 0, counted: 0 };
+  const out = { principal: 0, interest: 0, tax: 0, due: 0, counted: 0, received: 0, receivable: 0 };
   for (const inv of list || []) {
     out.principal = round2(out.principal + (Number(inv.principalUSD) || 0));
     const f = maturityFigures(inv);
     if (!f) continue;
+    const st = interestStatus(inv);
     out.interest = round2(out.interest + f.interest);
     out.tax = round2(out.tax + f.tax);
-    out.due = round2(out.due + f.net);
+    out.due = round2(out.due + dueAtMaturity(inv));
+    out.received = round2(out.received + st.received);
+    out.receivable = round2(out.receivable + st.receivable);
     out.counted++;
   }
   return out;
@@ -86,11 +89,77 @@ export function interestIncome(inv) {
 // Has the interest of the current term been recorded in the ledger?
 export const interestRecorded = (inv) => !!inv?.maturity && inv.interestPostedFor === inv.maturity;
 
-// Matured and the interest not recorded yet → show "Record interest income".
-export const readyToRecord = (inv, today) => {
-  const n = daysToMaturity(inv, today);
-  return n !== null && n <= 0 && interestIncome(inv) > 0 && !interestRecorded(inv);
-};
+// Interest is due and not recorded yet → show "Record interest received".
+// At maturity for most holdings; every month for one that pays monthly.
+export const readyToRecord = (inv, today) => !!interestStatus(inv, today)?.dueNow;
+
+// ---------- interest receivable, and interest paid every month ----------
+// Interest starts as RECEIVABLE: money the bank owes but has not paid yet.
+// It becomes income only when it is recorded as received (a ledger entry).
+//   - "At the end of the term" (most deposits): one payment, on the maturity date.
+//   - "Monthly" (for example a bond, or a monthly-interest deposit): the
+//     term's interest after tax is split into equal payments, one a month
+//     on the start date's day, the last one on the maturity date (it
+//     takes the cents left over). The principal comes back on its own.
+// "Interest received up to" (interestPaidTo) is the date of the last
+// payment received: recording a payment moves it on one month. It can
+// also be typed in the form, for payments received before the app was used.
+export const paysMonthly = (inv) => inv?.interestPaid === 'Monthly';
+
+// The monthly payments of the term: [{ date, amount, last }]. Empty unless it pays monthly.
+export function instalments(inv) {
+  const net = interestIncome(inv);
+  if (!paysMonthly(inv) || !(net > 0)) return [];
+  const dates = [];
+  for (let k = 1; k <= 600; k++) {
+    const d = addMonthsIso(inv.start, k);
+    if (d >= inv.maturity) break;
+    dates.push(d);
+  }
+  dates.push(inv.maturity);
+  const each = round2(net / dates.length);
+  return dates.map((date, i) => {
+    const last = i === dates.length - 1;
+    return { date, amount: last ? round2(net - each * (dates.length - 1)) : each, last };
+  });
+}
+
+// Where one holding's interest stands (null if the figures are missing):
+//   net         interest for the whole term, after tax
+//   received    recorded as received so far      receivable  still to come
+//   paid/count  payments received / payments in the term
+//   next        the next payment { date, amount, last }, or null when all received
+//   dueNow      that payment's date has arrived (needs `today`)
+export function interestStatus(inv, today) {
+  const net = interestIncome(inv);
+  if (net === null) return null;
+  const all = paysMonthly(inv) ? instalments(inv) : [{ date: inv.maturity, amount: net, last: true }];
+  const upTo = interestRecorded(inv) ? inv.maturity : (paysMonthly(inv) ? String(inv.interestPaidTo || '') : '');
+  const paid = all.filter((i) => i.date <= upTo).length;
+  const received = round2(all.slice(0, paid).reduce((s, i) => s + i.amount, 0));
+  const next = all[paid] || null;
+  return { net, monthly: paysMonthly(inv), received, receivable: round2(net - received), paid, count: all.length, next,
+    dueNow: !!next && next.amount > 0 && !!today && next.date <= today };
+}
+
+// What to change on the holding once a payment is recorded: the "received up
+// to" date moves on; the last payment closes the term (and an auto-renewing
+// holding moves on to its next term).
+export function afterPayment(inv, pay) {
+  const patch = paysMonthly(inv) ? { interestPaidTo: pay.date } : {};
+  if (!pay.last) return patch;
+  return { ...patch, interestPostedFor: inv.maturity, ...(inv.atMaturity === 'Auto-renew' ? nextTerm(inv) || {} : {}) };
+}
+
+// What comes back on the maturity date: principal + interest − tax; for a
+// holding that pays monthly, the principal and the last month's interest.
+export function dueAtMaturity(inv) {
+  const f = maturityFigures(inv);
+  if (!f) return null;
+  if (!paysMonthly(inv)) return f.net;
+  const all = instalments(inv);
+  return round2(f.principal + (all.length ? all[all.length - 1].amount : 0));
+}
 
 // Add whole months to a date (the day kept, or the month's last day).
 function addMonthsIso(iso, months) {
@@ -101,7 +170,8 @@ function addMonthsIso(iso, months) {
 }
 
 // An auto-renewing deposit's next term: principal = what was due (principal +
-// interest − tax), starting on the old maturity date, for the same length.
+// interest − tax; just the principal when interest was paid out monthly),
+// starting on the old maturity date, for the same length.
 export function nextTerm(inv) {
   const f = maturityFigures(inv);
   const a = parse(inv?.start), b = parse(inv?.maturity);
@@ -109,7 +179,7 @@ export function nextTerm(inv) {
   const maturity = a.d === b.d
     ? addMonthsIso(inv.maturity, (b.y - a.y) * 12 + (b.m - a.m))
     : new Date(b.t + (b.t - a.t)).toISOString().slice(0, 10);
-  return { principalUSD: f.net, start: inv.maturity, maturity, interestPostedFor: '' };
+  return { principalUSD: paysMonthly(inv) ? f.principal : f.net, start: inv.maturity, maturity, interestPostedFor: '', interestPaidTo: '' };
 }
 
 // ---------- principal by bank / issuer (the pie chart) ----------
@@ -125,26 +195,26 @@ export function principalByBank(list, max = 8) {
     const p = Number(inv?.principalUSD) || 0;
     if (!(p > 0)) continue;
     const bank = String(inv.institution || '').trim() || NO_BANK;
-    const f = maturityFigures(inv); // null when rate or dates are missing: no income counted
-    const was = sums.get(bank) || { usd: 0, income: 0 };
-    sums.set(bank, { usd: round2(was.usd + p), income: round2(was.income + (f ? f.interest - f.tax : 0)) });
+    const st = interestStatus(inv); // null when rate or dates are missing: no interest counted
+    const was = sums.get(bank) || { usd: 0, receivable: 0 };
+    sums.set(bank, { usd: round2(was.usd + p), receivable: round2(was.receivable + (st ? st.receivable : 0)) });
   }
-  let rows = [...sums].map(([bank, v]) => ({ bank, usd: v.usd, income: v.income })).sort((a, b) => b.usd - a.usd || a.bank.localeCompare(b.bank));
+  let rows = [...sums].map(([bank, v]) => ({ bank, usd: v.usd, receivable: v.receivable })).sort((a, b) => b.usd - a.usd || a.bank.localeCompare(b.bank));
   if (rows.length > max) {
     const rest = rows.slice(max - 1);
-    rows = [...rows.slice(0, max - 1), { bank: OTHER_BANKS, usd: round2(rest.reduce((s, r) => s + r.usd, 0)), income: round2(rest.reduce((s, r) => s + r.income, 0)), count: rest.length }];
+    rows = [...rows.slice(0, max - 1), { bank: OTHER_BANKS, usd: round2(rest.reduce((s, r) => s + r.usd, 0)), receivable: round2(rest.reduce((s, r) => s + r.receivable, 0)), count: rest.length }];
   }
   const total = round2(rows.reduce((s, r) => s + r.usd, 0));
-  const income = round2(rows.reduce((s, r) => s + r.income, 0));
-  return { total, income, rows: rows.map((r) => ({ ...r, share: total ? r.usd / total : 0 })) };
+  const receivable = round2(rows.reduce((s, r) => s + r.receivable, 0));
+  return { total, receivable, rows: rows.map((r) => ({ ...r, share: total ? r.usd / total : 0 })) };
 }
 
 // ---------- maturity ageing ----------
 
 // Holdings grouped by how many days are left to maturity, counted from today:
 // how much comes back soon and how much is tied up for longer. Each line
-// gives the number of holdings, their principal and their net interest
-// income to maturity. "Matured" (date already passed) and "No maturity
+// gives the number of holdings, their principal and the interest still
+// receivable. "Matured" (date already passed) and "No maturity
 // date" appear only when something falls in them; the five time bands
 // always appear, so an empty band shows as nil instead of going missing.
 export const AGEING_BANDS = [
@@ -157,19 +227,19 @@ export const AGEING_BANDS = [
   { key: 'none', label: 'No maturity date', upTo: null }
 ];
 export function maturityAgeing(list, today) {
-  const rows = AGEING_BANDS.map((b) => ({ key: b.key, label: b.label, count: 0, usd: 0, income: 0 }));
+  const rows = AGEING_BANDS.map((b) => ({ key: b.key, label: b.label, count: 0, usd: 0, receivable: 0 }));
   for (const inv of list || []) {
     const p = Number(inv?.principalUSD) || 0;
     if (!(p > 0)) continue;
     const d = daysToMaturity(inv, today);
     const at = d === null ? rows.length - 1 : AGEING_BANDS.findIndex((b) => b.upTo !== null && d <= b.upTo);
-    const f = maturityFigures(inv);
+    const st = interestStatus(inv);
     const r = rows[at];
     r.count++;
     r.usd = round2(r.usd + p);
-    r.income = round2(r.income + (f ? f.interest - f.tax : 0));
+    r.receivable = round2(r.receivable + (st ? st.receivable : 0));
   }
   const shown = rows.filter((r) => r.count > 0 || (r.key !== 'matured' && r.key !== 'none'));
   const sum = (k) => round2(rows.reduce((t, r) => t + r[k], 0));
-  return { rows: shown, count: rows.reduce((t, r) => t + r.count, 0), total: sum('usd'), income: sum('income') };
+  return { rows: shown, count: rows.reduce((t, r) => t + r.count, 0), total: sum('usd'), receivable: sum('receivable') };
 }
