@@ -38,7 +38,7 @@ import { CallLayer } from './ui/CallLayer.jsx';
 import { CallFamily } from './screens/CallFamily.jsx';
 import { PhoneCall, Eye, EyeOff } from 'lucide-react';
 import { MissedCalls } from './ui/MissedCalls.jsx';
-import { investmentTotals, maturityFigures, interestIncome, readyToRecord, nextTerm, daysToMaturity, remindNow, interestRecorded } from './lib/investments.js';
+import { round2, investmentTotals, maturityFigures, interestIncome, readyToRecord, nextTerm, daysToMaturity, remindNow, interestRecorded } from './lib/investments.js';
 import { AccountsPanel, BudgetPanel, MonthClosePanel, RecurringPanel, SpendingTab } from './screens/Spending.jsx';
 // Tabs that are opened less often are loaded only when first opened, so
 // the app starts faster. (Income & Spending, the first screen, loads at once.)
@@ -534,6 +534,7 @@ function Main(props) {
             rows={[...data.investments].sort((a, b) => String(a.maturity || '9999').localeCompare(String(b.maturity || '9999')))}
             onSave={(r) => actions.saveRecord('investments', r)} onDelete={(r) => actions.deleteRecord('investments', r.id)}
             summary={<InvestmentSummary list={data.investments} formatMoney={peekMoney} />}
+            preview={(d) => <InterestPreview draft={d} formatMoney={formatMoney} />}
             extra={(r) => <InvestmentFigures inv={r} formatMoney={peekMoney} currentUser={currentUser} fxRate={data.fxRate} />}
             fields={[
               { key: 'name', label: 'Certificate Number', required: true },
@@ -633,6 +634,24 @@ function VehicleStatus({ v, canManage }) {
 // Portfolio totals: principal, principal-weighted rate, simple yearly interest.
 // The list's totals: principal, weighted rate, interest to maturity before and
 // after tax, and what comes back at maturity (lib/investments.js).
+// In the Investments form, above Save: the net interest income worked out from what is typed
+// so far (principal × rate × term, less tax on the interest). Not a box to fill in — it is
+// always calculated, so it can never disagree with the principal, rate, tax and dates.
+function InterestPreview({ draft, formatMoney }) {
+  const f = maturityFigures(draft);
+  return (
+    <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs" role="status" aria-label={t('Net interest income')}>
+      <p className="text-slate-400">{t('Net interest income')}</p>
+      {f ? (
+        <>
+          <p className="text-base font-bold text-emerald-300">{formatMoney(round2(f.interest - f.tax))}</p>
+          <p className="text-slate-400">{t('Interest {gross} − tax {tax} · due at maturity {due}', { gross: formatMoney(f.interest), tax: formatMoney(f.tax), due: formatMoney(f.net) })}</p>
+        </>
+      ) : <p className="text-slate-500">{t('Fill in principal, rate, start date and maturity date to see it.')}</p>}
+    </div>
+  );
+}
+
 function InvestmentSummary({ list, formatMoney }) {
   const tot = investmentTotals(list);
   const withRate = list.filter((i) => Number(i.ratePct) > 0);
@@ -643,8 +662,10 @@ function InvestmentSummary({ list, formatMoney }) {
     <div className="text-xs text-slate-400 space-y-0.5">
       <p>{t('Total {amount} · weighted rate {rate}% · {n} maturing within 90 days', { amount: formatMoney(tot.principal), rate: avg.toFixed(2), n: maturing.length })}</p>
       {tot.counted > 0 && (
-        <p className="text-emerald-300">{t('Interest to maturity {gross}, tax {tax}, after tax {net} · due at maturity {due}', {
-          gross: formatMoney(tot.interest), tax: formatMoney(tot.tax), net: formatMoney(tot.interest - tot.tax), due: formatMoney(tot.due) })}</p>
+        <>
+          <p className="text-emerald-300 font-semibold">{t('Net interest income to maturity {net}', { net: formatMoney(tot.interest - tot.tax) })}</p>
+          <p>{t('Interest {gross} − tax {tax} · due at maturity {due}', { gross: formatMoney(tot.interest), tax: formatMoney(tot.tax), due: formatMoney(tot.due) })}</p>
+        </>
       )}
     </div>
   );
@@ -668,7 +689,8 @@ function InvestmentFigures({ inv, formatMoney, currentUser, fxRate }) {
   return (
     <div className="text-[11px] border-t border-slate-800 pt-1.5 space-y-1">
       <p className="text-emerald-300">
-        {t('Interest {gross} − tax {tax} = income {income}', { gross: formatMoney(f.interest), tax: formatMoney(f.tax), income: formatMoney(income) })}
+        <strong>{t('Net interest income {income}', { income: formatMoney(income) })}</strong>
+        {' '}<span className="text-slate-400">{t('(interest {gross} − tax {tax})', { gross: formatMoney(f.interest), tax: formatMoney(f.tax) })}</span>
       </p>
       <p className="text-slate-300">
         {t('{due} at maturity', { due: formatMoney(f.net) })}

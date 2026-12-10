@@ -29,6 +29,7 @@ export default function RecordList({
   formatMoney,
   extra, // optional: (row) => extra buttons/info under a card
   summary, // optional: element shown under the title
+  preview, // optional: (draft) => a line worked out from what is typed in the form, shown above Save
   emptyText
 }) {
   // private fields (e.g. a car's value) are only shown to those who can edit the list
@@ -118,6 +119,7 @@ export default function RecordList({
               )}
             </label>
           ))}
+          {preview && <div className="col-span-2">{preview(draft)}</div>}
           <div className="col-span-2 flex gap-2 pt-1">
             <button type="submit" className="flex-1 bg-emerald-500 text-slate-950 font-semibold py-2 rounded-lg text-sm">
               {t('Save')}
