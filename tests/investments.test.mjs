@@ -181,19 +181,38 @@ test('monthly interest: received up to a date; the rest stays receivable; the ne
   assert.deepEqual([st.received, st.receivable, st.paid, st.dueNow], [3289.98, 3290.02, 6, false]);
   assert.deepEqual(st.next, { date: '2027-01-15', amount: 548.33, last: false });
   assert.deepEqual(afterPayment(six, st.next), { interestPaidTo: '2027-01-15' });  // recording moves the date on one month
+  // the bank credits each month by itself: without recording anything, the receivable falls as the dates come
+  st = interestStatus(BOND, '2026-12-20');
+  assert.deepEqual([st.received, st.receivable, st.paid], [3289.98, 3290.02, 6]);
+  assert.deepEqual(st.post, { date: '2026-12-15', amount: 548.33, last: false });  // the latest one not in the ledger yet
+  assert.equal(st.dueNow, true);
+  assert.equal(interestStatus({ ...BOND, interestPaidTo: '2026-12-15' }, '2026-12-20').dueNow, false); // once recorded: nothing to record
   // the last payment closes the term
   const eleven = { ...BOND, interestPaidTo: '2027-05-15' };
+  st = interestStatus(eleven, '2027-06-14');
+  assert.deepEqual([st.receivable, st.next.amount, st.next.last, st.dueNow], [548.37, 548.37, true, false]);
   st = interestStatus(eleven, '2027-06-15');
-  assert.deepEqual([st.receivable, st.next.amount, st.next.last, st.dueNow], [548.37, 548.37, true, true]);
-  assert.deepEqual(afterPayment(eleven, st.next), { interestPaidTo: '2027-06-15', interestPostedFor: '2027-06-15' });
-  st = interestStatus({ ...eleven, interestPaidTo: '2027-06-15', interestPostedFor: '2027-06-15' }, '2027-06-20');
-  assert.deepEqual([st.received, st.receivable, st.next], [6580, 0, null]);
-  // auto-renew after monthly interest: the same principal again (the interest was paid out), nothing received yet
-  assert.deepEqual(afterPayment({ ...eleven, atMaturity: 'Auto-renew' }, st.next || instalments(BOND)[11]),
+  assert.deepEqual([st.receivable, st.next, st.post.amount, st.post.last, st.dueNow], [0, null, 548.37, true, true]);
+  assert.deepEqual(afterPayment(eleven, st.post), { interestPaidTo: '2027-06-15', interestPostedFor: '2027-06-15' });
+  // auto-renew after monthly interest: the same principal again (the interest was paid out), nothing recorded yet
+  assert.deepEqual(afterPayment({ ...eleven, atMaturity: 'Auto-renew' }, st.post),
     { interestPaidTo: '', interestPostedFor: '', principalUSD: 100000, start: '2027-06-15', maturity: '2028-06-15' });
   // totals and the pie follow: received and receivable add up to the term's interest
-  const tot = investmentTotals([six]);
+  const tot = investmentTotals([six], '2026-12-20');
   assert.deepEqual([tot.received, tot.receivable, tot.due], [3289.98, 3290.02, 100548.37]);
-  assert.equal(principalByBank([six]).receivable, 3290.02);
+  assert.equal(principalByBank([six], 8, '2026-12-20').receivable, 3290.02);
+  assert.equal(principalByBank([BOND], 8, '2027-03-20').receivable, 1645.03); // three more months have come: 9 received, 3 to come
   assert.equal(maturityAgeing([six], '2026-12-20').receivable, 3290.02);
+});
+
+test('Chief Bank and the Botum Sakor bond pay monthly unless the form says otherwise', () => {
+  const base = { principalUSD: 100000, ratePct: 7, taxPct: 6, start: '2026-06-15', maturity: '2027-06-15' };
+  const bond = { ...base, institution: 'Botum Sakor Energy Co., Ltd. (bond)' };
+  const chief = { ...base, institution: 'Chief (Cambodia) Commercial Bank Plc.' };
+  const wing = { ...base, institution: 'Wing Bank (Cambodia) Plc.' };
+  assert.equal(interestStatus(bond, '2026-12-20').receivable, 3290.02);   // six months received, six to come
+  assert.equal(interestStatus(chief, '2026-12-20').receivable, 3290.02);
+  assert.equal(interestStatus(wing, '2026-12-20').receivable, 6580);      // paid at the end of the term
+  assert.equal(interestStatus({ ...chief, interestPaid: 'At the end of the term' }, '2026-12-20').receivable, 6580); // the form wins
+  assert.equal(interestStatus({ ...wing, interestPaid: 'Monthly' }, '2026-12-20').receivable, 3290.02);
 });

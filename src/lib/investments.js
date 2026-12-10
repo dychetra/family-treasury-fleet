@@ -39,13 +39,13 @@ export function maturityFigures(inv) {
 
 // Totals for the list: principal of all holdings, and interest / tax / amount
 // due over the ones that have the figures.
-export function investmentTotals(list) {
+export function investmentTotals(list, today) {
   const out = { principal: 0, interest: 0, tax: 0, due: 0, counted: 0, received: 0, receivable: 0 };
   for (const inv of list || []) {
     out.principal = round2(out.principal + (Number(inv.principalUSD) || 0));
     const f = maturityFigures(inv);
     if (!f) continue;
-    const st = interestStatus(inv);
+    const st = interestStatus(inv, today);
     out.interest = round2(out.interest + f.interest);
     out.tax = round2(out.tax + f.tax);
     out.due = round2(out.due + dueAtMaturity(inv));
@@ -101,10 +101,19 @@ export const readyToRecord = (inv, today) => !!interestStatus(inv, today)?.dueNo
 //     term's interest after tax is split into equal payments, one a month
 //     on the start date's day, the last one on the maturity date (it
 //     takes the cents left over). The principal comes back on its own.
-// "Interest received up to" (interestPaidTo) is the date of the last
-// payment received: recording a payment moves it on one month. It can
-// also be typed in the form, for payments received before the app was used.
-export const paysMonthly = (inv) => inv?.interestPaid === 'Monthly';
+// A monthly payment is credited by the bank on its date without anyone
+// doing anything, so it counts as RECEIVED as soon as its date has come:
+// the receivable goes down by itself, month by month.
+// Recording a payment is a separate, optional step that puts it in the
+// ledger as income. "Interest recorded in the ledger up to" (interestPaidTo)
+// is the date of the last payment recorded; "Record interest received"
+// offers the latest payment that has come and is not in the ledger yet.
+// Which holdings pay monthly: the choice in the form ("Monthly" / "At the end
+// of the term"); when nothing is chosen, the issuers the family knows pay
+// monthly — Chief Bank and the Botum Sakor bond — are taken as monthly.
+export const MONTHLY_ISSUERS = /^(Chief \(Cambodia\)|Botum Sakor)/;
+export const paysMonthly = (inv) => inv?.interestPaid === 'Monthly'
+  || (!inv?.interestPaid && MONTHLY_ISSUERS.test(String(inv?.institution || '')));
 
 // The monthly payments of the term: [{ date, amount, last }]. Empty unless it pays monthly.
 export function instalments(inv) {
@@ -128,18 +137,24 @@ export function instalments(inv) {
 //   net         interest for the whole term, after tax
 //   received    recorded as received so far      receivable  still to come
 //   paid/count  payments received / payments in the term
-//   next        the next payment { date, amount, last }, or null when all received
-//   dueNow      that payment's date has arrived (needs `today`)
+//   next        the next payment to come { date, amount, last }, or null when all received
+//   post        the payment to record in the ledger now, or null (needs `today`)
+//   dueNow      there is one to record
 export function interestStatus(inv, today) {
   const net = interestIncome(inv);
   if (net === null) return null;
-  const all = paysMonthly(inv) ? instalments(inv) : [{ date: inv.maturity, amount: net, last: true }];
-  const upTo = interestRecorded(inv) ? inv.maturity : (paysMonthly(inv) ? String(inv.interestPaidTo || '') : '');
+  const monthly = paysMonthly(inv);
+  const all = monthly ? instalments(inv) : [{ date: inv.maturity, amount: net, last: true }];
+  // recorded in the ledger up to this date
+  const posted = interestRecorded(inv) ? inv.maturity : (monthly ? String(inv.interestPaidTo || '') : '');
+  // received up to this date: monthly interest arrives by itself on its date
+  const upTo = monthly && today && today > posted ? today : posted;
   const paid = all.filter((i) => i.date <= upTo).length;
   const received = round2(all.slice(0, paid).reduce((s, i) => s + i.amount, 0));
-  const next = all[paid] || null;
-  return { net, monthly: paysMonthly(inv), received, receivable: round2(net - received), paid, count: all.length, next,
-    dueNow: !!next && next.amount > 0 && !!today && next.date <= today };
+  const come = today ? all.filter((i) => i.date <= today && i.date > posted) : [];
+  const post = come.length ? come[come.length - 1] : null;
+  return { net, monthly, received, receivable: round2(net - received), paid, count: all.length,
+    next: all[paid] || null, post, dueNow: !!post && post.amount > 0 };
 }
 
 // What to change on the holding once a payment is recorded: the "received up
@@ -189,13 +204,13 @@ export function nextTerm(inv) {
 // An investment with no bank chosen is counted under "Bank not chosen".
 export const NO_BANK = 'Bank not chosen';
 export const OTHER_BANKS = 'Other banks';
-export function principalByBank(list, max = 8) {
+export function principalByBank(list, max = 8, today = '') {
   const sums = new Map();
   for (const inv of list || []) {
     const p = Number(inv?.principalUSD) || 0;
     if (!(p > 0)) continue;
     const bank = String(inv.institution || '').trim() || NO_BANK;
-    const st = interestStatus(inv); // null when rate or dates are missing: no interest counted
+    const st = interestStatus(inv, today); // null when rate or dates are missing: no interest counted
     const was = sums.get(bank) || { usd: 0, receivable: 0 };
     sums.set(bank, { usd: round2(was.usd + p), receivable: round2(was.receivable + (st ? st.receivable : 0)) });
   }
@@ -233,7 +248,7 @@ export function maturityAgeing(list, today) {
     if (!(p > 0)) continue;
     const d = daysToMaturity(inv, today);
     const at = d === null ? rows.length - 1 : AGEING_BANDS.findIndex((b) => b.upTo !== null && d <= b.upTo);
-    const st = interestStatus(inv);
+    const st = interestStatus(inv, today);
     const r = rows[at];
     r.count++;
     r.usd = round2(r.usd + p);
