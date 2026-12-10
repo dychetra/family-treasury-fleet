@@ -232,6 +232,24 @@ service cloud.firestore {
       match /trips/{id}      { allow read, write: if isManager(h); }
       // Investments: Admin and Co-Admin (view and edit).
       match /investments/{id} { allow read, write: if isManager(h); }
+      // ---------- files / photos kept with an investment (certificates) ----------
+      // Same people as investments (Admin and Co-Admin). Only a JPEG photo
+      // or a PDF, under 1 MB (the most one record can hold), saved in the
+      // name of the person adding it. A file is never changed: it is
+      // removed and added again.
+      match /investmentFiles/{id} {
+        function validInvFile(d) {
+          return d.keys().hasOnly(['invId', 'name', 'data', 'byId', 'at'])
+            && d.invId is string && d.invId.size() > 0 && d.invId.size() <= 60
+            && d.name is string && d.name.size() > 0 && d.name.size() <= 120
+            && d.data is string && d.data.size() > 28 && d.data.size() < 1000000
+            && (d.data[0:23] == 'data:image/jpeg;base64,' || d.data[0:28] == 'data:application/pdf;base64,');
+        }
+        allow read, delete: if isManager(h);
+        allow create: if isManager(h) && validInvFile(request.resource.data)
+          && request.resource.data.byId == request.auth.uid;
+        allow update: if false;
+      }
       // Loans (what the family owes): Admin only, like investments.
       match /loans/{id} {
         allow read, delete: if isAdmin(h);

@@ -40,6 +40,7 @@ import { PhoneCall, Eye, EyeOff } from 'lucide-react';
 import { MissedCalls } from './ui/MissedCalls.jsx';
 import { BankPie } from './ui/BankPie.jsx';
 import { MaturityAgeing } from './ui/MaturityAgeing.jsx';
+import { InvestmentFiles } from './ui/InvestmentFiles.jsx';
 import { round2, investmentTotals, maturityFigures, interestIncome, readyToRecord, nextTerm, daysToMaturity, remindNow, interestRecorded } from './lib/investments.js';
 import { AccountsPanel, BudgetPanel, MonthClosePanel, RecurringPanel, SpendingTab } from './screens/Spending.jsx';
 // Tabs that are opened less often are loaded only when first opened, so
@@ -534,10 +535,13 @@ function Main(props) {
           <RecordList
             title="Investments & Reserves" icon={TrendingUp} formatMoney={peekMoney} canEdit
             rows={[...data.investments].sort((a, b) => String(a.maturity || '9999').localeCompare(String(b.maturity || '9999')))}
-            onSave={(r) => actions.saveRecord('investments', r)} onDelete={(r) => actions.deleteRecord('investments', r.id)}
+            onSave={(r) => actions.saveRecord('investments', r)} onDelete={(r) => actions.deleteInvestment(r)}
             summary={<InvestmentSummary list={data.investments} formatMoney={peekMoney} />}
             preview={(d) => <InterestPreview draft={d} formatMoney={formatMoney} />}
-            extra={(r) => <InvestmentFigures inv={r} formatMoney={peekMoney} currentUser={currentUser} fxRate={data.fxRate} />}
+            extra={(r) => (<>
+              <InvestmentFigures inv={r} formatMoney={peekMoney} currentUser={currentUser} fxRate={data.fxRate} />
+              <InvestmentFiles inv={r} currentUser={currentUser} locked={!peek} />
+            </>)}
             fields={[
               { key: 'name', label: 'Certificate Number', required: true },
               { key: 'category', label: 'Type', type: 'select', options: ['Fixed Deposit', 'Bond', 'Savings', 'CSX Equity', 'Other'] },

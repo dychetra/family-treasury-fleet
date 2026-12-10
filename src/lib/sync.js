@@ -471,6 +471,8 @@ export const actions = {
           });
         } else if (name === 'shopping') {
           ops.push((b) => { b.delete(docIn('shopping', r.id)); if (r.hasPhoto) b.delete(docIn('shoppingPhotos', r.id)); });
+        } else if (name === 'investments') {
+          ops.push((b) => { b.delete(docIn('investments', r.id)); for (const f of r.files || []) b.delete(docIn('investmentFiles', f.id)); });
         } else {
           ops.push((b) => b.delete(docIn(name, r.id)));
         }
@@ -493,6 +495,38 @@ export const actions = {
   },
   deleteRecord(listName, id) {
     fire(deleteDoc(docIn(listName, id)));
+  },
+  // ---------- files / photos kept with an investment ----------
+  // The file is its own record (list "investmentFiles"); the investment
+  // keeps only its name. Both are written in one step, so there is never
+  // a name without a file. Returns true once the server has it.
+  addInvestmentFile(inv, file, user) {
+    const b = writeBatch(db);
+    const ref = doc(col('investmentFiles'));
+    const at = Date.now();
+    b.set(ref, { invId: inv.id, name: file.name, data: file.data, byId: user.id, at });
+    b.update(docIn('investments', inv.id), { files: arrayUnion({ id: ref.id, name: file.name, kind: file.kind, at }), updatedAt: serverTimestamp() });
+    const p = b.commit();
+    fire(p);
+    return p.then(() => true, () => false);
+  },
+  removeInvestmentFile(inv, f) {
+    const b = writeBatch(db);
+    b.delete(docIn('investmentFiles', f.id));
+    b.update(docIn('investments', inv.id), { files: (inv.files || []).filter((x) => x.id !== f.id), updatedAt: serverTimestamp() });
+    fire(b.commit());
+  },
+  // One file's content (loaded only when someone taps to open it).
+  async getInvestmentFile(id) {
+    const snap = await getDoc(docIn('investmentFiles', id));
+    return snap.exists() ? snap.data().data : null;
+  },
+  // Deleting an investment also deletes its files.
+  deleteInvestment(inv) {
+    const b = writeBatch(db);
+    b.delete(docIn('investments', inv.id));
+    for (const f of inv.files || []) b.delete(docIn('investmentFiles', f.id));
+    fire(b.commit());
   },
   // Shared settings go on the household record; money figures (budgets,
   // opening cash, expected income) go to private/settings.
