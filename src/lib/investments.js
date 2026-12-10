@@ -111,3 +111,27 @@ export function nextTerm(inv) {
     : new Date(b.t + (b.t - a.t)).toISOString().slice(0, 10);
   return { principalUSD: f.net, start: inv.maturity, maturity, interestPostedFor: '' };
 }
+
+// ---------- principal by bank / issuer (the pie chart) ----------
+// Adds up the principal held at each bank, largest first, with each one's
+// share of the total. At most `max` slices: the smallest ones beyond that
+// are added together as "Other banks", so the chart stays readable.
+// An investment with no bank chosen is counted under "Bank not chosen".
+export const NO_BANK = 'Bank not chosen';
+export const OTHER_BANKS = 'Other banks';
+export function principalByBank(list, max = 8) {
+  const sums = new Map();
+  for (const inv of list || []) {
+    const p = Number(inv?.principalUSD) || 0;
+    if (!(p > 0)) continue;
+    const bank = String(inv.institution || '').trim() || NO_BANK;
+    sums.set(bank, round2((sums.get(bank) || 0) + p));
+  }
+  let rows = [...sums].map(([bank, usd]) => ({ bank, usd })).sort((a, b) => b.usd - a.usd || a.bank.localeCompare(b.bank));
+  if (rows.length > max) {
+    const rest = rows.slice(max - 1);
+    rows = [...rows.slice(0, max - 1), { bank: OTHER_BANKS, usd: round2(rest.reduce((s, r) => s + r.usd, 0)), count: rest.length }];
+  }
+  const total = round2(rows.reduce((s, r) => s + r.usd, 0));
+  return { total, rows: rows.map((r) => ({ ...r, share: total ? r.usd / total : 0 })) };
+}

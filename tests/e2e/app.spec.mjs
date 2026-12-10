@@ -369,6 +369,10 @@ test('Investments: a fixed deposit shows interest, tax and what comes back at ma
   await expect(page.getByText(/^Net interest income \$594\.55$/)).toBeVisible();
   await expect(page.getByText(/^\(interest \$632\.50 − tax \$37\.95\)$/)).toBeVisible();
   await expect(page.getByText(/^Net interest income to maturity \$594\.55$/)).toBeVisible();
+  // the pie chart by bank: this deposit has no bank chosen yet, and it is the whole pie
+  const pie = page.locator('figure', { hasText: 'Principal by bank' });
+  await expect(pie.getByRole('img', { name: 'Principal by bank' })).toBeVisible();
+  await expect(pie.getByRole('button', { name: /Bank not chosen/ })).toContainText('100%');
   await expect(page.getByText(/\$12,094\.55 at maturity · paid out/)).toBeVisible();
   await expect(page.getByText(/due at maturity \$12,094\.55/)).toBeVisible();
 });
