@@ -3,7 +3,7 @@
 // Run: node --test tests/investments.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { termYears, maturityFigures, investmentTotals } from '../src/lib/investments.js';
+import { termYears, maturityFigures, investmentTotals, principalByBank, NO_BANK, OTHER_BANKS } from '../src/lib/investments.js';
 
 // The four term deposits, 5.5% p.a., 6% tax on interest, 12 months.
 const TD = [
@@ -81,4 +81,26 @@ test('record interest once, at or after maturity', () => {
 test('auto-renew: next term starts at maturity with principal + interest − tax', () => {
   assert.deepEqual(nextTerm(TD[2]), { principalUSD: 7963.72, start: '2027-03-28', maturity: '2028-03-28', interestPostedFor: '' });
   assert.equal(nextTerm({ principalUSD: 100, ratePct: 5, start: '2026-08-31', maturity: '2027-02-28' }).maturity, '2027-08-28'); // day kept from maturity
+});
+
+test('pie chart: principal added up per bank, largest first, shares add to 1', () => {
+  const { total, rows } = principalByBank([
+    { institution: 'ACLEDA Bank Plc.', principalUSD: 3000 },
+    { institution: 'Wing Bank (Cambodia) Plc.', principalUSD: 5000 },
+    { institution: 'ACLEDA Bank Plc.', principalUSD: '1000' },
+    { institution: '', principalUSD: 1000 },          // no bank chosen
+    { institution: 'Hattha Bank Plc.', principalUSD: 0 } // nothing held: left out
+  ]);
+  assert.equal(total, 10000);
+  assert.deepEqual(rows.map((r) => [r.bank, r.usd]), [['Wing Bank (Cambodia) Plc.', 5000], ['ACLEDA Bank Plc.', 4000], [NO_BANK, 1000]]);
+  assert.deepEqual(rows.map((r) => r.share), [0.5, 0.4, 0.1]);
+});
+
+test('pie chart: more than 8 banks, the smallest are added together as "Other banks"', () => {
+  const list = Array.from({ length: 10 }, (_, i) => ({ institution: 'Bank ' + i, principalUSD: (10 - i) * 100 }));
+  const { total, rows } = principalByBank(list);
+  assert.equal(rows.length, 8);
+  assert.equal(total, 5500);
+  assert.deepEqual(rows[7], { bank: OTHER_BANKS, usd: 600, count: 3, share: 600 / 5500 });
+  assert.deepEqual(principalByBank([]), { total: 0, rows: [] });
 });
