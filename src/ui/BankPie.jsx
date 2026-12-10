@@ -34,7 +34,7 @@ const pct = (share) => (share * 100 >= 10 ? Math.round(share * 100) : Math.round
 
 export function BankPie({ list, formatMoney }) {
   const [picked, setPicked] = useState(null); // the bank highlighted by a tap
-  const { total, income, rows } = principalByBank(list);
+  const { total, receivable, rows } = principalByBank(list);
   if (rows.length === 0) return null;
   // a colour belongs to a bank (alphabetical among the banks held), not to its size:
   // when amounts change and the order changes, each bank keeps its colour
@@ -55,7 +55,7 @@ export function BankPie({ list, formatMoney }) {
           {slices.map((s) => (
             <path key={s.bank} d={slicePath(s.from, s.to)} fill={colourOf(s.bank)} fillRule="evenodd" stroke={SURFACE} strokeWidth="1.5"
               opacity={picked && picked !== s.bank ? 0.3 : 1} onClick={() => pick(s.bank)} style={{ cursor: 'pointer' }}>
-              <title>{label(s) + ' — ' + pct(s.share) + ' · ' + formatMoney(s.usd) + ' · ' + t('Net interest income {income}', { income: formatMoney(s.income) })}</title>
+              <title>{label(s) + ' — ' + pct(s.share) + ' · ' + formatMoney(s.usd) + ' · ' + t('Interest receivable {amount}', { amount: formatMoney(s.receivable) })}</title>
             </path>
           ))}
           <text x={C} y={C - 3} textAnchor="middle" className="fill-slate-400" style={{ fontSize: 8 }}>{t('Total')}</text>
@@ -66,7 +66,7 @@ export function BankPie({ list, formatMoney }) {
             <span className="flex-1">{t('Bank / issuer')}</span>
             <span className="flex gap-3 text-right">
               <span className="w-24">{t('Principal')}</span>
-              <span className="w-24">{t('Interest income')}</span>
+              <span className="w-24">{t('Interest receivable')}</span>
               <span className="w-24">{t('Total')}</span>
             </span>
           </li>
@@ -80,8 +80,8 @@ export function BankPie({ list, formatMoney }) {
                 {/* phone: interest under the principal; wide screen: side by side */}
                 <span className="flex flex-col sm:flex-row items-end sm:items-center sm:gap-3 tabular-nums text-right">
                   <span className="text-slate-400 sm:w-24">{formatMoney(s.usd)}</span>
-                  <span className="text-emerald-300 sm:w-24">{formatMoney(s.income)}</span>
-                  <span className="text-slate-100 sm:w-24">{formatMoney(s.usd + s.income)}</span>
+                  <span className="text-emerald-300 sm:w-24">{formatMoney(s.receivable)}</span>
+                  <span className="text-slate-100 sm:w-24">{formatMoney(s.usd + s.receivable)}</span>
                 </span>
               </button>
             </li>
@@ -90,11 +90,11 @@ export function BankPie({ list, formatMoney }) {
             <span className="flex-1 text-slate-200">{t('Total')}</span>
             <span className="flex flex-col sm:flex-row items-end sm:items-center sm:gap-3 tabular-nums text-right">
               <span className="text-slate-200 sm:w-24">{formatMoney(total)}</span>
-              <span className="text-emerald-300 sm:w-24">{formatMoney(income)}</span>
-              <span className="text-slate-100 sm:w-24">{formatMoney(total + income)}</span>
+              <span className="text-emerald-300 sm:w-24">{formatMoney(receivable)}</span>
+              <span className="text-slate-100 sm:w-24">{formatMoney(total + receivable)}</span>
             </span>
           </li>
-          <li className="px-2 text-[11px] text-slate-500">{t('Grey = principal · green = net interest income to maturity · white = total of the two')}</li>
+          <li className="px-2 text-[11px] text-slate-500">{t('Grey = principal · green = interest receivable (after tax, not yet received) · white = total of the two')}</li>
         </ul>
       </div>
     </figure>

@@ -41,7 +41,7 @@ import { MissedCalls } from './ui/MissedCalls.jsx';
 import { BankPie } from './ui/BankPie.jsx';
 import { MaturityAgeing } from './ui/MaturityAgeing.jsx';
 import { InvestmentFiles } from './ui/InvestmentFiles.jsx';
-import { round2, investmentTotals, maturityFigures, interestIncome, readyToRecord, nextTerm, daysToMaturity, remindNow, interestRecorded } from './lib/investments.js';
+import { round2, investmentTotals, maturityFigures, daysToMaturity, remindNow, interestRecorded, interestStatus, afterPayment, dueAtMaturity } from './lib/investments.js';
 import { AccountsPanel, BudgetPanel, MonthClosePanel, RecurringPanel, SpendingTab } from './screens/Spending.jsx';
 // Tabs that are opened less often are loaded only when first opened, so
 // the app starts faster. (Income & Spending, the first screen, loads at once.)
@@ -552,6 +552,8 @@ function Main(props) {
               { key: 'start', label: 'Start date', type: 'date' },
               { key: 'maturity', label: 'Maturity date', type: 'date' },
               { key: 'atMaturity', label: 'At maturity', type: 'select', options: ['Close', 'Auto-renew'] },
+              { key: 'interestPaid', label: 'Interest paid', type: 'select', options: ['At maturity', 'Monthly'] },
+              { key: 'interestPaidTo', label: 'Interest received up to (monthly only)', type: 'date' },
               { key: 'remindDays', label: 'Remind me', type: 'select', options: ['30', '7', '14', '60'].map((n) => ({ value: n, label: t('{n} days before', { n }) })) },
               { key: 'account', label: 'Account (last digits)' },
               { key: 'notes', label: 'Notes', wide: true }
@@ -646,8 +648,8 @@ function VehicleStatus({ v, canManage }) {
 function InterestPreview({ draft, formatMoney }) {
   const f = maturityFigures(draft);
   return (
-    <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs" role="status" aria-label={t('Net interest income')}>
-      <p className="text-slate-400">{t('Net interest income')}</p>
+    <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs" role="status" aria-label={t('Interest receivable')}>
+      <p className="text-slate-400">{t('Interest receivable')}</p>
       {f ? (
         <>
           <p className="text-base font-bold text-emerald-300">{formatMoney(round2(f.interest - f.tax))}</p>
@@ -669,7 +671,10 @@ function InvestmentSummary({ list, formatMoney }) {
       <p>{t('Total {amount} · weighted rate {rate}% · {n} maturing within 90 days', { amount: formatMoney(tot.principal), rate: avg.toFixed(2), n: maturing.length })}</p>
       {tot.counted > 0 && (
         <>
-          <p className="text-emerald-300 font-semibold">{t('Net interest income to maturity {net}', { net: formatMoney(tot.interest - tot.tax) })}</p>
+          <p className="text-emerald-300 font-semibold">
+            {t('Interest receivable {amount}', { amount: formatMoney(tot.receivable) })}
+            {tot.received > 0 && <span className="text-slate-300 font-normal">{' · ' + t('received {amount}', { amount: formatMoney(tot.received) })}</span>}
+          </p>
           <p>{t('Interest {gross} − tax {tax} · due at maturity {due}', { gross: formatMoney(tot.interest), tax: formatMoney(tot.tax), due: formatMoney(tot.due) })}</p>
         </>
       )}
@@ -685,31 +690,39 @@ function InvestmentFigures({ inv, formatMoney, currentUser, fxRate }) {
   const f = maturityFigures(inv);
   if (!f) return null;
   const today = todayLocal();
-  const income = interestIncome(inv);
+  const st = interestStatus(inv, today);
   const left = daysToMaturity(inv, today);
   const renew = inv.atMaturity === 'Auto-renew';
+  const pay = st.next;
   const record = () => {
-    const next = renew ? nextTerm(inv) : null;
-    const msg = t('Record {amount} interest income for {name} on {date}?', { amount: formatMoney(income), name: inv.name, date: fmtDate(inv.maturity) })
-      + (next ? '\n' + t('It then renews: {amount} from {from} to {to}.', { amount: formatMoney(next.principalUSD), from: fmtDate(next.start), to: fmtDate(next.maturity) }) : '');
-    if (window.confirm(msg)) actions.recordInterest(inv, income, currentUser, fxRate, next);
+    const patch = afterPayment(inv, pay);
+    const msg = t('Record {amount} interest received for {name} on {date}?', { amount: formatMoney(pay.amount), name: inv.name, date: fmtDate(pay.date) })
+      + (patch.start ? '\n' + t('It then renews: {amount} from {from} to {to}.', { amount: formatMoney(patch.principalUSD), from: fmtDate(patch.start), to: fmtDate(patch.maturity) }) : '');
+    if (window.confirm(msg)) actions.recordInterest(inv, pay, currentUser, fxRate, patch);
   };
   return (
     <div className="text-[11px] border-t border-slate-800 pt-1.5 space-y-1">
       <p className="text-emerald-300">
-        <strong>{t('Net interest income {income}', { income: formatMoney(income) })}</strong>
+        <strong>{t('Interest receivable {amount}', { amount: formatMoney(st.receivable) })}</strong>
+        {st.received > 0 && <span className="text-slate-300">{' · ' + t('received {amount}', { amount: formatMoney(st.received) })}</span>}
         {' '}<span className="text-slate-400">{t('(interest {gross} − tax {tax})', { gross: formatMoney(f.interest), tax: formatMoney(f.tax) })}</span>
       </p>
+      {st.monthly && (
+        <p className="text-slate-300">
+          {t('Paid monthly · {paid} of {count} received', { paid: st.paid, count: st.count })}
+          {pay ? ' · ' + t('next {amount} on {date}', { amount: formatMoney(pay.amount), date: fmtDate(pay.date) }) : ''}
+        </p>
+      )}
       <p className="text-slate-300">
-        {t('{due} at maturity', { due: formatMoney(f.net) })}
+        {t('{due} at maturity', { due: formatMoney(dueAtMaturity(inv)) })}
         {renew ? ' · ' + t('renews') : inv.atMaturity === 'Close' ? ' · ' + t('paid out') : ''}
         {left !== null && left > 0 ? ' · ' + t('in {n} days', { n: left }) : ''}
       </p>
       {remindNow(inv, today) && left > 0 && <p className="text-amber-300">⏰ {t('Matures soon — reminder is on.')}</p>}
       {interestRecorded(inv) && <p className="text-slate-500">✓ {t('Interest for this term recorded.')}</p>}
-      {readyToRecord(inv, today) && (
+      {st.dueNow && (
         <button type="button" onClick={record} className="w-full mt-1 bg-emerald-500 text-slate-950 font-semibold rounded-lg py-1.5 text-xs">
-          {t('Record interest income {amount}', { amount: formatMoney(income) })}{renew ? ' · ' + t('and renew') : ''}
+          {t('Record interest received {amount}', { amount: formatMoney(pay.amount) })}{pay.last && renew ? ' · ' + t('and renew') : ''}
         </button>
       )}
     </div>

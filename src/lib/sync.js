@@ -424,17 +424,20 @@ export const actions = {
   // with its change-history line, and mark the term as recorded. An
   // auto-renewing deposit also moves on to its next term (principal =
   // what was due). All in one step, so it can never be recorded twice.
-  recordInterest(inv, amount, user, fxRate, next = null) {
+  // pay = the payment received { date, amount }; patch = what changes on
+  // the holding (lib/investments.js afterPayment). Until this is done the
+  // interest is only receivable; this is the step that makes it income.
+  recordInterest(inv, pay, user, fxRate, patch) {
     const b = writeBatch(db);
     const ref = doc(col('transactions'));
     const row = {
-      type: 'income', date: inv.maturity, note: 'Interest — ' + inv.name, amount, currency: 'USD',
+      type: 'income', date: pay.date, note: 'Interest — ' + inv.name, amount: pay.amount, currency: 'USD',
       category: 'Interest / Dividends', accountId: '', toAccountId: '', paidWith: '', fxRate,
       memberId: user.id, member: user.name, enteredById: user.id, enteredBy: user.name, createdAt: Date.now()
     };
     const changeId = logChange(b, user, 'add', ref.id, null, row);
     b.set(ref, { ...row, changeId, updatedAt: serverTimestamp() });
-    b.update(docIn('investments', inv.id), { interestPostedFor: inv.maturity, ...(next || {}), updatedAt: serverTimestamp() });
+    b.update(docIn('investments', inv.id), { ...patch, updatedAt: serverTimestamp() });
     fire(b.commit());
   },
   // Admin "Start fresh": remove every record in the chosen lists.

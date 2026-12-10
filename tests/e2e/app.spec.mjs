@@ -363,19 +363,19 @@ test('Investments: a fixed deposit shows interest, tax and what comes back at ma
   await form.getByLabel('At maturity').selectOption('Close');
   await form.getByLabel('Account (last digits)').fill('778');
   // worked out while typing, before anything is saved
-  await expect(form.getByRole('status', { name: 'Net interest income' })).toContainText('$594.55');
+  await expect(form.getByRole('status', { name: 'Interest receivable' })).toContainText('$594.55');
   await form.getByRole('button', { name: 'Save' }).click();
   // the bank's own figures: $632.50 interest, $37.95 tax, $12,094.55 back
-  await expect(page.getByText(/^Net interest income \$594\.55$/)).toBeVisible();
+  await expect(page.getByText(/^Interest receivable \$594\.55$/).first()).toBeVisible();
   await expect(page.getByText(/^\(interest \$632\.50 − tax \$37\.95\)$/)).toBeVisible();
-  await expect(page.getByText(/^Net interest income to maturity \$594\.55$/)).toBeVisible();
+  await expect(page.getByText(/^Interest receivable \$594\.55$/).first()).toBeVisible();
   // the pie chart by bank: this deposit has no bank chosen yet, and it is the whole pie
   const pie = page.locator('figure', { hasText: 'Principal by bank' });
   await expect(pie.getByRole('img', { name: 'Principal by bank' })).toBeVisible();
   await expect(pie.getByRole('button', { name: /Bank not chosen/ })).toContainText('100%');
   await expect(pie.getByRole('button', { name: /Bank not chosen/ })).toContainText('$594.55'); // its net interest income
   // the columns are named, and the last one is principal + interest income
-  await expect(pie.locator('[data-pie-head]')).toHaveText(/Principal\s*Interest income\s*Total/);
+  await expect(pie.locator('[data-pie-head]')).toHaveText(/Principal\s*Interest receivable\s*Total/);
   await expect(pie.getByRole('button', { name: /Bank not chosen/ })).toContainText('$12,094.55');
   // maturity ageing: the one deposit is counted once, and the table adds up to it
   const ageing = page.locator('[data-ageing]');
@@ -433,7 +433,7 @@ test('Investments: a matured auto-renew deposit records its interest income and 
   await form.getByLabel('Remind me').selectOption('14');
   await form.getByRole('button', { name: 'Save' }).click();
   // $50 interest − $3 tax = $47 income; matured today → the button
-  await page.getByRole('button', { name: /Record interest income \$47\.00 · and renew/ }).click();
+  await page.getByRole('button', { name: /Record interest received \$47\.00 · and renew/ }).click();
   // the ledger has the income; the deposit moved on: $1,047 for the next year
   await expect.poll(async () => ((await get('households/main/transactions?pageSize=100')).documents || [])
     .some((d) => d.fields.note?.stringValue === 'Interest — E2E renewing deposit' && d.fields.type?.stringValue === 'income'
@@ -646,4 +646,37 @@ test('Start fresh (Admin): locked until backup + DELETE; removes the ticked list
   expect(Object.keys(hhDoc.fields.lockedMonths?.mapValue?.fields || {})).not.toContain(prev);
   // the people are still there
   expect((await docs('households/main/members?pageSize=20')).length).toBeGreaterThan(0);
+});
+
+test('Investments: interest paid monthly starts as receivable and is recorded month by month', async ({ page }) => {
+  page.on('dialog', (d) => d.accept()); // the "Record … ?" question
+  // started about 40 days ago (day 28 at most, so every month has that day): one payment is due, the second is not
+  const d0 = new Date(Date.now() - 40 * 86400000);
+  const iso = (y, m, d) => y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  const day = Math.min(d0.getUTCDate(), 28);
+  const start = iso(d0.getUTCFullYear(), d0.getUTCMonth() + 1, day);
+  const maturity = iso(d0.getUTCFullYear() + 1, d0.getUTCMonth() + 1, day);
+  await signIn(page, 'owner');
+  await page.locator('section').getByRole('button', { name: 'Investments', exact: true }).click();
+  await page.getByRole('button', { name: 'Amounts are hidden — tap to show' }).click();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  const form = page.locator('form').filter({ has: page.getByText('Tax on interest %') });
+  await form.getByLabel(/^Certificate Number/).fill('E2E monthly bond');
+  await form.getByLabel('Principal (USD)').fill('12000');
+  await form.getByLabel('Rate % p.a.').fill('6');
+  await form.getByLabel('Tax on interest %').fill('0');
+  await form.getByLabel('Start date').fill(start);
+  await form.getByLabel('Maturity date').fill(maturity);
+  await form.getByLabel('Interest paid').selectOption('Monthly');
+  await form.getByRole('button', { name: 'Save' }).click();
+  // $720 for the year, all receivable; $60 a month; the first month is due
+  await expect(page.getByText('Paid monthly · 0 of 12 received', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: /^Record interest received \$60\.00$/ }).click();
+  // now income in the ledger, and no longer receivable
+  await expect(page.getByText('Paid monthly · 1 of 12 received', { exact: false })).toBeVisible();
+  await expect(page.getByText('received $60.00', { exact: false }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Record interest received \$60\.00$/ })).toHaveCount(0);
+  await expect.poll(async () => ((await get('households/main/transactions?pageSize=100')).documents || [])
+    .some((d) => d.fields.note?.stringValue === 'Interest — E2E monthly bond' && d.fields.type?.stringValue === 'income'
+      && Number(d.fields.amount?.doubleValue ?? d.fields.amount?.integerValue) === 60), { timeout: 15000 }).toBe(true);
 });
