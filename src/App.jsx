@@ -552,7 +552,7 @@ function Main(props) {
               { key: 'start', label: 'Start date', type: 'date' },
               { key: 'maturity', label: 'Maturity date', type: 'date' },
               { key: 'atMaturity', label: 'At maturity', type: 'select', options: ['Close', 'Auto-renew'] },
-              { key: 'interestPaid', label: 'Interest paid', type: 'select', options: ['On maturity date', 'Monthly'] },
+              { key: 'interestPaid', label: 'Interest paid', type: 'select', options: ['At the end of the term', 'Monthly'] },
               { key: 'interestPaidTo', label: 'Interest received up to (monthly only)', type: 'date' },
               { key: 'remindDays', label: 'Remind me', type: 'select', options: ['30', '7', '14', '60'].map((n) => ({ value: n, label: t('{n} days before', { n }) })) },
               { key: 'account', label: 'Account (last digits)' },
