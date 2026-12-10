@@ -3,7 +3,7 @@
 // (Moved out of App.jsx unchanged; see App.jsx for how the screens fit.)
 // =====================================================================
 import React, { useState, useMemo } from 'react';
-import { Trash2, CalendarDays, Cake } from 'lucide-react';
+import { Trash2, CalendarDays, Cake, ChevronLeft, ChevronRight } from 'lucide-react';
 import { actions } from '../lib/sync.js';
 import { todayLocal, fmtDate, fmtMonth } from '../lib/data.js';
 import { t } from '../lib/i18n.js';
@@ -128,7 +128,7 @@ export function DayPlan({ iso, data, currentUser, canManage }) {
   );
 }
 
-export function CalendarTab({ month, data, currentUser, canManage }) {
+export function CalendarTab({ month, onMonth, data, currentUser, canManage }) {
   const today = todayLocal();
   const [sel, setSel] = useState(today); // the day whose plan is shown
   const [y, m] = month.split('-').map(Number);
@@ -165,7 +165,15 @@ export function CalendarTab({ month, data, currentUser, canManage }) {
 
       {/* month grid for the month chosen in the header */}
       <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-        <h2 className="font-semibold text-base flex items-center gap-2"><CalendarDays className="w-4 h-4 text-emerald-400" /> {fmtMonth(month)}</h2>
+        {/* big ‹ month › buttons right above the days: easy to reach with a thumb
+            (the small ones in the top bar are still there) */}
+        <div className="flex items-center justify-between gap-2">
+          <button type="button" onClick={() => onMonth(-1)} aria-label={t('Previous month')}
+            className="h-11 w-14 flex items-center justify-center rounded-xl bg-slate-950 border border-slate-700 text-slate-200"><ChevronLeft className="w-6 h-6" /></button>
+          <h2 className="font-semibold text-base flex items-center gap-2"><CalendarDays className="w-4 h-4 text-emerald-400" /> {fmtMonth(month)}</h2>
+          <button type="button" onClick={() => onMonth(1)} aria-label={t('Next month')}
+            className="h-11 w-14 flex items-center justify-center rounded-xl bg-slate-950 border border-slate-700 text-slate-200"><ChevronRight className="w-6 h-6" /></button>
+        </div>
         <p className="text-[11px] text-slate-400">{t('Tap a day to see or add plans.')}</p>
         <div className="grid grid-cols-7 gap-1 text-center text-[11px] text-slate-400">
           {WEEKDAYS.map((d) => <div key={d}>{t(d)}</div>)}

@@ -384,7 +384,7 @@ function Main(props) {
       {/* in-app voice / video calls: ringing and call screens (lib/calls.js) */}
       <CallLayer currentUser={currentUser} users={data.users} />
       {/* ---------- header: greeting on Home, back arrow + title elsewhere ---------- */}
-      <header className="sticky top-0 z-30 bg-slate-950/90 backdrop-blur border-b border-slate-900">
+      <header className="sticky top-0 z-30 bg-slate-950/90 backdrop-blur border-b border-slate-900" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
         <div className={(tab === 'home' || tab === 'more' ? 'max-w-3xl' : 'max-w-6xl') + ' mx-auto px-4 py-3 flex items-center justify-between gap-3'}>
           {tab === 'home' ? (
             <div className="flex items-center gap-3 min-w-0">
@@ -595,7 +595,7 @@ function Main(props) {
         {tab === 'guide' && <GuideTab />}
         {tab === 'calls' && <CallFamily data={data} currentUser={currentUser} />}
         {tab === 'shopping' && <ShoppingTab data={data} currentUser={currentUser} canManage={canManage} onLogSpending={(note) => doQuick('expense', note)} />}
-        {tab === 'calendar' && <CalendarTab month={month} data={data} currentUser={currentUser} canManage={canManage} />}
+        {tab === 'calendar' && <CalendarTab month={month} onMonth={(n) => setMonth(shiftMonth(month, n))} data={data} currentUser={currentUser} canManage={canManage} />}
         {tab === 'vault' && <VaultTab {...props} />}
         {tab === 'users' && isAdmin && <UsersTab {...props} />}
         {tab === 'settings' && isAdmin && <SettingsTab {...props} />}
