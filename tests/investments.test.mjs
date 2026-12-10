@@ -101,6 +101,20 @@ test('pie chart: more than 8 banks, the smallest are added together as "Other ba
   const { total, rows } = principalByBank(list);
   assert.equal(rows.length, 8);
   assert.equal(total, 5500);
-  assert.deepEqual(rows[7], { bank: OTHER_BANKS, usd: 600, count: 3, share: 600 / 5500 });
-  assert.deepEqual(principalByBank([]), { total: 0, rows: [] });
+  assert.deepEqual(rows[7], { bank: OTHER_BANKS, usd: 600, income: 0, count: 3, share: 600 / 5500 });
+  assert.deepEqual(principalByBank([]), { total: 0, income: 0, rows: [] });
+});
+
+test('pie chart: net interest income per bank = interest less tax, and ties to the screen total', () => {
+  const list = [
+    { institution: 'A', principalUSD: 10000, ratePct: 6, taxPct: 6, start: '2026-01-01', maturity: '2027-01-01' },
+    { institution: 'A', principalUSD: 5000, ratePct: 4, taxPct: 0, start: '2026-01-01', maturity: '2027-01-01' },
+    { institution: 'B', principalUSD: 2000, ratePct: 5, taxPct: 14, start: '2026-01-01', maturity: '2027-01-01' },
+    { institution: 'B', principalUSD: 1000 } // no rate or dates: principal counted, no income
+  ];
+  const { income, rows } = principalByBank(list);
+  assert.deepEqual(rows.map((r) => [r.bank, r.usd, r.income]), [['A', 15000, 764], ['B', 3000, 86]]);
+  const tot = investmentTotals(list);
+  assert.equal(income, 850);
+  assert.equal(income, Math.round((tot.interest - tot.tax) * 100) / 100);
 });

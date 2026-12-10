@@ -373,6 +373,7 @@ test('Investments: a fixed deposit shows interest, tax and what comes back at ma
   const pie = page.locator('figure', { hasText: 'Principal by bank' });
   await expect(pie.getByRole('img', { name: 'Principal by bank' })).toBeVisible();
   await expect(pie.getByRole('button', { name: /Bank not chosen/ })).toContainText('100%');
+  await expect(pie.getByRole('button', { name: /Bank not chosen/ })).toContainText('$594.55'); // its net interest income
   await expect(page.getByText(/\$12,094\.55 at maturity · paid out/)).toBeVisible();
   await expect(page.getByText(/due at maturity \$12,094\.55/)).toBeVisible();
 });
