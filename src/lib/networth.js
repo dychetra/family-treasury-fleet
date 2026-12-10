@@ -54,7 +54,8 @@ export function computeNetWorth(data, asOf) {
   // ---- investments, property, vehicles ----
   for (const i of data.investments || []) {
     if (i.start && i.start > asOf) continue;
-    add('asset', 'Investments', i.name || '—', Number(i.principalUSD) || 0, 'principal');
+    // the bank / issuer first, then the certificate number (the name box holds the certificate number)
+    add('asset', 'Investments', [i.institution, i.name].filter(Boolean).join(' · ') || '—', Number(i.principalUSD) || 0, 'principal');
   }
   for (const p of data.properties || []) if (Number(p.valueUSD) > 0) add('asset', 'Property', p.name || '—', Number(p.valueUSD), 'estimate');
   for (const v of data.vehicles || []) if (Number(v.valueUSD) > 0) add('asset', 'Vehicles', v.plate || v.model || '—', Number(v.valueUSD), 'estimate');

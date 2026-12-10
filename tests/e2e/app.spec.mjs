@@ -354,7 +354,7 @@ test('Investments: a fixed deposit shows interest, tax and what comes back at ma
   await page.getByRole('button', { name: 'Amounts are hidden — tap to show' }).click(); // investments open hidden
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   const form = page.locator('form').filter({ has: page.getByText('Tax on interest %') });
-  await form.getByLabel(/^Name/).fill('E2E term deposit');
+  await form.getByLabel(/^Certificate Number/).fill('E2E term deposit');
   await form.getByLabel('Principal (USD)').fill('11500');
   await form.getByLabel('Rate % p.a.').fill('5.5');
   await form.getByLabel('Tax on interest %').fill('6');
@@ -393,7 +393,7 @@ test('Investments: a matured auto-renew deposit records its interest income and 
   await page.getByRole('button', { name: 'Amounts are hidden — tap to show' }).click(); // investments open hidden
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   const form = page.locator('form').filter({ has: page.getByText('Tax on interest %') });
-  await form.getByLabel(/^Name/).fill('E2E renewing deposit');
+  await form.getByLabel(/^Certificate Number/).fill('E2E renewing deposit');
   await form.getByLabel('Principal (USD)').fill('1000');
   await form.getByLabel('Rate % p.a.').fill('5');
   await form.getByLabel('Tax on interest %').fill('6');

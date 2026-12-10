@@ -103,6 +103,8 @@ export default function RecordList({
                   {f.options.map((o) => (
                     <option key={optValue(o)} value={optValue(o)}>{optLabel(o)}</option>
                   ))}
+                  {/* a value saved before the list existed (e.g. a bank typed by hand) stays selectable */}
+                  {draft[f.key] && !f.options.some((o) => optValue(o) === draft[f.key]) && <option value={draft[f.key]}>{draft[f.key]}</option>}
                 </select>
               ) : (
                 <input

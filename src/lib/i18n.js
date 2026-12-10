@@ -194,6 +194,8 @@ const KM = {
   'Savings': 'សន្សំ',
   'CSX Equity': 'ភាគហ៊ុន CSX',
   'Bank / issuer': 'ធនាគារ / អ្នកបោះផ្សាយ',
+  'Certificate Number': 'លេខវិញ្ញាបនបត្រ',
+  '— choose —': '— ជ្រើសរើស —',
   'Principal (USD)': 'ប្រាក់ដើម (ដុល្លារ)',
   'Rate % p.a.': 'អត្រា % ក្នុងមួយឆ្នាំ',
   'Start date': 'ថ្ងៃចាប់ផ្ដើម',
