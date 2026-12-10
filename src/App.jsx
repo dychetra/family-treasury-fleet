@@ -552,8 +552,8 @@ function Main(props) {
               { key: 'start', label: 'Start date', type: 'date' },
               { key: 'maturity', label: 'Maturity date', type: 'date' },
               { key: 'atMaturity', label: 'At maturity', type: 'select', options: ['Close', 'Auto-renew'] },
-              { key: 'interestPaid', label: 'Interest paid', type: 'select', options: ['At the end of the term', 'Monthly'] },
-              { key: 'interestPaidTo', label: 'Interest received up to (monthly only)', type: 'date' },
+              { key: 'interestPaid', label: 'Interest paid', type: 'select', options: [{ value: '', label: 'Automatic (monthly for Chief Bank and the Botum Sakor bond)' }, 'At the end of the term', 'Monthly'] },
+              { key: 'interestPaidTo', label: 'Interest recorded in the ledger up to (monthly only)', type: 'date' },
               { key: 'remindDays', label: 'Remind me', type: 'select', options: ['30', '7', '14', '60'].map((n) => ({ value: n, label: t('{n} days before', { n }) })) },
               { key: 'account', label: 'Account (last digits)' },
               { key: 'notes', label: 'Notes', wide: true }
@@ -661,7 +661,8 @@ function InterestPreview({ draft, formatMoney }) {
 }
 
 function InvestmentSummary({ list, formatMoney }) {
-  const tot = investmentTotals(list);
+  const today = todayLocal();
+  const tot = investmentTotals(list, today);
   const withRate = list.filter((i) => Number(i.ratePct) > 0);
   const base = withRate.reduce((s, i) => s + Number(i.principalUSD || 0), 0);
   const avg = base ? withRate.reduce((s, i) => s + Number(i.principalUSD || 0) * Number(i.ratePct), 0) / base : 0;
@@ -678,8 +679,8 @@ function InvestmentSummary({ list, formatMoney }) {
           <p>{t('Interest {gross} − tax {tax} · due at maturity {due}', { gross: formatMoney(tot.interest), tax: formatMoney(tot.tax), due: formatMoney(tot.due) })}</p>
         </>
       )}
-      <BankPie list={list} formatMoney={formatMoney} />
-      <MaturityAgeing list={list} today={todayLocal()} formatMoney={formatMoney} />
+      <BankPie list={list} today={today} formatMoney={formatMoney} />
+      <MaturityAgeing list={list} today={today} formatMoney={formatMoney} />
     </div>
   );
 }
@@ -693,7 +694,7 @@ function InvestmentFigures({ inv, formatMoney, currentUser, fxRate }) {
   const st = interestStatus(inv, today);
   const left = daysToMaturity(inv, today);
   const renew = inv.atMaturity === 'Auto-renew';
-  const pay = st.next;
+  const pay = st.post; // the payment to record in the ledger now (null if none)
   const record = () => {
     const patch = afterPayment(inv, pay);
     const msg = t('Record {amount} interest received for {name} on {date}?', { amount: formatMoney(pay.amount), name: inv.name, date: fmtDate(pay.date) })
@@ -710,7 +711,7 @@ function InvestmentFigures({ inv, formatMoney, currentUser, fxRate }) {
       {st.monthly && (
         <p className="text-slate-300">
           {t('Paid monthly · {paid} of {count} received', { paid: st.paid, count: st.count })}
-          {pay ? ' · ' + t('next {amount} on {date}', { amount: formatMoney(pay.amount), date: fmtDate(pay.date) }) : ''}
+          {st.next ? ' · ' + t('next {amount} on {date}', { amount: formatMoney(st.next.amount), date: fmtDate(st.next.date) }) : ''}
         </p>
       )}
       <p className="text-slate-300">

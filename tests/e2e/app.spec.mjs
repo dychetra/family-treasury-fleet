@@ -669,12 +669,13 @@ test('Investments: interest paid monthly starts as receivable and is recorded mo
   await form.getByLabel('Maturity date').fill(maturity);
   await form.getByLabel('Interest paid').selectOption('Monthly');
   await form.getByRole('button', { name: 'Save' }).click();
-  // $720 for the year, all receivable; $60 a month; the first month is due
-  await expect(page.getByText('Paid monthly · 0 of 12 received', { exact: false })).toBeVisible();
-  await page.getByRole('button', { name: /^Record interest received \$60\.00$/ }).click();
-  // now income in the ledger, and no longer receivable
+  // $720 for the year, $60 a month. The first month's date has come, so it counts as received
+  // (the bank credits it by itself): $660 is still receivable, without recording anything.
   await expect(page.getByText('Paid monthly · 1 of 12 received', { exact: false })).toBeVisible();
+  await expect(page.getByText(/^Interest receivable \$660\.00/).first()).toBeVisible();
   await expect(page.getByText('received $60.00', { exact: false }).first()).toBeVisible();
+  // recording puts it in the ledger as income; the button then goes away
+  await page.getByRole('button', { name: /^Record interest received \$60\.00$/ }).click();
   await expect(page.getByRole('button', { name: /^Record interest received \$60\.00$/ })).toHaveCount(0);
   await expect.poll(async () => ((await get('households/main/transactions?pageSize=100')).documents || [])
     .some((d) => d.fields.note?.stringValue === 'Interest — E2E monthly bond' && d.fields.type?.stringValue === 'income'

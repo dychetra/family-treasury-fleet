@@ -32,9 +32,9 @@ function slicePath(from, to) {
 }
 const pct = (share) => (share * 100 >= 10 ? Math.round(share * 100) : Math.round(share * 1000) / 10) + '%';
 
-export function BankPie({ list, formatMoney }) {
+export function BankPie({ list, today, formatMoney }) {
   const [picked, setPicked] = useState(null); // the bank highlighted by a tap
-  const { total, receivable, rows } = principalByBank(list);
+  const { total, receivable, rows } = principalByBank(list, 8, today);
   if (rows.length === 0) return null;
   // a colour belongs to a bank (alphabetical among the banks held), not to its size:
   // when amounts change and the order changes, each bank keeps its colour
