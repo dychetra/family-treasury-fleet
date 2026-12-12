@@ -16,7 +16,7 @@ Console → **Build → Firestore Database → Create database**
 Console → **Build → Authentication → Get started → Sign-in method**
 - Enable **Google**
 - Enable **Email/Password** (for anyone without a Google account)
-- **Settings → Authorized domains → Add domain:** `1354.gechheng.shop`
+- **Settings → Authorized domains → Add domain:** `1354family.net` (and `www.1354family.net` if used; `1354.gechheng.shop` stays until every phone has moved)
 
 ## 4. Check the owner email, then deploy
 `.env.local` (not shared, not in the app) has `OWNER_EMAIL=` — the **only** account allowed to
@@ -31,7 +31,7 @@ npm run deploy
 This builds the rules with your email, builds the app, and publishes both.
 
 ## 5. First sign-in (you)
-Open https://1354.gechheng.shop → **Continue with Google** (with the OWNER_EMAIL account)
+Open https://1354family.net → **Continue with Google** (with the OWNER_EMAIL account)
 → **Create household**. You are the Admin.
 
 ## 6. Bring in the old data, then the family

@@ -1,7 +1,7 @@
 # Family Treasury & Fleet
 
 Family income/spending ledger, fleet & road tax, insurance, investments, property and documents —
-shared live between the family's phones (Firebase Auth + Firestore), hosted at 1354.gechheng.shop.
+shared live between the family's phones (Firebase Auth + Firestore), hosted at 1354family.net (and, during the move, still at 1354.gechheng.shop).
 
 - **First-time setup / deploy:** [SETUP-FIREBASE.md](SETUP-FIREBASE.md)
 - **What changed and why:** [CHANGES.md](CHANGES.md)

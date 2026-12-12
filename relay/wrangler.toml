@@ -7,7 +7,7 @@ compatibility_flags = ["nodejs_compat"]
 
 [vars]
 FIREBASE_PROJECT = "family-1354-app-bb937"
-ALLOWED_ORIGINS = "https://1354.gechheng.shop,https://family-1354-app-bb937.web.app,https://family-1354-app-bb937.firebaseapp.com"
+ALLOWED_ORIGINS = "https://1354family.net,https://www.1354family.net,https://1354.gechheng.shop,https://family-1354-app-bb937.web.app,https://family-1354-app-bb937.firebaseapp.com"
 CLAUDE_MODEL = "claude-opus-5-5"
 DIGEST_LANG = "km"
 DIGEST_AMOUNTS = "0"
