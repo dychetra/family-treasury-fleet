@@ -386,6 +386,10 @@ test('Investments: a fixed deposit shows interest, tax and what comes back at ma
   const ageing = page.locator('[data-ageing]');
   await expect(ageing).toContainText('Maturity ageing');
   await expect(ageing.locator('li', { hasText: /^Total/ })).toContainText('$12,094.55');
+  // the holdings come first on the page, the charts below them
+  const cardY = (await page.locator('[data-inv-files]').first().boundingBox()).y;
+  const chartsY = (await page.locator('[data-inv-charts]').boundingBox()).y;
+  expect(cardY).toBeLessThan(chartsY);
   // a photo of the certificate: added, listed by name, opened, then removed
   const files = page.locator('[data-inv-files]');
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
