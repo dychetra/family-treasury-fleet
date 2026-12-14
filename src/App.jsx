@@ -537,6 +537,7 @@ function Main(props) {
             rows={[...data.investments].sort((a, b) => String(a.maturity || '9999').localeCompare(String(b.maturity || '9999')))}
             onSave={(r) => actions.saveRecord('investments', r)} onDelete={(r) => actions.deleteInvestment(r)}
             summary={<InvestmentSummary list={data.investments} formatMoney={peekMoney} />}
+            footer={<InvestmentCharts list={data.investments} formatMoney={peekMoney} />}
             preview={(d) => <InterestPreview draft={d} formatMoney={formatMoney} />}
             extra={(r) => (<>
               <InvestmentFigures inv={r} formatMoney={peekMoney} currentUser={currentUser} fxRate={data.fxRate} />
@@ -679,6 +680,16 @@ function InvestmentSummary({ list, formatMoney }) {
           <p>{t('Interest {gross} − tax {tax} · due at maturity {due}', { gross: formatMoney(tot.interest), tax: formatMoney(tot.tax), due: formatMoney(tot.due) })}</p>
         </>
       )}
+    </div>
+  );
+}
+
+// The charts sit below the list, so the holdings (earliest maturity
+// first) are the first thing on the page.
+function InvestmentCharts({ list, formatMoney }) {
+  const today = todayLocal();
+  return (
+    <div className="text-xs text-slate-400 space-y-0.5" data-inv-charts>
       <BankPie list={list} today={today} formatMoney={formatMoney} />
       <MaturityAgeing list={list} today={today} formatMoney={formatMoney} />
     </div>

@@ -29,6 +29,7 @@ export default function RecordList({
   formatMoney,
   extra, // optional: (row) => extra buttons/info under a card
   summary, // optional: element shown under the title
+  footer, // optional: element shown below the list (e.g. charts)
   preview, // optional: (draft) => a line worked out from what is typed in the form, shown above Save
   emptyText
 }) {
@@ -175,6 +176,7 @@ export default function RecordList({
           </div>
         ))}
       </div>
+      {footer}
     </div>
   );
 }
