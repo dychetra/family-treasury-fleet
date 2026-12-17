@@ -451,6 +451,25 @@ test('Investments: a matured auto-renew deposit records its interest income and 
   await expect(page.getByRole('button', { name: /Record interest income/ })).toHaveCount(0);
 });
 
+test('Investments: a US stock is saved with its stock symbol, without the deposit boxes', async ({ page }) => {
+  await signIn(page, 'owner');
+  await page.locator('section').getByRole('button', { name: 'Investments', exact: true }).click();
+  await page.getByRole('button', { name: 'Amounts are hidden — tap to show' }).click();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  const form = page.locator('form').filter({ has: page.locator('option', { hasText: 'US Stock' }) });
+  await form.getByLabel(/^Type/).selectOption('US Stock');
+  await expect(form.getByLabel('Rate % p.a.')).toHaveCount(0);
+  await expect(form.getByLabel('Maturity date')).toHaveCount(0);
+  await form.getByLabel(/^Stock name/).fill('E2E Apple');
+  await form.getByLabel(/^Stock symbol/).fill('aapl');
+  await form.getByLabel('Number of shares').fill('10');
+  await form.getByLabel('Amount invested (USD)').fill('2000');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('heading', { name: 'E2E Apple' })).toBeVisible();
+  await expect(page.getByText('AAPL', { exact: true })).toBeVisible(); // saved in capitals
+  await expect(page.getByRole('button', { name: /US stocks/ })).toContainText('$2,000.00');
+});
+
 test('Entry form says why it did not save (no silent "cannot store")', async ({ page }) => {
   await signIn(page, 'drv');
   await nav(page, 'Ledger');

@@ -14,8 +14,14 @@ import { isHidden, MASK } from '../lib/privacy.js';
 // money: true = a plain number that is an amount, hidden when "Hide amounts" is on.
 // options: plain strings (saved in English, shown translated) or { value, label }
 //          when what is saved differs from what is shown (e.g. a person's id).
+// when: optional (record) => true/false: the box is only for some records (e.g. stocks);
+//       where it does not apply it is not shown, and saved empty.
+// labelFor: optional (record) => another label for some records (already translated).
+// upper: true = saved in capital letters without spaces around it (e.g. a stock symbol).
 // 'secret': shown as •••• plus the last 4 characters until someone taps the eye.
 const optValue = (o) => (typeof o === 'object' ? o.value : o);
+const applies = (f, r) => !f.when || f.when(r);
+const labelOf = (f, r) => (f.labelFor && f.labelFor(r)) || t(f.label);
 const optLabel = (o) => (typeof o === 'object' ? o.label : t(o));
 const mask = (v) => { const s = String(v); return s.length <= 4 ? '••••' : '••••' + s.slice(-4); };
 export default function RecordList({
@@ -56,9 +62,11 @@ export default function RecordList({
     // Number fields are stored as numbers, not text.
     const clean = { ...draft };
     for (const f of fields) {
+      if (!applies(f, draft)) { clean[f.key] = ''; continue; }
+      if (f.upper) clean[f.key] = String(clean[f.key] ?? '').trim().toUpperCase();
       if ((f.type === 'number' || f.type === 'usd') && clean[f.key] !== '') clean[f.key] = Number(clean[f.key]);
     }
-    if (fields.some((f) => f.required && String(clean[f.key] ?? '').trim() === '')) return;
+    if (fields.some((f) => f.required && applies(f, draft) && String(clean[f.key] ?? '').trim() === '')) return;
     onSave(clean);
     setDraft(null);
   };
@@ -92,9 +100,9 @@ export default function RecordList({
       {/* Add / edit form */}
       {draft && (
         <form onSubmit={save} className="bg-slate-950 border border-emerald-500/40 rounded-xl p-3 grid grid-cols-2 gap-2">
-          {fields.map((f) => (
+          {fields.filter((f) => applies(f, draft)).map((f) => (
             <label key={f.key} className={'text-[11px] text-slate-400 ' + (f.wide ? 'col-span-2' : '')}>
-              {t(f.label)}
+              {labelOf(f, draft)}
               {f.required && ' *'}
               {f.type === 'select' ? (
                 <select
@@ -157,9 +165,9 @@ export default function RecordList({
               )}
             </div>
             <dl className="text-xs grid grid-cols-2 gap-x-3 gap-y-0.5">
-              {rest.map((f) => (
+              {rest.filter((f) => applies(f, r)).map((f) => (
                 <React.Fragment key={f.key}>
-                  <dt className="text-slate-500">{t(f.label)}</dt>
+                  <dt className="text-slate-500">{labelOf(f, r)}</dt>
                   <dd className="text-slate-300 text-right break-words">
                     {f.type === 'secret' && r[f.key] ? (
                       <button type="button" onClick={() => setShown((s) => ({ ...s, [r.id + ':' + f.key]: !s[r.id + ':' + f.key] }))}

@@ -10,7 +10,7 @@
 import React, { useState } from 'react';
 import { PieChart } from 'lucide-react';
 import { t } from '../lib/i18n.js';
-import { principalByBank, NO_BANK, OTHER_BANKS } from '../lib/investments.js';
+import { principalByBank, NO_BANK, OTHER_BANKS, US_STOCKS } from '../lib/investments.js';
 
 // Eight colours checked for colour-blind readers and for contrast on this
 // dark card (blue, orange, aqua, yellow, magenta, green, violet, red).
@@ -40,7 +40,7 @@ export function BankPie({ list, today, formatMoney }) {
   // when amounts change and the order changes, each bank keeps its colour
   const named = rows.map((r) => r.bank).filter((b) => b !== NO_BANK && b !== OTHER_BANKS).sort((a, b) => a.localeCompare(b));
   const colourOf = (bank) => (bank === NO_BANK || bank === OTHER_BANKS ? GREY : COLOURS[named.indexOf(bank) % COLOURS.length]);
-  const label = (r) => (r.bank === NO_BANK || r.bank === OTHER_BANKS ? t(r.bank) + (r.count ? ' (' + r.count + ')' : '') : r.bank);
+  const label = (r) => (r.bank === NO_BANK || r.bank === OTHER_BANKS ? t(r.bank) + (r.count ? ' (' + r.count + ')' : '') : r.bank === US_STOCKS ? t('US stocks') : r.bank);
   let turn = 0;
   const slices = rows.map((r) => { const from = turn; turn += r.share; return { ...r, from, to: turn }; });
   const pick = (bank) => setPicked(picked === bank ? null : bank);

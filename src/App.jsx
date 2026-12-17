@@ -41,7 +41,7 @@ import { MissedCalls } from './ui/MissedCalls.jsx';
 import { BankPie } from './ui/BankPie.jsx';
 import { MaturityAgeing } from './ui/MaturityAgeing.jsx';
 import { InvestmentFiles } from './ui/InvestmentFiles.jsx';
-import { round2, investmentTotals, maturityFigures, daysToMaturity, remindNow, interestRecorded, interestStatus, afterPayment, dueAtMaturity } from './lib/investments.js';
+import { round2, investmentTotals, maturityFigures, daysToMaturity, remindNow, interestRecorded, interestStatus, afterPayment, dueAtMaturity, isStock } from './lib/investments.js';
 import { AccountsPanel, BudgetPanel, MonthClosePanel, RecurringPanel, SpendingTab } from './screens/Spending.jsx';
 // Tabs that are opened less often are loaded only when first opened, so
 // the app starts faster. (Income & Spending, the first screen, loads at once.)
@@ -94,6 +94,9 @@ function PeekButton({ shown, onClick, hiddenText = 'Amounts are hidden — tap t
     </button>
   );
 }
+
+// The boxes about interest and maturity: for deposits and bonds, not for US stocks.
+const notStock = (r) => !isStock(r);
 
 // Where the family's deposits and bonds are held: the drop-down list on the Investments form.
 // Short everyday name first, registered name in brackets. The first line (empty) = not chosen yet.
@@ -538,24 +541,26 @@ function Main(props) {
             onSave={(r) => actions.saveRecord('investments', r)} onDelete={(r) => actions.deleteInvestment(r)}
             summary={<InvestmentSummary list={data.investments} formatMoney={peekMoney} />}
             footer={<InvestmentCharts list={data.investments} formatMoney={peekMoney} />}
-            preview={(d) => <InterestPreview draft={d} formatMoney={formatMoney} />}
+            preview={(d) => !isStock(d) && <InterestPreview draft={d} formatMoney={formatMoney} />}
             extra={(r) => (<>
               <InvestmentFigures inv={r} formatMoney={peekMoney} currentUser={currentUser} fxRate={data.fxRate} />
               <InvestmentFiles inv={r} currentUser={currentUser} locked={!peek} />
             </>)}
             fields={[
-              { key: 'name', label: 'Certificate Number', required: true },
-              { key: 'category', label: 'Type', type: 'select', options: ['Fixed Deposit', 'Bond', 'Savings', 'CSX Equity', 'Other'] },
-              { key: 'institution', label: 'Bank / issuer', type: 'select', options: ISSUERS },
-              { key: 'principalUSD', label: 'Principal (USD)', type: 'usd' },
-              { key: 'ratePct', label: 'Rate % p.a.', type: 'number' },
-              { key: 'taxPct', label: 'Tax on interest %', type: 'number' },
-              { key: 'start', label: 'Start date', type: 'date' },
-              { key: 'maturity', label: 'Maturity date', type: 'date' },
-              { key: 'atMaturity', label: 'At maturity', type: 'select', options: ['Close', 'Auto-renew'] },
-              { key: 'interestPaid', label: 'Interest paid', type: 'select', options: [{ value: '', label: 'Automatic (monthly for Chief Bank and the Botum Sakor bond)' }, 'At the end of the term', 'Monthly'] },
-              { key: 'interestPaidTo', label: 'Interest recorded in the ledger up to (monthly only)', type: 'date' },
-              { key: 'remindDays', label: 'Remind me', type: 'select', options: ['30', '7', '14', '60'].map((n) => ({ value: n, label: t('{n} days before', { n }) })) },
+              { key: 'name', label: 'Certificate Number', labelFor: (r) => isStock(r) && t('Stock name (e.g. Apple)'), required: true },
+              { key: 'category', label: 'Type', type: 'select', options: ['Fixed Deposit', 'Bond', 'Savings', 'CSX Equity', 'US Stock', 'Other'] },
+              { key: 'symbol', label: 'Stock symbol (e.g. AAPL)', upper: true, required: true, when: isStock },
+              { key: 'shares', label: 'Number of shares', type: 'number', when: isStock },
+              { key: 'institution', label: 'Bank / issuer', type: 'select', options: ISSUERS, when: notStock },
+              { key: 'principalUSD', label: 'Principal (USD)', labelFor: (r) => isStock(r) && t('Amount invested (USD)'), type: 'usd' },
+              { key: 'ratePct', label: 'Rate % p.a.', type: 'number', when: notStock },
+              { key: 'taxPct', label: 'Tax on interest %', type: 'number', when: notStock },
+              { key: 'start', label: 'Start date', labelFor: (r) => isStock(r) && t('Purchase date'), type: 'date' },
+              { key: 'maturity', label: 'Maturity date', type: 'date', when: notStock },
+              { key: 'atMaturity', label: 'At maturity', type: 'select', options: ['Close', 'Auto-renew'], when: notStock },
+              { key: 'interestPaid', label: 'Interest paid', type: 'select', options: [{ value: '', label: 'Automatic (monthly for Chief Bank and the Botum Sakor bond)' }, 'At the end of the term', 'Monthly'], when: notStock },
+              { key: 'interestPaidTo', label: 'Interest recorded in the ledger up to (monthly only)', type: 'date', when: notStock },
+              { key: 'remindDays', label: 'Remind me', type: 'select', options: ['30', '7', '14', '60'].map((n) => ({ value: n, label: t('{n} days before', { n }) })), when: notStock },
               { key: 'account', label: 'Account (last digits)' },
               { key: 'notes', label: 'Notes', wide: true }
             ]}
