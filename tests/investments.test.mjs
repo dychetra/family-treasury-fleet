@@ -3,7 +3,7 @@
 // Run: node --test tests/investments.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { termYears, maturityFigures, investmentTotals, principalByBank, NO_BANK, OTHER_BANKS, maturityAgeing, interestStatus, instalments, afterPayment, dueAtMaturity } from '../src/lib/investments.js';
+import { isStock, US_STOCKS, termYears, maturityFigures, investmentTotals, principalByBank, NO_BANK, OTHER_BANKS, maturityAgeing, interestStatus, instalments, afterPayment, dueAtMaturity } from '../src/lib/investments.js';
 
 // The four term deposits, 5.5% p.a., 6% tax on interest, 12 months.
 const TD = [
@@ -215,4 +215,16 @@ test('Chief Bank and the Botum Sakor bond pay monthly unless the form says other
   assert.equal(interestStatus(wing, '2026-12-20').receivable, 6580);      // paid at the end of the term
   assert.equal(interestStatus({ ...chief, interestPaid: 'At the end of the term' }, '2026-12-20').receivable, 6580); // the form wins
   assert.equal(interestStatus({ ...wing, interestPaid: 'Monthly' }, '2026-12-20').receivable, 3290.02);
+});
+
+test('US stocks: one slice of their own, no interest, no maturity date', () => {
+  const apple = { category: 'US Stock', symbol: 'AAPL', shares: 10, principalUSD: 2000, institution: '', maturity: '' };
+  const list = [apple, { ...apple, symbol: 'MSFT', principalUSD: 1000 }, { category: 'Fixed Deposit', institution: 'ACLEDA Bank Plc.', principalUSD: 4000 }];
+  assert.equal(isStock(apple), true);
+  assert.equal(isStock(list[2]), false);
+  assert.deepEqual(principalByBank(list).rows.map((r) => [r.bank, r.usd]), [['ACLEDA Bank Plc.', 4000], [US_STOCKS, 3000]]);
+  assert.equal(interestStatus(apple, '2026-12-20'), null);
+  const tot = investmentTotals(list, '2026-12-20');
+  assert.deepEqual([tot.principal, tot.receivable], [7000, 0]);
+  assert.equal(maturityAgeing(list, '2026-12-20').rows.find((r) => r.key === 'none').usd, 7000);
 });
