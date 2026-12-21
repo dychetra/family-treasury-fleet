@@ -3,7 +3,7 @@
 // Run: node --test tests/investments.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isStock, US_STOCKS, termYears, maturityFigures, investmentTotals, principalByBank, NO_BANK, OTHER_BANKS, maturityAgeing, interestStatus, instalments, afterPayment, dueAtMaturity } from '../src/lib/investments.js';
+import { isStock, US_STOCKS, STOCKS_ON, exchangeOf, filterKey, filterGroups, DEPOSITS, termYears, maturityFigures, investmentTotals, principalByBank, NO_BANK, OTHER_BANKS, maturityAgeing, interestStatus, instalments, afterPayment, dueAtMaturity } from '../src/lib/investments.js';
 
 // The four term deposits, 5.5% p.a., 6% tax on interest, 12 months.
 const TD = [
@@ -227,4 +227,17 @@ test('US stocks: one slice of their own, no interest, no maturity date', () => {
   const tot = investmentTotals(list, '2026-12-20');
   assert.deepEqual([tot.principal, tot.receivable], [7000, 0]);
   assert.equal(maturityAgeing(list, '2026-12-20').rows.find((r) => r.key === 'none').usd, 7000);
+});
+
+test('Stocks: the exchange decides the filter group and the pie slice', () => {
+  const dep = { category: 'Fixed Deposit', institution: 'ACLEDA Bank Plc.', principalUSD: 4000 };
+  const aapl = { category: 'US Stock', symbol: 'AAPL', exchange: 'Nasdaq', principalUSD: 2000 };
+  const pas = { category: 'CSX Equity', symbol: 'PAS', principalUSD: 500 };        // no exchange chosen: CSX
+  const old = { category: 'US Stock', symbol: 'KO', principalUSD: 300 };           // saved before the exchange box
+  assert.deepEqual([dep, aapl, pas, old].map(exchangeOf), ['', 'Nasdaq', 'CSX', '']);
+  assert.deepEqual([dep, aapl, pas, old].map(filterKey), [DEPOSITS, 'Nasdaq', 'CSX', 'Other exchange']);
+  assert.deepEqual(filterGroups([old, aapl, pas, dep]), [DEPOSITS, 'CSX', 'Nasdaq', 'Other exchange']);
+  assert.deepEqual(filterGroups([dep]), [DEPOSITS]);
+  assert.deepEqual(principalByBank([dep, aapl, pas, old]).rows.map((r) => [r.bank, r.usd]),
+    [['ACLEDA Bank Plc.', 4000], [STOCKS_ON + 'Nasdaq', 2000], [STOCKS_ON + 'CSX', 500], [US_STOCKS, 300]]);
 });

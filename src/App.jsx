@@ -41,7 +41,7 @@ import { MissedCalls } from './ui/MissedCalls.jsx';
 import { BankPie } from './ui/BankPie.jsx';
 import { MaturityAgeing } from './ui/MaturityAgeing.jsx';
 import { InvestmentFiles } from './ui/InvestmentFiles.jsx';
-import { round2, investmentTotals, maturityFigures, daysToMaturity, remindNow, interestRecorded, interestStatus, afterPayment, dueAtMaturity, isStock } from './lib/investments.js';
+import { round2, investmentTotals, maturityFigures, daysToMaturity, remindNow, interestRecorded, interestStatus, afterPayment, dueAtMaturity, isStock, filterKey, filterGroups } from './lib/investments.js';
 import { AccountsPanel, BudgetPanel, MonthClosePanel, RecurringPanel, SpendingTab } from './screens/Spending.jsx';
 // Tabs that are opened less often are loaded only when first opened, so
 // the app starts faster. (Income & Spending, the first screen, loads at once.)
@@ -97,6 +97,39 @@ function PeekButton({ shown, onClick, hiddenText = 'Amounts are hidden — tap t
 
 // The boxes about interest and maturity: for deposits and bonds, not for US stocks.
 const notStock = (r) => !isStock(r);
+
+// Securities firms in Cambodia (names as on the CSX member list and the SERC list of
+// licensed firms, read 21-Dec-2026). A broker not on the list: choose Other.
+const BROKERS = [
+  { value: '', label: '— choose —' },
+  'ACLEDA Securities Plc.',
+  'Cambodia Securities Plc.',
+  'Campu Securities Plc.',
+  'Canadia Securities Co., Ltd.',
+  'Golden Fortune (Cambodia) Securities Plc.',
+  'RHB Securities (Cambodia) Plc.',
+  'Royal Group Securities Plc.',
+  'SBI Royal Securities Plc.',
+  'Yuanta Securities (Cambodia) Plc.',
+  'Other (write the name in Notes)'
+];
+
+// Investments: the buttons that narrow the list to deposits or to one stock exchange.
+// Shown only when there is more than one group. The totals and charts stay for everything.
+function InvestmentFilter({ list, value, onChange }) {
+  const groups = filterGroups(list);
+  if (groups.length < 2) return null;
+  return (
+    <div className="flex flex-wrap gap-1.5 pt-1" role="group" aria-label={t('Show')} data-inv-filter>
+      {['all', ...groups].map((k) => (
+        <button key={k} type="button" onClick={() => onChange(k)} aria-pressed={value === k}
+          className={'text-xs px-2.5 py-1 rounded-full border ' + (value === k ? 'bg-emerald-500 text-slate-950 border-emerald-500 font-semibold' : 'border-slate-700 text-slate-300')}>
+          {k === 'all' ? t('All') : t(k)} ({k === 'all' ? list.length : list.filter((i) => filterKey(i) === k).length})
+        </button>
+      ))}
+    </div>
+  );
+}
 
 // Where the family's deposits and bonds are held: the drop-down list on the Investments form.
 // Short everyday name first, registered name in brackets. The first line (empty) = not chosen yet.
@@ -262,6 +295,7 @@ function Main(props) {
   // typed by me — and show the whole family's only after a tap on "Everyone". Not remembered:
   // every time the app opens it is back on "Mine". Totals such as budgets still count everyone.
   const [scope, setScope] = useState('me'); // 'me' | 'all'
+  const [invFilter, setInvFilter] = useState('all'); // Investments list: 'all', deposits, or one stock exchange
   const listed = useMemo(
     () => (isDriver || scope === 'all' ? visible : visible.filter((t) => t.memberId === currentUser.id || t.enteredById === currentUser.id)),
     [visible, isDriver, scope, currentUser.id]
@@ -537,9 +571,12 @@ function Main(props) {
         {tab === 'investments' && canManage && (
           <RecordList
             title="Investments & Reserves" icon={TrendingUp} formatMoney={peekMoney} canEdit
-            rows={[...data.investments].sort((a, b) => String(a.maturity || '9999').localeCompare(String(b.maturity || '9999')))}
+            rows={data.investments.filter((i) => invFilter === 'all' || filterKey(i) === invFilter).sort((a, b) => String(a.maturity || '9999').localeCompare(String(b.maturity || '9999')))}
             onSave={(r) => actions.saveRecord('investments', r)} onDelete={(r) => actions.deleteInvestment(r)}
-            summary={<InvestmentSummary list={data.investments} formatMoney={peekMoney} />}
+            summary={<>
+              <InvestmentSummary list={data.investments} formatMoney={peekMoney} />
+              <InvestmentFilter list={data.investments} value={invFilter} onChange={setInvFilter} />
+            </>}
             footer={<InvestmentCharts list={data.investments} formatMoney={peekMoney} />}
             preview={(d) => !isStock(d) && <InterestPreview draft={d} formatMoney={formatMoney} />}
             extra={(r) => (<>
@@ -550,6 +587,8 @@ function Main(props) {
               { key: 'name', label: 'Certificate Number', labelFor: (r) => isStock(r) && t('Stock name (e.g. Apple)'), required: true },
               { key: 'category', label: 'Type', type: 'select', options: ['Fixed Deposit', 'Bond', 'Savings', 'CSX Equity', 'US Stock', 'Other'] },
               { key: 'symbol', label: 'Stock symbol (e.g. AAPL)', upper: true, required: true, when: isStock },
+              { key: 'exchange', label: 'Stock exchange', type: 'select', options: [{ value: '', label: '— choose —' }, 'CSX', 'Nasdaq', 'NYSE', 'Other exchange'], when: isStock },
+              { key: 'broker', label: 'Broker', type: 'select', options: BROKERS, when: isStock },
               { key: 'shares', label: 'Number of shares', type: 'number', when: isStock },
               { key: 'institution', label: 'Bank / issuer', type: 'select', options: ISSUERS, when: notStock },
               { key: 'principalUSD', label: 'Principal (USD)', labelFor: (r) => isStock(r) && t('Amount invested (USD)'), type: 'usd' },
