@@ -15,6 +15,39 @@ export const isStock = (inv) => inv?.category === 'US Stock' || inv?.category ==
 // The exchange a stock is traded on: the one chosen in the form; a 'CSX Equity' with none chosen is on the CSX.
 export const EXCHANGES = ['CSX', 'Nasdaq', 'NYSE', 'Other exchange'];
 export const exchangeOf = (inv) => !isStock(inv) ? '' : String(inv.exchange || '') || (inv.category === 'CSX Equity' ? 'CSX' : '');
+// ---------- stock prices ----------
+// A stock whose price is looked up automatically: one with a symbol on a US
+// exchange. CSX and 'Other exchange' have no price feed: the price is typed.
+export const autoPriced = (inv) => isStock(inv) && !!String(inv.symbol || '').trim() && exchangeOf(inv) !== 'CSX' && exchangeOf(inv) !== 'Other exchange';
+// Where one stock stands (null if it is not a stock):
+//   price   per share now: the automatic one (USD only), or else the one typed in the form
+//   source  'auto' | 'typed' | ''      at  the automatic price's date
+//   value   shares x price             gain  value - amount invested (null without shares or price)
+export function stockStatus(inv, prices) {
+  if (!isStock(inv)) return null;
+  const q = autoPriced(inv) ? prices?.[String(inv.symbol).toUpperCase()] : null;
+  const auto = q && q.currency === 'USD' && Number(q.price) > 0 ? Number(q.price) : 0;
+  const typed = Number(inv.priceUSD) > 0 ? Number(inv.priceUSD) : 0;
+  const price = auto || typed;
+  const shares = Number(inv.shares) > 0 ? Number(inv.shares) : 0;
+  const cost = Number(inv.principalUSD) || 0;
+  const value = price && shares ? round2(price * shares) : null;
+  const gain = value === null ? null : round2(value - cost);
+  return { price, source: auto ? 'auto' : typed ? 'typed' : '', at: auto ? q.at || '' : '', shares, cost, value, gain,
+    gainPct: gain !== null && cost > 0 ? Math.round((gain / cost) * 1000) / 10 : null };
+}
+// All stocks that have a market value: what was paid, what they are worth, the difference.
+export function stockTotals(list, prices) {
+  const out = { count: 0, cost: 0, value: 0, gain: 0, missing: 0 };
+  for (const inv of list || []) {
+    const st = stockStatus(inv, prices);
+    if (!st) continue;
+    if (st.value === null) { out.missing++; continue; }
+    out.count++; out.cost = round2(out.cost + st.cost); out.value = round2(out.value + st.value); out.gain = round2(out.gain + st.gain);
+  }
+  return out;
+}
+
 // The list filter: which group a holding belongs to, and the groups that have something in them.
 export const DEPOSITS = 'Deposits & bonds';
 export const filterKey = (inv) => !isStock(inv) ? DEPOSITS : exchangeOf(inv) || 'Other exchange';

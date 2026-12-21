@@ -3,7 +3,7 @@
 // Run: node --test tests/investments.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isStock, US_STOCKS, STOCKS_ON, exchangeOf, filterKey, filterGroups, DEPOSITS, termYears, maturityFigures, investmentTotals, principalByBank, NO_BANK, OTHER_BANKS, maturityAgeing, interestStatus, instalments, afterPayment, dueAtMaturity } from '../src/lib/investments.js';
+import { autoPriced, stockStatus, stockTotals, isStock, US_STOCKS, STOCKS_ON, exchangeOf, filterKey, filterGroups, DEPOSITS, termYears, maturityFigures, investmentTotals, principalByBank, NO_BANK, OTHER_BANKS, maturityAgeing, interestStatus, instalments, afterPayment, dueAtMaturity } from '../src/lib/investments.js';
 
 // The four term deposits, 5.5% p.a., 6% tax on interest, 12 months.
 const TD = [
@@ -240,4 +240,22 @@ test('Stocks: the exchange decides the filter group and the pie slice', () => {
   assert.deepEqual(filterGroups([dep]), [DEPOSITS]);
   assert.deepEqual(principalByBank([dep, aapl, pas, old]).rows.map((r) => [r.bank, r.usd]),
     [['ACLEDA Bank Plc.', 4000], [STOCKS_ON + 'Nasdaq', 2000], [STOCKS_ON + 'CSX', 500], [US_STOCKS, 300]]);
+});
+
+test('Stock prices: automatic for US exchanges, typed for CSX; value and gain or loss', () => {
+  const prices = { AAPL: { price: 250, currency: 'USD', at: '2026-12-18' }, PAS: { price: 9, currency: 'USD' } };
+  const aapl = { category: 'US Stock', symbol: 'aapl', exchange: 'Nasdaq', shares: 10, principalUSD: 2000, priceUSD: 1 };
+  const pas = { category: 'CSX Equity', symbol: 'PAS', shares: 100, principalUSD: 400, priceUSD: 3.5 };
+  const ko = { category: 'US Stock', symbol: 'KO', exchange: 'NYSE', shares: 5, principalUSD: 300 };
+  assert.deepEqual([aapl, pas, ko, { category: 'Bond' }].map(autoPriced), [true, false, true, false]);
+  const a = stockStatus(aapl, prices);
+  assert.deepEqual([a.price, a.source, a.at, a.value, a.gain, a.gainPct], [250, 'auto', '2026-12-18', 2500, 500, 25]); // automatic wins over typed
+  const p = stockStatus(pas, prices);
+  assert.deepEqual([p.price, p.source, p.value, p.gain, p.gainPct], [3.5, 'typed', 350, -50, -12.5]);     // CSX: typed only
+  const k = stockStatus(ko, prices);
+  assert.deepEqual([k.price, k.source, k.value, k.gain], [0, '', null, null]);                            // no price yet
+  assert.equal(stockStatus({ ...aapl, shares: '' }, prices).value, null);                                 // no shares: no value
+  assert.equal(stockStatus({ ...aapl, priceUSD: '' }, { AAPL: { price: 250, currency: 'EUR' } }).price, 0); // not in dollars: not used
+  assert.equal(stockStatus({ category: 'Fixed Deposit' }, prices), null);
+  assert.deepEqual(stockTotals([aapl, pas, ko, { category: 'Bond', principalUSD: 9 }], prices), { count: 2, cost: 2400, value: 2850, gain: 450, missing: 1 });
 });

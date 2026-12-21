@@ -28,6 +28,7 @@ import { buildDigest } from './digest.js';
 import { accessToken, readHousehold } from './firestore.js';
 import { notifyShopping } from './notify.js';
 import { maturityPush } from './maturity.js';
+import { getPrices } from './prices.js';
 
 const MAX_IMAGE_CHARS = 2_000_000;   // ~1.5 MB photo
 const PER_MINUTE = 10;               // scans per person per minute
@@ -172,7 +173,7 @@ export async function handle(request, env, fetchFn = fetch) {
   // Two addresses: /read-receipt (Claude reads a photo) and /notify (a phone
   // notification to the person a to-buy item is for — see notify.js).
   const path = new URL(request.url).pathname;
-  if (request.method !== 'POST' || !['/read-receipt', '/notify', '/turn'].includes(path)) return json({ error: 'not found' }, 404, cors);
+  if (request.method !== 'POST' || !['/read-receipt', '/notify', '/turn', '/prices'].includes(path)) return json({ error: 'not found' }, 404, cors);
   if (path === '/read-receipt' && !env.ANTHROPIC_API_KEY) return json({ error: 'relay not set up' }, 503, cors);
 
   // 1-2. who is asking
@@ -184,6 +185,9 @@ export async function handle(request, env, fetchFn = fetch) {
 
   let body;
   try { body = await request.json(); } catch { return json({ error: 'bad request' }, 400, cors); }
+
+  // Stock prices for the Investments screen (prices.js): only the symbols go out.
+  if (path === '/prices') return json({ prices: await getPrices(body.symbols, fetchFn) }, 200, cors);
 
   // In-app calls: short-lived passes for Cloudflare's call relay (TURN), for
   // family members only. Without the TURN key: free STUN only (most Wi-Fi works).

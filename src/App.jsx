@@ -41,7 +41,8 @@ import { MissedCalls } from './ui/MissedCalls.jsx';
 import { BankPie } from './ui/BankPie.jsx';
 import { MaturityAgeing } from './ui/MaturityAgeing.jsx';
 import { InvestmentFiles } from './ui/InvestmentFiles.jsx';
-import { round2, investmentTotals, maturityFigures, daysToMaturity, remindNow, interestRecorded, interestStatus, afterPayment, dueAtMaturity, isStock, filterKey, filterGroups } from './lib/investments.js';
+import { round2, investmentTotals, maturityFigures, daysToMaturity, remindNow, interestRecorded, interestStatus, afterPayment, dueAtMaturity, isStock, filterKey, filterGroups, stockStatus, stockTotals } from './lib/investments.js';
+import { useStockPrices } from './lib/prices.js';
 import { AccountsPanel, BudgetPanel, MonthClosePanel, RecurringPanel, SpendingTab } from './screens/Spending.jsx';
 // Tabs that are opened less often are loaded only when first opened, so
 // the app starts faster. (Income & Spending, the first screen, loads at once.)
@@ -295,6 +296,8 @@ function Main(props) {
   // typed by me — and show the whole family's only after a tap on "Everyone". Not remembered:
   // every time the app opens it is back on "Mine". Totals such as budgets still count everyone.
   const [scope, setScope] = useState('me'); // 'me' | 'all'
+  // latest stock prices, asked for only while the Investments screen is open
+  const stockPrices = useStockPrices(tab === 'investments' && canManage ? data.investments : []);
   const [invFilter, setInvFilter] = useState('all'); // Investments list: 'all', deposits, or one stock exchange
   const listed = useMemo(
     () => (isDriver || scope === 'all' ? visible : visible.filter((t) => t.memberId === currentUser.id || t.enteredById === currentUser.id)),
@@ -575,12 +578,14 @@ function Main(props) {
             onSave={(r) => actions.saveRecord('investments', r)} onDelete={(r) => actions.deleteInvestment(r)}
             summary={<>
               <InvestmentSummary list={data.investments} formatMoney={peekMoney} />
+              <StockSummary list={data.investments} prices={stockPrices} formatMoney={peekMoney} />
               <InvestmentFilter list={data.investments} value={invFilter} onChange={setInvFilter} />
             </>}
             footer={<InvestmentCharts list={data.investments} formatMoney={peekMoney} />}
             preview={(d) => !isStock(d) && <InterestPreview draft={d} formatMoney={formatMoney} />}
             extra={(r) => (<>
               <InvestmentFigures inv={r} formatMoney={peekMoney} currentUser={currentUser} fxRate={data.fxRate} />
+              <StockFigures inv={r} prices={stockPrices} formatMoney={peekMoney} />
               <InvestmentFiles inv={r} currentUser={currentUser} locked={!peek} />
             </>)}
             fields={[
@@ -590,6 +595,7 @@ function Main(props) {
               { key: 'exchange', label: 'Stock exchange', type: 'select', options: [{ value: '', label: '— choose —' }, 'CSX', 'Nasdaq', 'NYSE', 'Other exchange'], when: isStock },
               { key: 'broker', label: 'Broker', type: 'select', options: BROKERS, when: isStock },
               { key: 'shares', label: 'Number of shares', type: 'number', when: isStock },
+              { key: 'priceUSD', label: 'Price per share now (USD), if not automatic', type: 'usd', when: isStock },
               { key: 'institution', label: 'Bank / issuer', type: 'select', options: ISSUERS, when: notStock },
               { key: 'principalUSD', label: 'Principal (USD)', labelFor: (r) => isStock(r) && t('Amount invested (USD)'), type: 'usd' },
               { key: 'ratePct', label: 'Rate % p.a.', type: 'number', when: notStock },
@@ -724,6 +730,52 @@ function InvestmentSummary({ list, formatMoney }) {
           <p>{t('Interest {gross} − tax {tax} · due at maturity {due}', { gross: formatMoney(tot.interest), tax: formatMoney(tot.tax), due: formatMoney(tot.due) })}</p>
         </>
       )}
+    </div>
+  );
+}
+
+// Gain or loss in words, green or red.
+function GainText({ gain, pct, formatMoney }) {
+  const up = gain >= 0;
+  return (
+    <span className={up ? 'text-emerald-300' : 'text-rose-300'}>
+      {t(up ? 'gain {amount}' : 'loss {amount}', { amount: formatMoney(Math.abs(gain)) })}{pct !== null ? ' (' + Math.abs(pct).toFixed(1) + '%)' : ''}
+    </span>
+  );
+}
+
+// Under the totals: all stocks at today's price against what was paid.
+function StockSummary({ list, prices, formatMoney }) {
+  const s = stockTotals(list, prices);
+  if (s.count === 0) return null;
+  return (
+    <p className="text-xs text-slate-400" data-stock-summary>
+      {t('Stocks: market value {value} (paid {cost})', { value: formatMoney(s.value), cost: formatMoney(s.cost) })}{' · '}
+      <GainText gain={s.gain} pct={s.cost > 0 ? Math.round((s.gain / s.cost) * 1000) / 10 : null} formatMoney={formatMoney} />
+      {s.missing > 0 ? ' · ' + t('{n} without a price', { n: s.missing }) : ''}
+    </p>
+  );
+}
+
+// Under each stock: the price per share now, what the holding is worth, and the gain or loss.
+function StockFigures({ inv, prices, formatMoney }) {
+  const st = stockStatus(inv, prices);
+  if (!st) return null;
+  const auto = st.source === 'auto';
+  return (
+    <div className="text-[11px] border-t border-slate-800 pt-1.5 space-y-1" data-stock-figures>
+      {st.price ? (
+        <p className="text-slate-300">
+          {t('Price per share {price}', { price: formatMoney(st.price) })}
+          <span className="text-slate-500">{' · ' + t(auto ? 'Yahoo Finance, delayed' : 'typed by you') + (st.at ? ' · ' + fmtDate(st.at) : '')}</span>
+        </p>
+      ) : <p className="text-slate-500">{t('No price yet — it appears by itself for Nasdaq and NYSE stocks, or type one in the form.')}</p>}
+      {st.value !== null ? (
+        <p>
+          <strong className="text-slate-100">{t('Market value {value}', { value: formatMoney(st.value) })}</strong>{' · '}
+          <GainText gain={st.gain} pct={st.gainPct} formatMoney={formatMoney} />
+        </p>
+      ) : st.price ? <p className="text-slate-500">{t('Add the number of shares to see the market value.')}</p> : null}
     </div>
   );
 }

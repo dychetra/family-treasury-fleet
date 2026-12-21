@@ -452,6 +452,12 @@ test('Investments: a matured auto-renew deposit records its interest income and 
 });
 
 test('Investments: a US stock is saved with its stock symbol, without the deposit boxes', async ({ page }) => {
+  // stand-in for the relay's price lookup (no network): Apple at $250 a share
+  const askedFor = [];
+  await page.route('http://relay.test/prices', (route) => {
+    askedFor.push(route.request().postDataJSON());
+    route.fulfill({ json: { prices: { AAPL: { price: 250, currency: 'USD', at: '2026-12-18' } } } });
+  });
   await signIn(page, 'owner');
   await page.locator('section').getByRole('button', { name: 'Investments', exact: true }).click();
   await page.getByRole('button', { name: 'Amounts are hidden — tap to show' }).click();
@@ -471,6 +477,13 @@ test('Investments: a US stock is saved with its stock symbol, without the deposi
   await expect(page.getByText('AAPL', { exact: true })).toBeVisible(); // saved in capitals
   await expect(page.getByText('Yuanta Securities (Cambodia) Plc.', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /Stocks · Nasdaq/ })).toContainText('$2,000.00');
+  // the price is linked: 10 shares x $250 = $2,500, against $2,000 paid
+  const fig = page.locator('[data-stock-figures]').filter({ hasText: 'Yahoo Finance' });
+  await expect(fig).toContainText('Price per share $250.00');
+  await expect(fig).toContainText('Market value $2,500.00');
+  await expect(fig).toContainText('gain $500.00 (25.0%)');
+  await expect(page.locator('[data-stock-summary]')).toContainText('market value $2,500.00 (paid $2,000.00)');
+  expect(askedFor[0]).toEqual({ symbols: ['AAPL'] }); // only the symbol leaves the app
   // the filter: Nasdaq shows the stock; Deposits & bonds hides it
   const filter = page.locator('[data-inv-filter]');
   await filter.getByRole('button', { name: /^Deposits & bonds/ }).click();
