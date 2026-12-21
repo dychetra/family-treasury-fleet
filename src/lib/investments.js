@@ -11,7 +11,17 @@
 // =====================================================================
 
 // A US stock has a symbol and a number of shares; no interest and no maturity date.
-export const isStock = (inv) => inv?.category === 'US Stock';
+export const isStock = (inv) => inv?.category === 'US Stock' || inv?.category === 'CSX Equity';
+// The exchange a stock is traded on: the one chosen in the form; a 'CSX Equity' with none chosen is on the CSX.
+export const EXCHANGES = ['CSX', 'Nasdaq', 'NYSE', 'Other exchange'];
+export const exchangeOf = (inv) => !isStock(inv) ? '' : String(inv.exchange || '') || (inv.category === 'CSX Equity' ? 'CSX' : '');
+// The list filter: which group a holding belongs to, and the groups that have something in them.
+export const DEPOSITS = 'Deposits & bonds';
+export const filterKey = (inv) => !isStock(inv) ? DEPOSITS : exchangeOf(inv) || 'Other exchange';
+export function filterGroups(list) {
+  const have = new Set((list || []).map(filterKey));
+  return [DEPOSITS, ...EXCHANGES].filter((k) => have.has(k));
+}
 
 export const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 
@@ -207,13 +217,14 @@ export function nextTerm(inv) {
 // An investment with no bank chosen is counted under "Bank not chosen".
 export const NO_BANK = 'Bank not chosen';
 export const OTHER_BANKS = 'Other banks';
-export const US_STOCKS = 'US stocks'; // all US stocks together are one slice
+export const US_STOCKS = 'US stocks'; // US stocks with no exchange chosen
+export const STOCKS_ON = 'Stocks · '; // + the exchange: one slice per exchange
 export function principalByBank(list, max = 8, today = '') {
   const sums = new Map();
   for (const inv of list || []) {
     const p = Number(inv?.principalUSD) || 0;
     if (!(p > 0)) continue;
-    const bank = isStock(inv) ? US_STOCKS : String(inv.institution || '').trim() || NO_BANK;
+    const bank = isStock(inv) ? (exchangeOf(inv) ? STOCKS_ON + exchangeOf(inv) : US_STOCKS) : String(inv.institution || '').trim() || NO_BANK;
     const st = interestStatus(inv, today); // null when rate or dates are missing: no interest counted
     const was = sums.get(bank) || { usd: 0, receivable: 0 };
     sums.set(bank, { usd: round2(was.usd + p), receivable: round2(was.receivable + (st ? st.receivable : 0)) });

@@ -462,12 +462,21 @@ test('Investments: a US stock is saved with its stock symbol, without the deposi
   await expect(form.getByLabel('Maturity date')).toHaveCount(0);
   await form.getByLabel(/^Stock name/).fill('E2E Apple');
   await form.getByLabel(/^Stock symbol/).fill('aapl');
+  await form.getByLabel('Stock exchange').selectOption('Nasdaq');
+  await form.getByLabel('Broker').selectOption('Yuanta Securities (Cambodia) Plc.');
   await form.getByLabel('Number of shares').fill('10');
   await form.getByLabel('Amount invested (USD)').fill('2000');
   await form.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('heading', { name: 'E2E Apple' })).toBeVisible();
   await expect(page.getByText('AAPL', { exact: true })).toBeVisible(); // saved in capitals
-  await expect(page.getByRole('button', { name: /US stocks/ })).toContainText('$2,000.00');
+  await expect(page.getByText('Yuanta Securities (Cambodia) Plc.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Stocks · Nasdaq/ })).toContainText('$2,000.00');
+  // the filter: Nasdaq shows the stock; Deposits & bonds hides it
+  const filter = page.locator('[data-inv-filter]');
+  await filter.getByRole('button', { name: /^Deposits & bonds/ }).click();
+  await expect(page.getByRole('heading', { name: 'E2E Apple' })).toHaveCount(0);
+  await filter.getByRole('button', { name: /^Nasdaq/ }).click();
+  await expect(page.getByRole('heading', { name: 'E2E Apple' })).toBeVisible();
 });
 
 test('Entry form says why it did not save (no silent "cannot store")', async ({ page }) => {
